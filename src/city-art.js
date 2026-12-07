@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { district, landmarks, rocky } from './world-config.js';
+import { district, landmarks, pet, rocky } from './world-config.js';
 
 const unit = new THREE.BoxGeometry();
 const circle = new THREE.CircleGeometry(1, 32);
@@ -550,8 +550,119 @@ export function makeArt() {
     drink.visible=food.visible=false;
     return { group, body, feet, drink, food };
   }
+  // Rocky's black and tan dachshund. Long, low and built from the same flat-shaded blocks as the city.
+  function dog() {
+    const group = new THREE.Group();
+    const body = new THREE.Group();
+    group.add(body);
+    group.scale.setScalar(pet.scale);
+    const shadow = model(group,circle,new THREE.MeshBasicMaterial({color:'#141326',transparent:true,opacity:.62}),
+      [0,.02,0],[.2,.46,1]);
+    materials.set(Symbol(),shadow.material);
+    shadow.rotation.x = -Math.PI/2;
+    const capsule = customGeo(new THREE.CapsuleGeometry(1,1,4,10));
+    const ball = customGeo(new THREE.IcosahedronGeometry(1,2));
+    const torso = model(body,capsule,pet.coat,[0,.25,0],[.125,.2,.125]);
+    torso.rotation.x = Math.PI/2;
+    const belly = model(body,capsule,pet.tan,[0,.2,.1],[.095,.12,.085]);
+    belly.rotation.x = Math.PI/2;
+    // Tan points over the back paws, the way a black and tan coat falls.
+    for (const x of [-.07,.07]) model(body,ball,pet.tan,[x,.2,-.2],[.045,.06,.07]);
+    block(body,rocky.scarf,0,.33,.27,.2,.045,.06);
+    block(body,'#78edf5',0,.29,.31,.035,.04,.02,true);
+    const neck = model(body,capsule,pet.coat,[0,.34,.29],[.075,.06,.075]);
+    neck.rotation.x = -.6;
+    const head = new THREE.Group();
+    head.position.set(0,.41,.33);
+    body.add(head);
+    model(head,ball,pet.coat,[0,0,0],[.095,.09,.11]);
+    block(head,pet.coat,0,.005,.12,.085,.07,.14);
+    block(head,pet.tan,0,-.035,.13,.08,.045,.13);
+    block(head,pet.nose,0,.012,.2,.05,.038,.03);
+    for (const x of [-.042,.042]) {
+      block(head,'#f4ead8',x,.034,.075,.026,.026,.018,true);
+      block(head,pet.nose,x,.032,.083,.015,.018,.008);
+      block(head,pet.tan,x,.066,.068,.03,.016,.02);
+    }
+    const ears = [-1,1].map(side => {
+      const ear = new THREE.Group();
+      ear.position.set(side*.082,.035,-.01);
+      head.add(ear);
+      block(ear,pet.coat,side*.02,-.07,0,.03,.15,.085);
+      ear.rotation.z = side*.12;
+      return ear;
+    });
+    const legs = [[-.07,.19],[.07,.19],[-.07,-.19],[.07,-.19]].map(([x,z]) => {
+      const leg = new THREE.Group();
+      leg.position.set(x,.17,z);
+      body.add(leg);
+      block(leg,pet.coat,0,-.035,0,.05,.07,.06);
+      block(leg,pet.tan,0,-.11,.012,.05,.09,.065);
+      return leg;
+    });
+    const tail = new THREE.Group();
+    tail.position.set(0,.3,-.3);
+    body.add(tail);
+    const tailTip = model(tail,customGeo(new THREE.ConeGeometry(.028,.24,7)),pet.coat,[0,.09,-.06]);
+    tailTip.rotation.x = -.55;
+    const tongue = block(head,'#ff8a9a',0,-.07,.19,.035,.012,.05);
+    tongue.visible = false;
+    const pickables = [];
+    group.traverse(obj => { if (obj.isMesh && obj !== shadow) pickables.push(obj); });
+    return { group, body, head, ears, legs, tail, tongue, pickables };
+  }
+  function dogBowl() {
+    const group = new THREE.Group();
+    const bowl = model(group,customGeo(new THREE.CylinderGeometry(.13,.1,.07,16,1,true)),'#5b6fa0',[0,.035,0]);
+    bowl.material.side = THREE.DoubleSide;
+    model(group,customGeo(new THREE.TorusGeometry(.13,.012,6,18)),'#78edf5',[0,.07,0],[1,1,1],true).rotation.x = Math.PI/2;
+    const kibble = model(group,customGeo(new THREE.CylinderGeometry(.11,.11,.035,14)),'#a0643a',[0,.05,0]);
+    group.visible = false;
+    return { group, kibble };
+  }
+  function dogTreat() {
+    const group = new THREE.Group();
+    const color = '#f1d3a1';
+    model(group,customGeo(new THREE.CylinderGeometry(.018,.018,.12,8)),color,[0,0,0]).rotation.z = Math.PI/2;
+    const knob = customGeo(new THREE.IcosahedronGeometry(.027,1));
+    for (const x of [-.06,.06]) for (const y of [-.017,.017]) model(group,knob,color,[x,y,0]);
+    group.visible = false;
+    return group;
+  }
+  const spriteTextures = {};
+  function reactionSprite(kind) {
+    if (!spriteTextures[kind]) {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 64, height: 64 });
+      const ctx = canvas.getContext('2d');
+      ctx.shadowColor = kind === 'heart' ? '#ff5c8a' : '#ffe28a';
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = kind === 'heart' ? '#ff6f98' : '#ffe28a';
+      ctx.beginPath();
+      if (kind === 'heart') {
+        ctx.moveTo(32,52);
+        ctx.bezierCurveTo(6,34,8,12,24,12);
+        ctx.bezierCurveTo(30,12,32,18,32,20);
+        ctx.bezierCurveTo(32,18,34,12,40,12);
+        ctx.bezierCurveTo(56,12,58,34,32,52);
+      } else {
+        for (let i = 0; i < 10; i++) {
+          const r = i % 2 ? 9 : 24, a = i * Math.PI / 5 - Math.PI / 2;
+          ctx.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r);
+        }
+      }
+      ctx.closePath();
+      ctx.fill();
+      spriteTextures[kind] = useTexture(canvas);
+    }
+    const m = new THREE.SpriteMaterial({ map: spriteTextures[kind], transparent: true, depthWrite: false, toneMapped: false });
+    materials.set(Symbol(), m);
+    const sprite = new THREE.Sprite(m);
+    sprite.scale.setScalar(.16);
+    sprite.visible = false;
+    return sprite;
+  }
   return {
-    city, room, character,
+    city, room, character, dog, dogBowl, dogTreat, reactionSprite,
     dispose() {
       for (const m of materials.values()) m.dispose();
       for (const geo of geometries) geo.dispose();
