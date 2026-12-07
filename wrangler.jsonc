@@ -1,0 +1,30 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "rocky-land",
+  "main": "worker/index.js",
+  "compatibility_date": "2025-11-01",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "triggers": { "crons": ["*/10 * * * *"] },
+  "observability": { "enabled": true },
+  "vars": { "AI_MODE": "off", "AI_ACCOUNT_POLICY": "unconfirmed" },
+  "d1_databases": [{
+    "binding": "DB", "database_name": "rocky-land",
+    "database_id": "00000000-0000-4000-8000-000000000001"
+  }],
+  "env": {
+    "demo": {
+      "name": "rocky-land-demo",
+      "vars": { "AI_MODE": "mock", "AI_ACCOUNT_POLICY": "unconfirmed" },
+      "d1_databases": [{
+        "binding": "DB", "database_name": "rocky-land-demo",
+        "database_id": "00000000-0000-4000-8000-000000000002"
+      }]
+    }
+  }
+}

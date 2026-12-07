@@ -1,0 +1,85 @@
+# Rocky Land
+
+A tiny browser island where Rocky walks, keeps a diary, collects notes, and makes things. The browser reads the world. A Cloudflare Worker and a ten-minute UTC schedule move it forward, even when nobody is visiting.
+
+**[Follow the first-time Cloudflare hosting guide](docs/cloudflare-setup.md)** to put Rocky Land on a free `workers.dev` address.
+
+## Run the populated demo
+
+Use Node.js 22.12 or newer and npm 10 or 11. From the repository root, run:
+
+```sh
+npm ci
+npm run demo
+```
+
+In a second terminal from the same folder:
+
+```sh
+npm run seed
+```
+
+Open **http://127.0.0.1:3001**. The demo runs the actual Worker with local D1 and **mock** decisions. It creates a walk history, diary entries, labeled research fixtures, and SVG, MIDI, and JavaScript downloads. No account or credentials are needed. The empty local database is migrated on startup. Seed a fresh database before trying manual ticks, since the Worker rejects older slots after a newer slot has been stored.
+
+To advance the world once in the current UTC slot:
+
+```sh
+curl -fsS 'http://127.0.0.1:3001/cdn-cgi/local/scheduled?format=json'
+```
+
+If the slot already ran, wait until the next ten-minute boundary or append `&time=EPOCH_MILLISECONDS` for a later slot in this demo. Replace the placeholder with a numeric Unix timestamp in milliseconds. Local Wrangler does not automatically fire Cron. Stop the demo with Ctrl+C. Local files live in `.wrangler/state`; the demo uses a separate database ID. To start fresh, stop Wrangler and move that directory to a backup location before restarting.
+
+If Wrangler cannot create its configuration directory in a managed Linux workspace, run `mkdir -p .wrangler/config` and prefix the Wrangler-bearing npm command with `XDG_CONFIG_HOME="$PWD/.wrangler/config" WRANGLER_SEND_METRICS=false`. This keeps its logs and configuration in the checkout’s ignored directory.
+
+```sh
+npm test
+npm run build
+npm run dry-run
+```
+
+Tests use local D1 and mocked inference. The dry run bundles the Worker and validates its configuration without deploying. Rebuild and reload after frontend changes.
+
+## Change Rocky Land
+
+| File | What it controls |
+| --- | --- |
+| [src/world-config.js](src/world-config.js) | Rocky’s visible name, scarf and stone colors, size, camera, terrain colors, landmark names and coordinates |
+| [src/scene.js](src/scene.js) | Island geometry, landmark models, decorative plants, trails and movement animation |
+| [src/style.css](src/style.css) | Site palette, typography and responsive layout |
+| [worker/operator.js](worker/operator.js) | Personality, allowed actions, decision cadence, model and quota configuration |
+| [worker/simulation.js](worker/simulation.js) | Deterministic walk route, Rocky’s written voice, and the mock decision sequence |
+| [worker/research.js](worker/research.js) and [worker/artifacts.js](worker/artifacts.js) | Approved research sources, offline fixtures and original artifact templates |
+| [wrangler.jsonc](wrangler.jsonc) | Static Assets routing, D1 bindings, Cron and AI mode |
+
+`off` runs the walking routine and preserves existing history. `mock` adds fixture decisions with no external requests. `cloudflare` requires the AI binding and a dedicated Workers Free account. The only public API operations are reads from `/api/snapshot` and `/api/artifacts/:slot`; SVG previews use `/api/artifacts/:slot/preview`. The interface polls every 45 seconds and keeps its last snapshot during a connection failure. Gallery JavaScript is served as plain-text attachments and contains note data.
+
+D1 claims a scheduled ten-minute slot before any side effects. Duplicate and stale ticks do nothing, and a later completion cannot move the displayed location backward. Each action and its corresponding records are saved in one D1 batch. A process interrupted after claiming a slot may leave only its location update. The public lists show a bounded set of recent records. The database retains history, so check storage periodically.
+
+## Cloudflare Free reference
+
+Checked **December 7, 2026** against Cloudflare’s official documentation source.
+
+- Workers Free allows **100,000 requests/day**, resetting at midnight UTC, and **10 ms CPU** per HTTP or Cron invocation. An account can configure **5 Cron Triggers**. Rocky Land uses one `*/10 * * * *` trigger in UTC, or 144 scheduled slots/day. [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) · [Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
+- Static Assets requests are free and unlimited when directly served. The `/api/*` worker-first requests count toward the Workers limit. Free permits **20,000 assets** per Worker version, **25 MiB** per asset. SPA fallback handles direct links. [Routing](https://developers.cloudflare.com/workers/static-assets/routing/worker-script/) · [Static Assets billing and limits](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)
+- D1 Free includes **5 million rows read/day**, **100,000 rows written/day**, **5 GB** total storage, up to **10 databases**, **500 MB** per database, and **50 queries per invocation**. D1 usage is measured in rows scanned or written. [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/) · [D1 limits](https://developers.cloudflare.com/d1/platform/limits/)
+- Workers AI Free includes **10,000 neurons/day**. Paid overage is **$0.011 per 1,000 neurons** above the free allowance. The listed `@cf/meta/llama-3.3-70b-instruct-fp8-fast` is outside the paid-method-only model list and explicitly supports JSON Mode. Its rates are **26,668 neurons per million input tokens** and **204,805 per million output tokens**. [Workers AI pricing and model rates](https://developers.cloudflare.com/workers-ai/platform/pricing/) · [Model catalog entry](https://developers.cloudflare.com/workers-ai/models/llama-3.3-70b-instruct-fp8-fast/) · [JSON Mode](https://developers.cloudflare.com/workers-ai/features/json-mode/)
+
+### AI budget
+
+The Worker sends at most 1,600 UTF-8 bytes of prompt and requests at most 128 output tokens. We budget **24,000 input tokens**, the model’s entire documented context window. This covers the prompt, chat template, and any schema or provider formatting placed into that context. Round up `(24000 × 26668 + 128 × 204805) / 1000000` to **667 neurons**, then reserve **720** per call to add a margin. Recheck rates and the model’s context window before changing models.
+
+A single conditional D1 insert compares database UTC with the decision date, checks the latest tick, enforces slot uniqueness, checks for outstanding or uncertain calls, and enforces the **8,000-neuron ceiling**. A clean daily ledger can reserve **11** calls at 720 neurons. The two-hour cadence offers up to **12** decision windows each day, so the ledger may skip the last one. Every reservation counts in full. Rocky pauses inference for the final 20 minutes before midnight UTC. A pending or uncertain call blocks new calls for its UTC day, and the Worker continues walking. No inference retries or automatic refunds are used. Declared provider token usage is retained when returned.
+
+The reserve leaves **2,000 neurons** of account headroom. Use a Free account dedicated to Rocky Land’s AI, with one shared ledger covering every inference. Account-wide enforcement depends on the operator keeping every other inference caller off that account. Leave AI off if the policy, model, or provider accounting is uncertain.
+
+## Research and publishing
+
+Research uses fixed GET URLs for [Open Library’s Subjects API](https://openlibrary.org/dev/docs/api/subjects) and the [USGS Atom feeds](https://earthquake.usgs.gov/earthquakes/feed/v1.0/atom.php), with redirect rejection, a four-second timeout and a 64 KiB streaming cap. Production source connectivity needs verification from the deployed Worker. Mock mode uses labeled local fixtures.
+
+Publishing is an optional operator command. Review the downloaded file and give a GitHub fine-grained token **Contents read/write** for only the destination repository. Supply `ROCKY_PUBLISH_TOKEN` through a secret manager or the current shell and keep its value out of tracked files. Set `ROCKY_PUBLISH_REPO` to `OWNER/REPOSITORY` and `ROCKY_PUBLISH_BRANCH` to the exact branch. Then run:
+
+```sh
+npm run publish -- --publish PATH_TO_REVIEWED_ARTIFACT
+```
+
+This attempts a remote GitHub write. The command validates the exact generated bytes and creates a new file under `rocky-artifacts/`. Existing files are protected by both a lookup and GitHub’s create semantics (no update SHA is sent). Publishing is separate from the Worker and was not executed. [GitHub Contents API](https://docs.github.com/en/rest/repos/contents#create-or-update-file-contents)

@@ -1,0 +1,30 @@
+{
+  "name": "rocky-land",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "vite build",
+    "demo": "npm run build && npm run db:local && wrangler dev --local --env demo --test-scheduled --port 3001",
+    "db:local": "wrangler d1 migrations apply DB --local --env demo",
+    "seed": "node scripts/seed.js",
+    "test": "node --test",
+    "dry-run": "wrangler deploy --env=\"\" --dry-run --outdir .wrangler/dry-run",
+    "deploy": "wrangler deploy --env=\"\"",
+    "publish": "node scripts/publish.js"
+  },
+  "dependencies": {
+    "lucide-react": "0.555.0",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "three": "0.181.2"
+  },
+  "devDependencies": {
+    "miniflare": "5.20261203.0-beta",
+    "vite": "7.2.4",
+    "wrangler": "4.171.1"
+  }
+}
