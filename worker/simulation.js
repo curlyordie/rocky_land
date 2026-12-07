@@ -230,7 +230,6 @@ export async function runTick(env, timestamp) {
   // Deep dives: record the angles he read, adopt or wrap up a fascination. Free: no AI, a few small writes.
   let dives = { statements:[], news:[], afterBatch:[] };
   if (session && knowledgeReady && interestsReady) dives = await diveAfterVisit(db,{ slot:tick.slot, now:timestamp, session, topic:picked.topic, state:picked.dives, guidance:picked.guidance });
-  changes.push(...dives.statements);
   if (dives.news.length) sentence += ' ' + dives.news.join(' ');
   if (feeds.last) changes.push(claimFeeds(db,tick.slot,feeds.last));
   // City growth: finish what's due, break ground on a settled plan, or plan something new. Procedural, zero neurons.
@@ -240,6 +239,8 @@ export async function runTick(env, timestamp) {
   add('INSERT INTO resident_memory VALUES (?, ?)',JSON.stringify(resident));
   add('INSERT INTO activity VALUES (?, ?, ?)',kind,sentence);
   await db.batch(changes);
+  // Deep-dive bookkeeping is its own batch: a failure here is logged and never costs him the visit he just made.
+  if (dives.statements.length) await db.batch(dives.statements).catch(error=>console.warn('Deep dive writes failed',error?.message));
   // Interests and hobbies grow from what was just read. Best effort: it never blocks or fails the visit.
   if (session) await noteLearning(db,session.findings.map((item,index)=>({...item,index})).filter(item=>!item.fixture).map(item=>({url:item.url,title:item.title ?? item.source,observation:item.observation,
     interest:diveRead ? picked.topic.dive.interest : topicKind==='curated' && item.index===0 ? plan.interest : null})),'research');

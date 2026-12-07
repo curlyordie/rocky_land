@@ -8,7 +8,8 @@
 // "what I learned" journal entry and often picks something next to it.
 //
 // All of it uses the free Wikipedia and Hacker News APIs, inside the same caps as every other lookup. No Workers AI.
-import { classifyArea, hobbies as hobbyDefs, tagsFor } from './interests.js';
+import { classifyArea, ensureInterests, hobbies as hobbyDefs, tagsFor } from './interests.js';
+import { ensureKnowledge } from './memory.js';
 import { selectable } from './topics.js';
 import { scoreLimits, seriesKey, specificity, viewsOf, whyGrabbed } from './specificity.js';
 import { articleUrl, excerpt, fetchJson, fullTextBytes, mixOf, scoredBytes, signalProps, slugOf, wikiJson } from './wiki.js';
@@ -394,6 +395,7 @@ async function wrapUp(db, { out, slot, now, dive, angles, state, avoid, wrap }) 
     return;
   }
   const { journal, short } = summarize(dive, angles, now);
+  await ensureInterests(db); await ensureKnowledge(db);
   out.statements.push(db.prepare("UPDATE rocky_dives SET status = 'done', ended_at = CURRENT_TIMESTAMP, summary = ? WHERE id = ? AND status = 'active'").bind(journal, dive.id));
   out.statements.push(db.prepare('INSERT OR IGNORE INTO diary (slot, body) VALUES (?, ?)').bind(slot, journal));
   try {
