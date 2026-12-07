@@ -1,0 +1,286 @@
+import * as THREE from 'three';
+import { pet } from './world-config.js';
+
+// Ricky follows Rocky along the exact path Rocky walked, so he never cuts through a building.
+// He mirrors Rocky's pace: trots while Rocky walks, sits when Rocky stops, and lies down when Rocky lingers.
+const gap = .82;
+const lerp = (from, to, rate, dt) => from + (to - from) * (1 - Math.exp(-rate * dt));
+const turn = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+const pick = list => list[Math.floor(Math.random() * list.length)];
+
+const lines = {
+  pet: [
+    `${pet.name} melts into a sausage-shaped puddle.`,
+    `Tail’s going like a windscreen wiper.`,
+    `Rocky: “Careful. He’ll expect that every time now.”`,
+    `${pet.name} leans the full weight of his tiny body into your hand.`,
+    `Rocky: “He’s never been petted in his life. Look how tragic he is.”`
+  ],
+  feed: [
+    `${pet.name} hoovers the bowl like it owes him money.`,
+    `Rocky: “He’ll tell you he hasn’t eaten in years. He had breakfast.”`,
+    `Crunch, crunch, crunch. Bowl licked clean.`,
+    `Rocky: “Dinner and a show. He’s a noisy eater.”`
+  ],
+  full: [
+    `Rocky: “He’s already had dinner. Don’t believe the eyes.”`,
+    `${pet.name} sniffs the bowl and gives you a look. Still full.`
+  ],
+  treat: [
+    `Caught it mid-air. Very proud of himself.`,
+    `${pet.name} does a wee victory spin.`,
+    `Rocky: “Good boy. Mostly.”`,
+    `Rocky: “That’s his favourite. He says that about all of them.”`
+  ],
+  refuse: [
+    `Rocky: “Nah. That’s enough treats. He’s a sausage, not a bin.”`,
+    `Rocky: “Vet says he’s ‘a solid unit’. Let’s not make it worse.”`
+  ]
+};
+
+export function createDog(art, reduced, { onReaction } = {}) {
+  const dog = art.dog();
+  const bowl = art.dogBowl();
+  const treat = art.dogTreat();
+  const sprites = Array.from({ length: 10 }, (_, i) => art.reactionSprite(i < 7 ? 'heart' : 'star'));
+  const live = [];
+  const trail = [];
+  const look = new THREE.Vector3();
+  let parent = null;
+  let leader = null;
+  let idle = 0;
+  let action = null;
+  let wag = 0;
+  let wagSpeed = 6;
+  let excitement = 0;
+  let meals = [];
+  let treats = [];
+  let clock = 0;
+  const pose = { lift: 0, tilt: 0, headX: 0, headY: 0, fold: 0, sprawl: 0, ears: 0 };
+
+  function attach(scene, actor) {
+    if (parent !== scene) {
+      parent?.remove(dog.group, bowl.group, treat, ...sprites);
+      scene.add(dog.group, bowl.group, treat, ...sprites);
+      parent = scene;
+    }
+    if (leader !== actor) {
+      leader = actor;
+      const { x, z } = actor.group.position;
+      // Street stops and Rocky's indoor spots all face open floor toward +z, so start him there.
+      dog.group.position.set(x + .4, 0, z + .5);
+      dog.group.rotation.y = actor.group.rotation.y;
+      trail.length = 0;
+      trail.push([dog.group.position.x, dog.group.position.z], [x, z]);
+      stop();
+    }
+  }
+
+  function trailTarget() {
+    const { x, z } = leader.group.position;
+    const tail = trail[trail.length - 1];
+    if (!tail || Math.hypot(tail[0] - x, tail[1] - z) > .06) trail.push([x, z]);
+    if (trail.length > 90) trail.splice(0, trail.length - 90);
+    let left = gap;
+    let [ax, az] = trail[trail.length - 1];
+    for (let i = trail.length - 2; i >= 0; i--) {
+      const [bx, bz] = trail[i];
+      const len = Math.hypot(bx - ax, bz - az);
+      if (len >= left) return [ax + (bx - ax) * left / len, az + (bz - az) * left / len];
+      left -= len;
+      ax = bx; az = bz;
+    }
+    return [ax, az];
+  }
+
+  function burst(kind, count) {
+    const { x, z } = dog.group.position;
+    let made = 0;
+    for (const sprite of sprites) {
+      if (made >= count) break;
+      const isHeart = sprites.indexOf(sprite) < 7;
+      if (sprite.visible || isHeart !== (kind === 'heart')) continue;
+      sprite.visible = true;
+      sprite.position.set(x + (Math.random() - .5) * .3, .5 + Math.random() * .12, z + (Math.random() - .5) * .3);
+      sprite.material.opacity = 1;
+      live.push({ sprite, age: -made * .18, life: 1.4, drift: (Math.random() - .5) * .25 });
+      made++;
+    }
+  }
+
+  function stop() {
+    action = null;
+    bowl.group.visible = false;
+    treat.visible = false;
+    dog.tongue.visible = false;
+  }
+
+  function faceToward(target, dt, rate = 7) {
+    const { x, z } = dog.group.position;
+    const heading = Math.atan2(target[0] - x, target[1] - z);
+    dog.group.rotation.y += turn(dog.group.rotation.y, heading) * (1 - Math.exp(-rate * dt));
+  }
+
+  function react(kind, visitor) {
+    if (!leader || !parent) return false;
+    clock = performance.now() / 1000;
+    meals = meals.filter(time => clock - time < 120);
+    treats = treats.filter(time => clock - time < 90);
+    const say = text => onReaction?.(text);
+    if (kind === 'feed' && meals.length >= 1) {
+      say(pick(lines.full));
+      action = { kind: 'sniff', time: 0, length: 1.6, visitor };
+      return true;
+    }
+    if (kind === 'treat' && treats.length >= 3) {
+      say(pick(lines.refuse));
+      action = { kind: 'sulk', time: 0, length: 2.2, visitor };
+      return true;
+    }
+    if (kind === 'feed') {
+      meals.push(clock);
+      const { x, z } = dog.group.position;
+      const heading = Math.atan2(visitor[0] - x, visitor[1] - z);
+      bowl.group.position.set(x + Math.sin(heading) * .42, 0, z + Math.cos(heading) * .42);
+      bowl.kibble.scale.set(1, 1, 1);
+      bowl.group.visible = true;
+    }
+    if (kind === 'treat') {
+      treats.push(clock);
+      treat.visible = true;
+    }
+    say(pick(lines[kind]));
+    action = { kind, time: 0, length: kind === 'feed' ? 4 : kind === 'treat' ? 2.4 : 2.6, visitor };
+    excitement = 1;
+    if (kind === 'pet') burst('heart', 4);
+    return true;
+  }
+
+  function update(dt, elapsed, leaderMoving, visitor) {
+    if (!leader) return;
+    const still = reduced.matches;
+    const [tx, tz] = trailTarget();
+    const { position } = dog.group;
+    const away = Math.hypot(tx - position.x, tz - position.z);
+    const leaderGap = Math.hypot(leader.group.position.x - position.x, leader.group.position.z - position.z);
+    if (action && leaderGap > 4.5) stop();
+
+    idle = leaderMoving ? 0 : idle + dt;
+    let moving = false;
+    let speed = 0;
+    if (!action && away > .06) {
+      speed = Math.min(4.2, .6 + away * 2.4);
+      const step = Math.min(away, speed * dt);
+      position.x += (tx - position.x) / away * step;
+      position.z += (tz - position.z) / away * step;
+      faceToward([tx, tz], dt, 9);
+      moving = away > .1;
+    }
+
+    const watching = visitor && Math.hypot(visitor[0] - position.x, visitor[1] - position.z) < 1.8;
+    let target = { lift: 0, tilt: 0, headX: 0, headY: 0, fold: 0, sprawl: 0, ears: 0 };
+    wagSpeed = lerp(wagSpeed, moving ? 9 : 3.5 + excitement * 13, 4, dt);
+    let wagSize = moving ? .32 : .16 + excitement * .55;
+    excitement = Math.max(0, excitement - dt * .25);
+
+    if (action) {
+      action.time += dt;
+      const t = action.time;
+      faceToward(action.visitor, dt, 6);
+      if (action.kind === 'pet') {
+        target = { ...target, tilt: -.28, fold: 1, headX: -.25, headY: Math.sin(t * 2.6) * .32, ears: .5 };
+        if (Math.floor(t / .55) !== Math.floor((t - dt) / .55)) burst('heart', 1);
+      } else if (action.kind === 'feed') {
+        const eating = t > .45 && t < 3.4;
+        target = { ...target, headX: eating ? .62 + (still ? 0 : Math.sin(t * 16) * .1) : .15, ears: eating ? .4 : 0 };
+        if (bowl.group.visible) {
+          faceToward([bowl.group.position.x, bowl.group.position.z], dt, 8);
+          if (eating) bowl.kibble.scale.setScalar(Math.max(.02, 1 - (t - .45) / 2.9));
+        }
+        dog.tongue.visible = t > 3.3 && t < 3.9;
+        if (t > 3.5 && t - dt <= 3.5) burst('star', 2);
+        if (t > 3.9) bowl.group.visible = false;
+      } else if (action.kind === 'treat') {
+        const flight = Math.min(1, t / .6);
+        const [vx, vz] = action.visitor;
+        const mouth = [position.x + Math.sin(dog.group.rotation.y) * .5, position.z + Math.cos(dog.group.rotation.y) * .5];
+        if (flight < 1) {
+          treat.position.set(vx + (mouth[0] - vx) * flight, .95 * (1 - flight) + .45 * flight + Math.sin(flight * Math.PI) * .5, vz + (mouth[1] - vz) * flight);
+          treat.rotation.z += dt * 12;
+          target = { ...target, headX: -.35, lift: 0 };
+        } else {
+          treat.visible = false;
+          if (t - dt < .6) burst('star', 3);
+          const hop = still ? 0 : Math.max(0, Math.sin((t - .6) * 6)) * (t < 1.15 ? .14 : 0);
+          target = { ...target, lift: hop, fold: t > 1.4 ? 1 : 0, tilt: t > 1.4 ? -.28 : 0, headX: t > 1.4 ? -.2 : 0 };
+          if (!still && t > .65 && t < 1.4) dog.group.rotation.y += dt * 8.4;
+        }
+      } else if (action.kind === 'sniff') {
+        target = { ...target, headX: .45, headY: Math.sin(t * 7) * .18 };
+        wagSize = .08;
+      } else if (action.kind === 'sulk') {
+        target = { ...target, fold: 1, sprawl: 1, tilt: -.05, headX: .38, ears: -.4 };
+        wagSize = .03;
+      }
+      if (action.time >= action.length) stop();
+    } else if (!moving) {
+      if (idle > 14) target = { ...target, fold: 1, sprawl: 1, headX: .3, ears: -.15 };
+      else if (idle > 1.2) target = { ...target, fold: 1, tilt: -.28, headX: -.12 };
+      if (watching && idle <= 14) {
+        const [vx, vz] = visitor;
+        look.set(vx - position.x, 0, vz - position.z);
+        const wanted = turn(dog.group.rotation.y, Math.atan2(look.x, look.z));
+        target.headY = Math.max(-.7, Math.min(.7, wanted));
+        target.headX -= .12;
+        wagSize = Math.max(wagSize, .3);
+        wagSpeed = Math.max(wagSpeed, 8);
+      } else if (idle > 1.2 && idle <= 14) {
+        const leaderHeading = Math.atan2(leader.group.position.x - position.x, leader.group.position.z - position.z);
+        faceToward([position.x + Math.sin(leaderHeading), position.z + Math.cos(leaderHeading)], dt, 1.5);
+      }
+      if (idle > 14) wagSize = .04;
+    }
+
+    for (const key of Object.keys(pose)) pose[key] = lerp(pose[key], target[key], still ? 30 : 7, dt);
+    const gait = moving && !still ? Math.sin(elapsed * (6 + speed * 3.4)) : 0;
+    dog.body.position.y = pose.lift + Math.abs(gait) * .025 - pose.sprawl * .1;
+    dog.body.rotation.x = pose.tilt * (1 - pose.sprawl);
+    dog.head.rotation.x = pose.headX;
+    dog.head.rotation.y = pose.headY;
+    for (const [i, leg] of dog.legs.entries()) {
+      const front = i < 2;
+      const swing = gait * (i % 2 === (front ? 0 : 1) ? 1 : -1) * .6;
+      leg.rotation.x = swing + (front ? -pose.sprawl * 1.25 : pose.fold * 1.1 * (1 - pose.sprawl) + pose.sprawl * 1.35);
+      leg.rotation.z = (i % 2 ? 1 : -1) * pose.sprawl * .25;
+    }
+    for (const [i, ear] of dog.ears.entries()) {
+      const side = i ? 1 : -1;
+      ear.rotation.z = side * (.12 + pose.ears * .35 + (moving && !still ? Math.abs(gait) * .25 : 0));
+      ear.rotation.x = -pose.ears * .3;
+    }
+    wag += dt * wagSpeed;
+    dog.tail.rotation.y = still ? 0 : Math.sin(wag) * wagSize;
+    dog.tail.rotation.x = pose.sprawl * .6 - excitement * .15;
+
+    for (let i = live.length - 1; i >= 0; i--) {
+      const bit = live[i];
+      bit.age += dt;
+      if (bit.age < 0) continue;
+      const p = bit.age / bit.life;
+      bit.sprite.position.y += dt * (still ? .1 : .38);
+      bit.sprite.position.x += dt * bit.drift;
+      bit.sprite.material.opacity = Math.max(0, 1 - p * p);
+      bit.sprite.scale.setScalar(.12 + Math.min(1, p * 4) * .06);
+      if (p >= 1) {
+        bit.sprite.visible = false;
+        live.splice(i, 1);
+      }
+    }
+  }
+
+  return {
+    group: dog.group, pickables: dog.pickables, attach, react, update,
+    point: () => [dog.group.position.x, dog.group.position.z],
+    get busy() { return !!action; }
+  };
+}

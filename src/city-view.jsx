@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronRight, Coffee, Compass, Crosshair,
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bone, ChevronRight, Cookie, HandHeart, Coffee, Compass, Crosshair,
   DoorOpen, GraduationCap, Map, MapPin, MessageSquare, Monitor, UserRound, Mouse, Music2, Utensils, X
 } from 'lucide-react';
-import { cityLocation, district, landmarks, rocky } from './world-config.js';
+import { cityLocation, district, landmarks, pet, rocky } from './world-config.js';
 import { RockyChat } from './rocky-chat.jsx';
 
 const placeIcons = { relay: Monitor, university: GraduationCap, kitchen: Utensils, pub: Music2, diner: Coffee };
@@ -106,8 +106,16 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
   const [profileOpen,setProfileOpen]=useState(false);
   const [ready,setReady]=useState(false);
   const [unavailable,setUnavailable]=useState(false);
-  const [context,setContext]=useState({ room:null, near:null, walking:false, follow:false, canTalk:false });
-  const { room,near,walking,follow,canTalk }=context;
+  const [context,setContext]=useState({ room:null, near:null, walking:false, follow:false, canTalk:false, nearDog:false });
+  const { room,near,walking,follow,canTalk,nearDog }=context;
+  const [dogNote,setDogNote]=useState(null);
+  const dogTimer=useRef(0);
+  const showDogNote=text=>{
+    clearTimeout(dogTimer.current);
+    setDogNote({text,key:Date.now()});
+    dogTimer.current=setTimeout(()=>setDogNote(null),3600);
+  };
+  useEffect(()=>()=>clearTimeout(dogTimer.current),[]);
   const location=cityLocation(world?.location);
   const place=location ? landmarks[location] : null;
   const research=snapshot?.research.find(note=>note.slot===world?.slot);
@@ -126,7 +134,7 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
     };
     import('./scene.js').then(({createWorld})=>{
       if (!active) return;
-      scene.current=createWorld(element,{initialWorld:latest.current.world,pin:pin.current,minimap:minimap.current,onContext:setContext,onTalk:()=>setChatOpen(true)});
+      scene.current=createWorld(element,{initialWorld:latest.current.world,pin:pin.current,minimap:minimap.current,onContext:setContext,onTalk:()=>setChatOpen(true),onDog:showDogNote});
       scene.current.update(latest.current.world,latest.current.resident);
       element.querySelector('canvas')?.addEventListener('webglcontextlost',onLost,{once:true});
       setReady(true);
@@ -200,16 +208,23 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
       </div>
     </aside>
     {ready && <>
-      {(prompt || canTalk) && <div className="nearby-actions">
+      {dogNote && <p className="dog-note" key={dogNote.key} role="status">{dogNote.text}</p>}
+      {(prompt || canTalk || nearDog) && <div className="nearby-actions">
         {canTalk && <button className="interact-prompt" type="button" onClick={()=>scene.current?.talk()}><kbd>E</kbd><MessageSquare size={17}/>Talk to Rocky here</button>}
         {prompt && <button className="interact-prompt" type="button" onClick={()=>scene.current?.enterNearest()}>
           {!canTalk && <kbd>E</kbd>}<DoorOpen size={16}/>{prompt}
         </button>}
+        {nearDog && <div className="dog-actions" role="group" aria-label={`Play with ${pet.name}`}>
+          <button className="interact-prompt" type="button" onClick={()=>scene.current?.dog('pet')}><kbd>F</kbd><HandHeart size={16}/>Pet {pet.name}</button>
+          <button className="interact-prompt" type="button" onClick={()=>scene.current?.dog('feed')}><kbd>G</kbd><Cookie size={16}/>Feed</button>
+          <button className="interact-prompt" type="button" onClick={()=>scene.current?.dog('treat')}><kbd>T</kbd><Bone size={16}/>Treat</button>
+        </div>}
       </div>}
       <div className="game-controls">
         <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span>Move</span></span>
         <span><Mouse size={15}/><span>Drag to look</span></span>
         <span><kbd>E</kbd> <span>Interact</span></span>
+        <span><kbd>F</kbd><kbd>G</kbd><kbd>T</kbd> <span>{pet.name}</span></span>
       </div>
       <DirectionPad scene={scene}/>
     </>}

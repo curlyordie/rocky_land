@@ -229,6 +229,8 @@ test('notebook chat answers with a saved source while live AI is off', async () 
   assert.equal(mode,'notebook');
   assert.ok(reply.length>25);
   assert.match(source.url,/^https:\/\/en\.wikipedia\.org\/wiki\//);
+  const dog = await (await worker.fetch(request('How is your dog?'),env)).json();
+  assert.match(dog.reply,/Ricky/);
   assert.equal((await worker.fetch(request('Hello', 'https://different.test'),env)).status,403);
   assert.equal((await worker.fetch(request(' '.repeat(500)),env)).status,400);
 });

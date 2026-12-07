@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { makeArt } from './city-art.js';
+import { createDog } from './dog.js';
 import { cityLocation, district, landmarks } from './world-config.js';
 import { cityBlocks, footprint, pathBetween, walkable } from './navigation.js';
 
+const dogKeys = { f: 'pet', g: 'feed', t: 'treat' };
 const axes = { w: 'up', a: 'left', s: 'down', d: 'right', arrowup: 'up', arrowdown: 'down',
   arrowleft: 'turnLeft', arrowright: 'turnRight' };
 const roomBounds = [6.45, 4.37];
@@ -21,7 +23,7 @@ const distance = ([x,z],[a,b]) => Math.hypot(x-a,z-b);
 const angleTo = ([x,z],[a,b]) => Math.atan2(a-x,z-b);
 const angleDifference = (from,to) => Math.atan2(Math.sin(to-from),Math.cos(to-from));
 
-export function createWorld(element, { initialWorld, onContext, onTalk, pin, minimap }) {
+export function createWorld(element, { initialWorld, onContext, onTalk, onDog, pin, minimap }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -42,6 +44,11 @@ export function createWorld(element, { initialWorld, onContext, onTalk, pin, min
   let location=cityLocation(initialWorld?.location) ?? 'relay';
   const [initialX,initialZ]=landmarks[location].stop;
   resident.group.position.set(initialX,.10,initialZ);
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const dog=createDog(art,reduced,{onReaction:text=>onDog?.(text)});
+  const dogView=new THREE.Vector3();
+  let nearDog=false;
+  let residentMoving=false;
 
   let worldSlot=initialWorld?.slot;
   let residentState=null;
@@ -70,7 +77,6 @@ export function createWorld(element, { initialWorld, onContext, onTalk, pin, min
   let painted=0;
   let frame;
   let gesture=null;
-  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const input=new Set();
   const touchInput=new Set();
   const ndc=new THREE.Vector3();
@@ -86,10 +92,10 @@ export function createWorld(element, { initialWorld, onContext, onTalk, pin, min
   const map=minimap?.getContext('2d');
 
   function report() {
-    const key=[activeRoom,near,changing,follow,canTalk].join('|');
+    const key=[activeRoom,near,changing,follow,canTalk,nearDog].join('|');
     if(key===reported) return;
     reported=key;
-    onContext({room:activeRoom,near,walking:changing,follow,canTalk});
+    onContext({room:activeRoom,near,walking:changing,follow,canTalk,nearDog});
   }
   function resize() {
     width=element.clientWidth || 1;
@@ -214,6 +220,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, pin, min
     }
     pose(resident,moving,9);
     showActivity(resident,moving);
+    residentMoving=moving;
     indoorRocky.group.visible=activeRoom===location && !changing && !npcRoute.length;
     if(indoorRocky.group.visible) {
       indoorTime-=dt;
@@ -225,7 +232,27 @@ export function createWorld(element, { initialWorld, onContext, onTalk, pin, min
       const walking=advance(indoorRocky,indoorRoute,dt*1.28,.051);
       pose(indoorRocky,walking,8);
       showActivity(indoorRocky,walking);
+      residentMoving=walking;
     }
+  }
+  // Ricky stays with whichever Rocky is on screen: on the street, or indoors when you visit his room.
+  function updateDog(dt) {
+    const inside=activeRoom && indoorRocky.group.visible;
+    dog.attach(inside ? scene : city,inside ? indoorRocky : resident);
+    dog.update(dt,elapsed,residentMoving,inside || !activeRoom ? point(visitor.group) : null);
+    nearDog=false;
+    if(activeRoom && !inside) return;
+    const spot=dog.point();
+    if(distance(point(visitor.group),spot)>2.1) return;
+    dogView.set(spot[0],.3,spot[1]);
+    if(!activeRoom && blockedView(dogView)) return;
+    dogView.project(camera);
+    nearDog=dogView.z>-1 && dogView.z<1 && Math.abs(dogView.x)<.95 && Math.abs(dogView.y)<.95;
+  }
+  function treatDog(kind) {
+    if(!nearDog) return false;
+    clear();
+    return dog.react(kind,point(visitor.group));
   }
   function showActivity(actor,moving) {
     const action=residentState?.experience?.action;
@@ -284,6 +311,13 @@ export function createWorld(element, { initialWorld, onContext, onTalk, pin, min
     map.lineTo(x(vx)+Math.sin(yaw+.42)*13,y(vz)-Math.cos(yaw+.42)*13);
     map.fillStyle='#78edf555';
     map.fill();
+    if(dog.group.parent===city) {
+      const [dx,dz]=dog.point();
+      map.beginPath();
+      map.arc(x(dx),y(dz),2.2,0,Math.PI*2);
+      map.fillStyle='#c47a3a';
+      map.fill();
+    }
     for(const [actor,tint] of [[resident,'#ff8c67'],[visitor,'#78edf5']]) {
       const [px,pz]=point(actor.group);
       map.beginPath();
@@ -301,6 +335,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, pin, min
     movePlayer(dt);
     updateResident(dt);
     framing();
+    updateDog(dt);
     const actor=visibleResident();
     canTalk=!!actor && distance(point(visitor.group),point(actor.group))<2.5 && Math.abs(ndc.x)<.45;
     near=activeRoom ? (distance(point(visitor.group),[0,3.7])<1.30 ? 'exit' : null)
@@ -327,6 +362,11 @@ export function createWorld(element, { initialWorld, onContext, onTalk, pin, min
     const rect=canvas.getBoundingClientRect();
     ndc.set((event.clientX-rect.left)/rect.width*2-1,1-(event.clientY-rect.top)/rect.height*2,0);
     ray.setFromCamera(ndc,camera);
+    if(dog.group.parent===scene && ray.intersectObjects(dog.pickables,false).length) {
+      if(nearDog) treatDog('pet');
+      else moveTo(dog.point());
+      return;
+    }
     let selected=null;
     let best=Infinity;
     if(!activeRoom) {
@@ -431,6 +471,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, pin, min
       event.preventDefault();
       input.add(axes[key]);
     } else if(key==='e' && !event.repeat) interact();
+    else if(dogKeys[key] && !event.repeat) treatDog(dogKeys[key]);
     else if(key==='escape') exit();
   }
   const keyup=event=>input.delete(axes[event.key.toLowerCase()]);
@@ -477,6 +518,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, pin, min
     },
     enterNearest() { if(near==='exit') exit(); else if(near) enter(near); },
     talk, pause, exit,
+    dog(kind) { return treatDog(kind); },
     direction(direction,pressed) {
       if(pressed) touchInput.add(direction);
       else touchInput.delete(direction);
