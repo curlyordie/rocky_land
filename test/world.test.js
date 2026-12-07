@@ -11,7 +11,7 @@ import { reserve, routine, runTick, SLOT_MS, validateDecision } from '../worker/
 import { operator } from '../worker/operator.js';
 import { beginning, disposition, planResident, remember } from '../worker/resident.js';
 
-const names = ['TICKS', 'BUDGET', 'FAIL', 'MISSING', 'ROUTES', 'SUCCESS', 'CHAT', 'BOOT', 'WEB', 'WEB2', 'WEB3'];
+const names = ['TICKS', 'BUDGET', 'FAIL', 'MISSING', 'ROUTES', 'SUCCESS', 'CHAT', 'BOOT', 'WEB', 'WEB2', 'WEB3', 'RANDOM', 'LEARN'];
 const runtime = new Miniflare({
   cf: false,
   enableDevRegistry: false,
@@ -137,7 +137,8 @@ test('research fetches a bounded, source-linked venue topic and falls back on fa
     assert.equal(source.pathname, '/w/api.php');
     assert.equal(source.searchParams.get('titles'), 'Domain_Name_System');
     assert.equal(source.searchParams.get('exchars'), '1200');
-    assert.equal(options.redirect, 'error');
+    assert.notEqual(options.redirect, 'error', 'Workers rejects redirect: error');
+    assert.equal(options.redirect, 'manual');
     assert.ok(options.signal);
     return Response.json({ query: { pages: [{
       extract: 'DNS is a hierarchical naming system for internet resources. It uses distributed name servers.'
@@ -261,12 +262,12 @@ test('chat can use Workers AI and scheduled inference shares its reservation cei
   assert.equal(await reserve(DB,slot,day),false,'pending chat pauses scheduled inference');
 });
 
-test('café research follows a finding and charges bounded provider usage independently', async () => {
+test('café research follows a finding into new topics and charges bounded provider usage', async () => {
   const DB=databases.CHAT;
   const seen=[];
   const network=topicAt('relay',20,0,'networks');
   const env={DB,RESEARCH_MODE:'live'};
-  const plan={location:'relay',interest:'networks'};
+  const plan={location:'relay',interest:'networks',state:{slot:20}};
   const chain=await studyVisit(env,network,plan,async (url)=>{
     const request=new URL(url);
     seen.push(request.searchParams.get('titles'));
@@ -274,11 +275,9 @@ test('café research follows a finding and charges bounded provider usage indepe
   });
   assert.equal(chain.location,'relay');
   assert.equal(chain.findings.length,3);
-  assert.equal(new Set(seen).size,3);
-  assert.equal(seen[1],'Routing');
+  assert.equal(new Set(seen).size,3, 'no topic is read twice in one visit');
   assert.ok(chain.findings.every(item=>item.fixture===0));
-  const web=await Promise.all(Array.from({length:10},()=>reserveLookup(DB,'web')));
-  assert.equal(web.filter(Boolean).length,8);
+  assert.equal(await reserveLookup(DB,'web'),false,'Brave is no longer part of scheduled research');
   const wiki=await DB.prepare("SELECT used FROM research_budget WHERE provider='wiki'").first('used');
   assert.equal(wiki,3);
 });
@@ -454,4 +453,108 @@ test('chat answers from web sources with and without Workers AI, and with no key
   const notebook=await ask({DB,AI_MODE:'off'},'Search for Mars rover news');
   assert.equal(notebook.mode,'notebook','every source down falls back to the notebook');
   assert.ok(!JSON.stringify(live).includes('secret'));
+});
+
+
+test('research covers many subjects, never repeats, and never drifts into self-help', async () => {
+  const { pools, selectable, chooseTopic } = await import('../worker/topics.js');
+  assert.ok(selectable.length>=10);
+  assert.ok(!selectable.includes('motivation') && !selectable.includes('baking'));
+  assert.ok(!Object.values(pools).flat().some(slug=>/self-help|motivation|inspirational/i.test(slug)));
+  const interests=new Map();
+  let state=null;
+  for (let slot=1000; slot<1400; slot++) {
+    const plan=planResident(state,slot);
+    state=remember(plan,null);
+    if (plan.action==='study') interests.set(plan.interest,(interests.get(plan.interest)??0)+1);
+  }
+  const studied=[...interests.values()];
+  assert.ok(interests.size>=9,'he studies nearly every subject: '+[...interests.keys()]);
+  assert.ok(Math.max(...studied)/studied.reduce((a,b)=>a+b,0)<.2,'no subject takes over');
+  const seen=[];
+  for (let slot=0; slot<pools.science.length; slot++) {
+    const topic=chooseTopic('science',slot,seen);
+    assert.ok(!seen.includes(topic.slug),'repeated '+topic.slug);
+    seen.unshift(topic.slug);
+  }
+  assert.equal(chooseTopic('science',99,seen).slug, seen.at(-1) && chooseTopic('science',99,seen).slug, 'falls back to something he has not touched lately');
+  assert.ok(!seen.slice(0,3).includes(chooseTopic('science',99,seen).slug));
+});
+
+test('random articles are filtered and fall back to a curated topic when Wikipedia is down', async () => {
+  const DB=databases.RANDOM;
+  const env={DB,RESEARCH_MODE:'live'};
+  const plan={location:'relay',interest:'oddities',state:{slot:50}};
+  const topic={ title:'a random article', slug:null, interest:'oddities', random:true, activity:'Opening a random article', note:'x', passage:0 };
+  const good='The quokka is a small marsupial found on islands off Western Australia, known for its friendly appearance and its habit of looking permanently pleased. It is a herbivore that lives mostly on leaves, grasses and bark, and it has become a famous selfie subject for visitors to Rottnest Island.';
+  const pages=[
+    { title:'Little Wickham', extract:'Little Wickham is a village and civil parish in the English county of Norfolk. '+good },
+    { title:'Genocide example', extract:'This article is about a massacre. '+good },
+    { title:'List of rivers', extract:good },
+    { title:'Quokka', extract:good }
+  ];
+  const result=await studyVisit(env,topic,{...plan,location:'kitchen'},async url=>{
+    assert.equal(new URL(url).searchParams.get('generator'),'search');
+    assert.equal(new URL(url).searchParams.get('gsrsort'),'random');
+    return Response.json({query:{pages}});
+  });
+  assert.equal(result.findings.length,1);
+  assert.equal(result.findings[0].title,'Quokka');
+  assert.equal(result.findings[0].fixture,0);
+  assert.equal(result.findings[0].url,'https://en.wikipedia.org/wiki/Quokka');
+  const down=await studyVisit(env,topic,{...plan,location:'kitchen'},async()=>{ throw new Error('offline'); });
+  assert.equal(down.findings.length,1);
+  assert.equal(down.findings[0].fixture,1);
+  assert.match(down.findings[0].url,/^https:\/\/en\.wikipedia\.org\/wiki\//);
+});
+
+
+test('what Rocky reads is saved once, never repeated, searchable later and used in answers', async t => {
+  const DB=databases.LEARN;
+  const requested=[];
+  t.mock.method(globalThis,'fetch',async url=>{
+    const query=new URL(url).searchParams;
+    const title=(query.get('titles') ?? 'Random_thing').replace(/_/g,' ');
+    requested.push(title);
+    return Response.json({query:{pages:[{title,extract:`${title} is a subject Rocky read about today and found properly interesting. It has several odd details.`}]}});
+  });
+  const base=13000*12;
+  const env={DB,AI_MODE:'off',RESEARCH_MODE:'live'};
+  for (let i=0; i<30; i++) await runTick(env,(base+i)*SLOT_MS);
+  const rows=await DB.prepare('SELECT url, origin, recalled FROM knowledge').all();
+  assert.ok(rows.results.length>=15,'learning accumulates: '+rows.results.length);
+  assert.equal(new Set(rows.results.map(row=>row.url)).size,rows.results.length,'one row per source');
+  assert.ok(rows.results.every(row=>row.origin==='research'));
+  const research=await DB.prepare('SELECT url, fixture FROM research').all();
+  assert.ok(research.results.every(row=>row.fixture===0),'live lookups, not fallback notes');
+  assert.equal(new Set(research.results.map(row=>row.url)).size,research.results.length,'no topic studied twice');
+  const subjects=new Set(research.results.map(row=>row.url.split('/wiki/')[1]));
+  assert.ok(subjects.size>=12);
+  assert.ok(![...subjects].some(slug=>/self-help|motivation/i.test(slug)));
+
+  // Something learnt long ago, well outside the 30 most recent visits, is still found and cited.
+  await DB.prepare("INSERT INTO knowledge (url,title,interest,source,observation,origin,learned_at) VALUES (?,?,?,?,?,?,?)")
+    .bind('https://en.wikipedia.org/wiki/Quokka','Quokka','nature','Quokka · Wikipedia',
+      'The quokka is a small marsupial from islands off Western Australia and looks like it is always smiling.','research','2026-01-01 00:00:00').run();
+  const ask=message=>worker.fetch(new Request('https://local.test/api/chat',{
+    method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({message,context:''})}),env).then(response=>response.json());
+  const answer=await ask('Do you know anything about the quokka marsupial?');
+  assert.equal(answer.mode,'notebook');
+  assert.equal(answer.source.url,'https://en.wikipedia.org/wiki/Quokka');
+  assert.match(answer.reply,/smiling/);
+  assert.equal(await DB.prepare("SELECT recalled FROM knowledge WHERE title='Quokka'").first('recalled'),1);
+});
+
+test('web lookups made for visitors are saved when from Wikipedia, never when from Brave', async () => {
+  const { learnFromChat } = await import('../worker/memory.js');
+  const DB=databases.WEB3;
+  const saved=await learnFromChat(DB,[
+    {provider:'Wikipedia',title:'Mars rover',url:'https://en.wikipedia.org/wiki/Mars_rover',snippet:'A Mars rover is a remote-controlled vehicle that travels on Mars.'},
+    {provider:'Brave Search',title:'Brave thing',url:'https://example.com/brave',snippet:'Not storable under Brave terms at all, ever.'},
+    {provider:'Hacker News',title:'News item',url:'https://news.ycombinator.com/item?id=1',snippet:'A news item'}
+  ]);
+  assert.equal(saved,1);
+  assert.equal(await learnFromChat(DB,[{provider:'Wikipedia',title:'Mars rover',url:'https://en.wikipedia.org/wiki/Mars_rover',snippet:'Again.'}]),0,'duplicates are ignored');
+  const rows=await DB.prepare('SELECT url, origin FROM knowledge').all();
+  assert.deepEqual(rows.results,[{url:'https://en.wikipedia.org/wiki/Mars_rover',origin:'chat'}]);
 });

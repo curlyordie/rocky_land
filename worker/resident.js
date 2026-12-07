@@ -1,3 +1,5 @@
+import { selectable } from './topics.js';
+
 const schema = `CREATE TABLE IF NOT EXISTS resident_memory (
   slot INTEGER PRIMARY KEY REFERENCES ticks(slot),
   state TEXT NOT NULL
@@ -5,16 +7,21 @@ const schema = `CREATE TABLE IF NOT EXISTS resident_memory (
 
 export const beginning = {
   hydration: 78, fullness: 74, energy: 80, buzz: 0, visits: 0,
-  skepticism: 66, interests: { networks: 4, science: 2, cooking: 1, music: 5, coffee: 3, baking: -4, motivation: -5 },
+  skepticism: 66, interests: { networks: 4, science: 2, cooking: 1, music: 5, coffee: 3, baking: -4, motivation: -5,
+    history: 2, nature: 2, places: 2, sport: 1, tech: 2, oddities: 3 },
   beliefs: {}, experience: null, view: 'I like finding out how things work. Spare me the inspirational poster, though.',
   want: 'Something worth being curious about.'
 };
 
-const venues = { networks:'relay', science:'university', cooking:'kitchen', music:'pub', coffee:'diner', baking:'kitchen', motivation:'university' };
+const venues = { networks:'relay', science:'university', cooking:'kitchen', music:'pub', coffee:'diner', baking:'kitchen', motivation:'university',
+  history:'pub', nature:'university', places:'relay', sport:'pub', tech:'relay', oddities:'diner' };
 const names = {
   networks:'networks', science:'city science', cooking:'food science', music:'music and nightlife',
-  coffee:'coffee', baking:'baking', motivation:'motivational culture'
+  coffee:'coffee and drinks', baking:'baking', motivation:'motivational culture',
+  history:'history', nature:'the natural world', places:'far-off places', sport:'sport', tech:'how gadgets work', oddities:'strange facts'
 };
+// Older saved states still carry baking and motivation. They are no longer studied or shown.
+const retired = new Set(['baking','motivation']);
 export const interestsLabel = key => names[key] ?? key;
 const cap = value => Math.round(Math.min(100,Math.max(0,value)));
 const random = (slot, salt) => (Math.imul((slot ^ (salt*104729)) >>> 0, 2654435761) >>> 0) / 4294967296;
@@ -40,16 +47,19 @@ export function planResident(previous, slot) {
   const base=previous ?? beginning;
   const elapsed=previous ? Math.min(12,Math.max(1,slot-previous.slot)) : 1;
   const state={
-    ...base, slot, visits:base.visits+1, interests:{...base.interests}, beliefs:{...base.beliefs},
+    ...base, slot, visits:base.visits+1, interests:{...beginning.interests,...base.interests}, beliefs:{...base.beliefs},
     hydration:cap(base.hydration-5*elapsed), fullness:cap(base.fullness-4*elapsed),
     energy:cap(base.energy-2.5*elapsed), buzz:cap(base.buzz-8*elapsed)
   };
-  const tastes=Object.entries(state.interests);
+  // Curiosity is wide: every subject starts with a fair chance, a growing interest only helps a little (capped),
+  // and anything he studied in the last few visits is held back so one theme can never take over.
+  const recent=base.recentInterests ?? (base.experience?.interest ? [base.experience.interest] : []);
+  const tastes=Object.entries(state.interests).filter(([key])=>selectable.includes(key));
   let interest=tastes.reduce((best,[key,score],i)=>{
-    const preference=score*.045+random(slot,i+1)*1.22-(key===base.experience?.interest ? .62 : 0)+(key===base.nextFocus ? .56 : 0);
+    const lastSeen=recent.indexOf(key);
+    const preference=Math.min(score,12)*.03+random(slot,i+1)*1.4-(lastSeen>=0 ? .9-lastSeen*.12 : 0)+(key===base.nextFocus ? .5 : 0);
     return preference>best[1] ? [key,preference] : best;
-  },['networks',-Infinity])[0];
-  if(slot%7===0) interest=random(slot,81)>.5 ? 'baking' : 'motivation';
+  },[selectable[0],-Infinity])[0];
   const chosen = random(slot,39);
   let action;
   if (state.hydration < 33) action='water';
@@ -67,6 +77,7 @@ export function planResident(previous, slot) {
   const location=experience?.location ?? (cafe ? 'relay' : venues[interest]);
   if (action==='study' && interest===base.nextFocus) state.nextFocus=null;
   if (experience) interest=({water:'networks',soup:'cooking',burger:'cooking',beer:'music',coffee:'coffee',rest:'networks'})[action];
+  else state.recentInterests=[interest,...recent].slice(0,5);
   const want=experience?.name ?? `Look into ${names[interest]}`;
   return { state, location, interest, action, want, activity:experience?.name ?? `Looking into ${names[interest]}` };
 }
@@ -99,7 +110,13 @@ export function remember(plan, evidence, session) {
     music:'The room and the people are part of the sound. A technically clean recording can miss what made the set work.',
     coffee:'I’ll change one variable in the brew and see if I can pick out the difference without being told which cup is which.',
     baking:'I still don’t need a cute caption. The timing, chemistry, and failure rate make baking more interesting than I expected.',
-    motivation:'I’m still allergic to motivational posters. I’m curious about when advice gives people more agency and when it’s just noise.'
+    motivation:'I’m still allergic to motivational posters. I’m curious about when advice gives people more agency and when it’s just noise.',
+    history:'Most of history is somebody’s ordinary Tuesday that happened to get written down. I want the odd detail the textbook dropped.',
+    nature:'Nature keeps solving problems nobody asked it to. I’d rather watch one animal properly than skim ten summaries.',
+    places:'A place is mostly its small habits: what’s cheap, what’s open late, who sits where. I want to know what an ordinary day there feels like.',
+    sport:'I care less about who won than why people keep turning up in the rain to watch.',
+    tech:'Every gadget is a pile of old ideas that finally got cheap. I like finding the boring idea underneath.',
+    oddities:'Some facts are just strange, and that’s reason enough. I’ll save this one for when the pub goes quiet.'
   };
   if (effect) state.view=effect.flavor;
   else if (hasEvidence && (surprise || (session?.findings.length ?? 0)>1)) {
@@ -107,7 +124,7 @@ export function remember(plan, evidence, session) {
   } else if (hasEvidence) {
     state.view='I’m filing this under ' + names[interest] + '. ' + interpretations[interest];
   } else state.view='Still curious about ' + names[interest] + '. I need a better source before I decide what I think.';
-  const top=Object.entries(state.interests).sort((a,b)=>b[1]-a[1]);
+  const top=Object.entries(state.interests).filter(([key])=>!retired.has(key)).sort((a,b)=>b[1]-a[1]);
   state.want=state.hydration<37 ? 'Find a glass of water.' : state.fullness<41 ? 'Get something to eat.' :
     state.energy<35 ? 'Find somewhere quiet to rest.' : `See where ${names[top[0][0]]} leads next.`;
   state.experience={action,interest,activity};
@@ -135,7 +152,7 @@ export async function residentMemory(db, beforeSlot, { initialize = false } = {}
 
 export function publicResident(state) {
   if (!state) return null;
-  const interests=Object.entries(state.interests).sort((a,b)=>b[1]-a[1]);
+  const interests=Object.entries(state.interests).filter(([key])=>!retired.has(key)).sort((a,b)=>b[1]-a[1]);
   return {
     hydration:state.hydration, fullness:state.fullness, energy:state.energy,
     buzz:state.buzz, visits:state.visits, view:state.view, want:state.want, disposition:disposition(state),
