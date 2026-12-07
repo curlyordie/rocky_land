@@ -146,8 +146,12 @@ export async function runTick(env, timestamp) {
   let drawing = null;
   if (plan.action==='draw' && await ensureDrawings(db)) {
     const [reading, drawn] = await Promise.all([recentReading(db), recentDrawings(db)]);
-    drawing = makeDrawing(chooseSubject({ slot:tick.slot, reading, drawn,
-      interests:Object.entries(resident.interests).filter(([key])=>selectable.includes(key)).sort((a,b)=>b[1]-a[1]).map(([key])=>interestsLabel(key)) }),tick.slot);
+    // His active hobbies (and strongest interests) steer what goes on the wall: each hobby carries a few things worth drawing.
+    const hobbyTopics = (profile?.hobbies ?? []).filter(item=>item.status==='active').flatMap(item=>
+      item.drawIdeas.map(idea=>({ topic:idea, interest:item.interest, why:`Part of my ${item.label} habit.` })));
+    const strong = (profile?.interests ?? []).filter(item=>item.score>0).map(item=>item.label);
+    drawing = makeDrawing(chooseSubject({ slot:tick.slot, reading, drawn, hobbyTopics,
+      interests:strong.length ? strong : Object.entries(resident.interests).filter(([key])=>selectable.includes(key)).sort((a,b)=>b[1]-a[1]).map(([key])=>interestsLabel(key)) }),tick.slot);
     resident.view = drawing.caption;
     resident.experience = { ...resident.experience, activity:`Drawing ${drawing.topic} on the Chalk Wall`, drawing:{ topic:drawing.topic, motif:drawing.motif } };
   }
