@@ -34,7 +34,7 @@ export const steerGate = text => /\b(research\w*|read(?:ing)?|stud(?:y|ying|ies)
 const tidyTopic = value => String(value ?? '').replace(/["“”‘’`]/g, '').replace(/\s+/g, ' ')
   .replace(/^(?:researching|research|reading|read|studying|study|looking into|look into|learning about|learn about|learning|investigating|exploring|trying)\s+/i, '')
   .replace(/^(?:about|into|on|up on|of|the|any|some|anything about|more about)\s+/i, '')
-  .replace(/\s+(?:anymore|any more|again|now|please|for now|next|today|tomorrow|so much|so often|all the time|all day|too much|altogether|completely)\s*$/i, '')
+  .replace(/\s+(?:anymore|any more|again|now|please|for now|next|today|tomorrow|so much|so often|all the time|all day|too much|altogether|completely|instead)\s*$/i, '')
   .replace(/\s+(?:and|but|or|so)\s*$/i, '').trim().slice(0, 60);
 const tidyReason = value => String(value ?? '').replace(/\s+/g, ' ').replace(/^[\s,;:.\-—–]+|[\s,;:\-—–]+$/g, '').slice(0, 160);
 
@@ -45,30 +45,51 @@ export function validTopic(topic) {
   return clean;
 }
 
-// Plain-text detection, used when AI is off and as a hint about intent. Returns { kind, topic, reason } or null.
-export function steerIntent(text) {
-  const message = String(text ?? '').replace(/\s+/g, ' ').trim();
-  if (!message) return null;
-  const sentences = [message, ...message.split(/(?<=[.!?])\s+/)];
-  const attempt = (patterns, kind) => {
-    for (const sentence of sentences) for (const pattern of patterns) {
-      const found = sentence.match(pattern);
-      const topic = found?.groups ? validTopic(found.groups.topic) : null;
-      if (!topic) continue;
-      const tail = sentence.slice((found.index ?? 0) + found[0].length);
-      const reason = tidyReason((tail.match(REASON_AFTER) ?? sentence.slice(found.index + found[0].length - 0).match(REASON_AFTER))?.groups?.reason ??
-        (found.groups.topic.match(REASON_AFTER)?.groups?.reason ?? ''));
-      return { kind, topic, reason };
-    }
-    return null;
-  };
-  // "Don't research X" must not be read as a suggestion, so stop-words win.
-  if (new RegExp(String.raw`\b${STOP}\b`, 'i').test(message) || /\b(?:waste of time|boring|pointless)\b/i.test(message)) {
-    const avoid = attempt(avoidPatterns, 'avoid');
-    if (avoid) return avoid;
+// One match of a pattern against a sentence, with the reason taken from what follows.
+function matchSteer(sentence, patterns, kind) {
+  for (const pattern of patterns) {
+    const found = sentence.match(pattern);
+    const topic = found?.groups ? validTopic(found.groups.topic) : null;
+    if (!topic) continue;
+    const tail = sentence.slice((found.index ?? 0) + found[0].length);
+    const reason = tidyReason((tail.match(REASON_AFTER) ?? found.groups.topic.match(REASON_AFTER))?.groups?.reason ?? '');
+    return { kind, topic, reason, index: found.index ?? 0, length: found[0].length };
   }
-  return attempt(suggestPatterns, 'suggest');
+  return null;
 }
+
+// Every steer in a message, in order. A message can both avoid one topic and suggest another.
+export function steerIntents(text) {
+  const message = String(text ?? '').replace(/\s+/g, ' ').trim();
+  if (!message) return [];
+  const found = [];
+  const seen = new Set();
+  const add = item => {
+    const key = item.kind + ':' + item.topic.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    found.push({ kind: item.kind, topic: item.topic, reason: item.reason });
+  };
+  const collect = (patterns, kind, source) => {
+    for (const sentence of [source, ...source.split(/(?<=[.!?])\s+/)]) {
+      let rest = sentence;
+      for (let guard = 0; guard < 4 && rest; guard++) {
+        const hit = matchSteer(rest, patterns, kind);
+        if (!hit) break;
+        add(hit);
+        rest = (rest.slice(0, hit.index) + ' ' + rest.slice(hit.index + hit.length)).replace(/\s+/g, ' ').trim();
+      }
+    }
+  };
+  collect(avoidPatterns, 'avoid', message);
+  collect(suggestPatterns, 'suggest', message);
+  // Stopping X must not also be read as a request to research X.
+  const avoided = new Set(found.filter(item => item.kind === 'avoid').map(item => item.topic.toLowerCase()));
+  return found.filter(item => item.kind === 'avoid' || !avoided.has(item.topic.toLowerCase()));
+}
+
+// The first steer, or null. Kept for callers that only need to know whether this is a steering message.
+export const steerIntent = text => steerIntents(text)[0] ?? null;
 
 // Words in a topic matched against the text of an article. "football" matches "Football" and "footballs", not "footballer".
 const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

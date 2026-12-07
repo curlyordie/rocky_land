@@ -145,7 +145,7 @@ export function RockyChat({ open, onClose }) {
       </div> : messages.map(({role,text,source,sources,mode,searched,steering,why},i)=><div className={`chat-message ${role}`} key={i}>
         <span>{role==='visitor' ? 'You' : (mode==='live' ? 'Rocky · Live AI' : mode==='web' ? 'Rocky · Web search' : 'Rocky · Notebook')+(searched && mode==='live' ? ' + web' : '')}</span>
         <p>{text}</p>
-        {steering && <p className="chat-steer">{steering.kind==='avoid' ? 'Steering clear of ' : 'Will look into '}<strong>{steering.topic}</strong>{steering.reason ? ' · ' + steering.reason : ''} · <a href="/interests">see Interests</a></p>}
+        {(Array.isArray(steering)?steering:steering?[steering]:[]).map(item=><p className="chat-steer" key={item.kind+item.topic}>{item.kind==='avoid' ? 'Steering clear of ' : 'Will look into '}<strong>{item.topic}</strong>{item.reason ? ' · ' + item.reason : ''} · <a href="/interests">see Interests</a></p>)}
         {role==='rocky' && mode!=='live' && whyNotLive[why] && <p className="chat-steer chat-why">{whyNotLive[why]}</p>}
         {(source || (role==='rocky' && speaker)) && <div className="chat-source">
           {(sources?.length ? sources : source ? [source] : []).map(item=><a key={item.url} href={item.url} target="_blank" rel="noopener noreferrer"><BookOpen size={13}/>{item.title}<ArrowUpRight size={12}/></a>)}

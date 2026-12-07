@@ -37,7 +37,7 @@ export async function runModel(AI, prompt, schema, options = {}) {
     messages: typeof prompt === 'string' ? [{ role: 'user', content: prompt }] : prompt,
     max_tokens: Math.min(options.maxTokens ?? operator.reflectionTokens, operator.maxTokens),
     ...(Number.isFinite(options.temperature) ? { temperature: options.temperature } : {}),
-    response_format: { type: 'json_schema', json_schema: schema }
+    ...(schema ? { response_format: { type: 'json_schema', json_schema: schema } } : {})
   });
   if (!result || result.success === false || !Object.hasOwn(result, 'response')) {
     throw new Error('Workers AI outcome unavailable');
@@ -48,6 +48,30 @@ export async function runModel(AI, prompt, schema, options = {}) {
 export function structuredValue(result) {
   if (typeof result.response !== 'string') return result.response;
   try { return JSON.parse(result.response); } catch { return null; }
+}
+
+// Pull a reply out of a Workers AI result that may be an object, valid JSON, broken JSON, or plain text with leftover braces.
+export function extractReply(result) {
+  const value = result && typeof result === 'object' && 'response' in result ? result.response : result;
+  if (value && typeof value === 'object' && typeof value.reply === 'string') return value.reply;
+  if (typeof value !== 'string') return '';
+  const text = value.trim();
+  if (!text) return '';
+  try {
+    const parsed = JSON.parse(text);
+    if (typeof parsed?.reply === 'string') return parsed.reply;
+    if (typeof parsed === 'string') return parsed;
+  } catch { /* broken or plain text */ }
+  const quoted = text.match(/"reply"\s*:\s*"((?:\\.|[^"\\])*)"/);
+  if (quoted) {
+    try { return JSON.parse('"' + quoted[1] + '"'); } catch { return quoted[1].replace(/\\"/g, '"'); }
+  }
+  return text
+    .replace(/^[\s{\[]+"?reply"?\s*:\s*"?/i, '')
+    .replace(/"\s*[,}][\s\S]*$/, '')
+    .replace(/^[\s}\],:{["\u201c\u201d]+/, '')
+    .replace(/["\u201c\u201d}\]]+$/, '')
+    .trim();
 }
 
 const chatSchema = [

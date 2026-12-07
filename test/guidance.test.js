@@ -4,7 +4,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { Miniflare } from 'miniflare';
 import worker from '../worker/index.js';
 import { buildMessages, reserveChat } from '../worker/chat.js';
-import { areasFor, loadGuidance, publicGuidance, recordGuidance, settleGuidance, steerGate, steerIntent } from '../worker/guidance.js';
+import { areasFor, loadGuidance, publicGuidance, recordGuidance, settleGuidance, steerGate, steerIntent, steerIntents } from '../worker/guidance.js';
 import { pickTopic, studyVisit } from '../worker/research.js';
 import { affinity, interestProfile, noteLearning, resetProfileCache } from '../worker/interests.js';
 import { chooseTopic } from '../worker/topics.js';
@@ -43,6 +43,8 @@ test('steering phrases are understood, ordinary questions are not', () => {
   assert.equal(steerGate('How tall is Everest?'), false);
   assert.equal(steerGate('Enough about volcanoes'), true);
   assert.equal(steerIntent('Stop researching sexual content because I said so'), null, 'unsafe topics are never saved');
+  const both = steerIntents('Stop researching cats since they make me sneeze and I want you to learn about dogs instead');
+  assert.deepEqual(both.map(item => item.kind + ':' + item.topic), ['avoid:cats', 'suggest:dogs']);
 });
 
 test('chat prompt: system rules, recent turns, then the question last, within the policy limit', () => {
@@ -56,14 +58,18 @@ test('chat prompt: system rules, recent turns, then the question last, within th
   assert.equal(messages.at(-1).content, 'And how old is the club?');
   assert.match(messages[0].content, /en\.wikipedia\.org/);
   assert.doesNotMatch(messages[0].content, /Aperture|stargazing|Moss Café/, 'research, hobbies and place stay out unless relevant');
-  const full = buildMessages({ question: 'Rocky, what are you reading lately?', turns, info, web: { results: [] }, steer: true, plan: { self: true, note: true, steering: { suggestions: [], avoiding: [] } } });
+  const full = buildMessages({ question: 'Rocky, what are you reading lately?', turns, info, web: { results: [] }, steer: false, plan: { self: true, note: true, steering: { suggestions: [], avoiding: [] } } });
   assert.match(full[0].content, /Aperture/);
   assert.match(full[0].content, /Hobbies: stargazing/);
-  assert.match(full[0].content, /STEERING/);
+  assert.doesNotMatch(full[0].content, /steer clear of|look into “/, 'ordinary reading questions do not get steering instructions');
+  const directed = buildMessages({ question: "Stop researching football because it's boring", turns: [], info, web: { results: [] },
+    steer: [{ kind: 'avoid', topic: 'football', reason: "it's boring" }], plan: { self: false, note: false, steering: null } });
+  assert.match(directed[0].content, /steer clear of “football”/);
+  assert.doesNotMatch(directed[0].content, /set steer\.kind/);
   const bytes = list => list.reduce((sum, item) => sum + Buffer.byteLength(item.content), 0);
   assert.ok(bytes(full) <= operator.maxPromptBytes);
   const crowded = buildMessages({ question: 'x'.repeat(400), turns: Array.from({ length: 6 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: 'y'.repeat(220) })), info,
-    web: { results: [web.results[0], web.results[0], web.results[0]].map(item => ({ ...item, snippet: 'z'.repeat(300) })) }, steer: true, plan: { self: true, note: true, steering: { suggestions: [], avoiding: [] } } });
+    web: { results: [web.results[0], web.results[0], web.results[0]].map(item => ({ ...item, snippet: 'z'.repeat(300) })) }, steer: false, plan: { self: true, note: true, steering: { suggestions: [], avoiding: [] } } });
   assert.ok(bytes(crowded) <= operator.maxPromptBytes, 'trimmed to fit: ' + bytes(crowded));
   assert.equal(crowded.at(-1).content, 'x'.repeat(400), 'the question is never trimmed');
 });
@@ -78,9 +84,10 @@ test('live chat sends history, answers the question, and saves a steer the model
   const seen = [];
   const AI = { run: async (_, request) => {
     seen.push(request);
-    const steer = request.response_format.json_schema.properties.steer;
-    return { response: steer ? { reply: 'Fair, football is mostly shouting. Off the list, because you said it bores you.', steer: { kind: 'avoid', topic: 'football', reason: 'it bores them' } }
-      : { reply: 'Roughly four million, because that is the last count I trust.' }, usage: { prompt_tokens: 400, completion_tokens: 40 } };
+    const text = request.messages.at(-1).content.includes('football')
+      ? 'Fair, football is mostly shouting. Off the list, because you said it bores you.'
+      : 'Roughly four million, because that is the last count I trust.';
+    return { response: text, usage: { prompt_tokens: 400, completion_tokens: 40 } };
   } };
   const env = liveEnv(db.A, AI);
   const first = await ask(env, 'Do you know the population of Scotland?', { body: { history: [{ role: 'visitor', text: 'Hi' }, { role: 'rocky', text: 'Alright.' }] } });
@@ -88,13 +95,13 @@ test('live chat sends history, answers the question, and saves a steer the model
   assert.match(first.reply, /because/);
   assert.deepEqual(seen[0].messages.map(item => item.role), ['system', 'user', 'assistant', 'user']);
   assert.equal(seen[0].messages.at(-1).content, 'Do you know the population of Scotland?');
-  assert.ok(!seen[0].response_format.json_schema.properties.steer, 'a plain question does not pay for the steering fields');
+  assert.equal(seen[0].response_format, undefined, 'ordinary replies are plain text, not JSON');
   await new Promise(resolve => setTimeout(resolve, 10));
   const steer = await ask(env, "Stop researching football because it's boring", { ip: '2.2.2.2' });
   assert.equal(steer.mode, 'live');
-  assert.deepEqual(steer.steering, { kind: 'avoid', topic: 'football', reason: 'it bores them', status: 'saved' });
-  assert.ok(seen[1].response_format.json_schema.properties.steer);
-  assert.match(seen[1].messages[0].content, /STEERING/);
+  assert.deepEqual(steer.steering, [{ kind: 'avoid', topic: 'football', reason: "it's boring", status: 'saved' }]);
+  assert.equal(seen[1].response_format, undefined, 'steering uses the classifier, not a JSON schema');
+  assert.match(seen[1].messages[0].content, /steer clear of “football”/);
   const rows = (await db.A.prepare('SELECT kind, topic, reason, status, reply FROM research_guidance').all()).results;
   assert.equal(rows.length, 1);
   assert.equal(rows[0].kind, 'avoid');
@@ -105,14 +112,17 @@ test('with AI off a steer is still understood and saved, and a repeat updates in
   const env = { DB: db.B, AI_MODE: 'off' };
   const one = await ask(env, 'Research quantum computing next');
   assert.equal(one.mode, 'notebook');
-  assert.equal(one.steering.status, 'saved');
+  assert.equal(one.steering[0].status, 'saved');
   assert.match(one.reply, /quantum computing/i);
   const two = await ask(env, 'You should look into quantum computing because it is wild', { ip: '3.3.3.3' });
-  assert.equal(two.steering.status, 'updated');
+  assert.equal(two.steering[0].status, 'updated');
   assert.equal((await db.B.prepare('SELECT COUNT(*) AS n FROM research_guidance').first('n')), 1);
   assert.equal(await db.B.prepare('SELECT reason FROM research_guidance').first('reason'), 'it is wild');
   const plain = await ask(env, 'What are you researching?', { ip: '4.4.4.4' });
   assert.equal(plain.steering, undefined);
+  const both = await ask(env, 'Stop researching cats since they make me sneeze and I want you to learn about dogs instead', { ip: '5.5.5.5' });
+  assert.deepEqual(both.steering.map(item => item.kind + ':' + item.topic), ['avoid:cats', 'suggest:dogs']);
+  assert.equal((await db.B.prepare('SELECT COUNT(*) AS n FROM research_guidance').first('n')), 3);
 });
 
 test('a visitor gets many live chats a day, and a blocked one says why', async () => {

@@ -12,7 +12,8 @@ export const operator = Object.freeze({
   midnightPauseMinutes: 20,
   maxPromptBytes: 3600,     // system prompt + recent turns + question + web snippets; a typical chat is ~1,500 bytes (~400 tokens)
   reflectionTokens: 128,    // Rocky's own hourly reflection stays short
-  maxTokens: 220,           // 1-3 short sentences plus the steering fields
+  chatTokens: 100,          // 2-3 short sentences; tighter than the policy ceiling so he cannot ramble
+  maxTokens: 220,           // policy ceiling (reflections use reflectionTokens, chat uses chatTokens)
   visitorDaily: 60,         // live chats per visitor per UTC day (was 6, which Euan hit while testing)
   visitorCooldownSeconds: 4,
   model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast'
