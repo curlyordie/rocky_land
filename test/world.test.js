@@ -566,8 +566,9 @@ test('Rocky shops for himself and Ricky, feeds Ricky at home, and sleeps at nigh
   const bedtime = planResident(fresh(100), 100, { night: true });
   assert.equal(bedtime.action, 'sleep');
   assert.equal(places[bedtime.location].name, 'Rocky’s House');
+  const tired = bedtime.state.energy;
   const rested = remember(bedtime, null);
-  assert.ok(rested.energy > bedtime.state.energy);
+  assert.ok(rested.energy > tired);
   assert.match(disposition(rested), /Asleep/);
   assert.equal(publicResident(rested).asleep, true);
   assert.equal(planResident({ ...fresh(100), energy: 12 }, 100).action, 'sleep', 'worn out means bed, even in the day');
@@ -587,9 +588,10 @@ test('Rocky shops for himself and Ricky, feeds Ricky at home, and sleeps at nigh
   const noKibble = planResident({ ...fresh(100), ricky: { fullness: 30, water: 70 }, pantry: { dogFood: 0, treats: 0 } }, 100);
   assert.equal(noKibble.action, 'shop', 'Ricky going hungry means a shop run comes first');
   assert.equal(places[noKibble.location].name, 'Night Owl Market');
+  const [full, drunk] = [noKibble.state.fullness, noKibble.state.hydration];
   const shopped = remember(noKibble, null);
   assert.ok(shopped.pantry.dogFood > 0 && shopped.pantry.treats > 0);
-  assert.ok(shopped.fullness > noKibble.state.fullness && shopped.hydration > noKibble.state.hydration);
+  assert.ok(shopped.fullness > full && shopped.hydration > drunk);
   assert.match(shopped.view, /kibble/);
 
   const thirsty = planResident({ ...fresh(100), hydration: 15 }, 100);
