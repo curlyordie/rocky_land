@@ -1,0 +1,58 @@
+import { operator } from './operator.js';
+
+export const availability = env => env.AI_MODE !== 'cloudflare' ? 'disabled' :
+  env.AI_ACCOUNT_POLICY !== 'dedicated-free-ledger-only' ? 'policy_required' :
+    typeof env.AI?.run !== 'function' ? 'binding_missing' : 'ready';
+
+export const totalUsed = `(COALESCE((SELECT SUM(reserved) FROM ai_usage WHERE utc_day = date('now')),0) +
+  COALESCE((SELECT SUM(reserved) FROM chat_usage WHERE utc_day = date('now')),0))`;
+export const paused = `(EXISTS (SELECT 1 FROM ai_usage WHERE utc_day = date('now') AND status <> 'complete') OR
+  EXISTS (SELECT 1 FROM chat_usage WHERE utc_day = date('now') AND status <> 'complete'))`;
+
+export function validPolicy(policy) {
+  return Number.isSafeInteger(policy.reservation) && policy.reservation >= 720 &&
+    Number.isSafeInteger(policy.dailyNeurons) && policy.dailyNeurons <= 8000 &&
+    Number.isInteger(policy.midnightPauseMinutes) && policy.midnightPauseMinutes >= 20 &&
+    policy.midnightPauseMinutes < 1440 && policy.maxTokens <= 128 && policy.maxPromptBytes <= 1600 &&
+    policy.model === '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+}
+
+export async function runModel(AI, prompt, schema) {
+  if (!validPolicy(operator) || new TextEncoder().encode(prompt).length > operator.maxPromptBytes) {
+    throw new Error('AI request exceeds policy');
+  }
+  const result = await AI.run(operator.model, {
+    messages: [{ role: 'user', content: prompt }],
+    max_tokens: operator.maxTokens,
+    response_format: { type: 'json_schema', json_schema: schema }
+  });
+  if (!result || result.success === false || !Object.hasOwn(result, 'response')) {
+    throw new Error('Workers AI outcome unavailable');
+  }
+  return result;
+}
+
+export function structuredValue(result) {
+  if (typeof result.response !== 'string') return result.response;
+  try { return JSON.parse(result.response); } catch { return null; }
+}
+
+const chatSchema = [
+  `CREATE TABLE IF NOT EXISTS chat_usage (
+    request_id TEXT PRIMARY KEY, utc_day TEXT NOT NULL, visitor TEXT NOT NULL,
+    requested_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    reserved INTEGER NOT NULL CHECK (reserved > 0),
+    status TEXT NOT NULL CHECK (status IN ('pending','complete','uncertain'))
+  )`,
+  'CREATE INDEX IF NOT EXISTS chat_usage_day ON chat_usage(utc_day,status)',
+  'CREATE INDEX IF NOT EXISTS chat_usage_visitor ON chat_usage(utc_day,visitor,requested_at)'
+];
+
+export async function prepareChatLedger(db) {
+  try {
+    await db.prepare('SELECT 1 FROM chat_usage LIMIT 1').first();
+  } catch (error) {
+    if (!/no such table: (?:main\.)?chat_usage/i.test(error?.message ?? '')) throw error;
+    await db.batch(chatSchema.map(sql=>db.prepare(sql)));
+  }
+}

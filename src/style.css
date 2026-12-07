@@ -195,3 +195,86 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 21px; 
   .resident-dock { bottom: 12px }
   .game-controls { bottom: 12px }
 }
+
+/* Street-level navigation and Rocky’s radio. */
+.city-surface { cursor: grab }
+.city-surface:active { cursor: grabbing }
+.reticle { position:absolute; z-index:1; left:50%; top:50%; width:7px; height:7px; border:1px solid #f5f5ff; border-radius:50%; transform:translate(-50%,-50%); opacity:.6; pointer-events:none; box-shadow:0 0 5px #111226 }
+.game-vignette { background:linear-gradient(0deg,#090c16c7 0%,#090c163c 21%,transparent 42%),linear-gradient(135deg,#1114216e,transparent 37%) }
+.dock-source { display:block; color:var(--cyan); font:400 9px var(--mono); line-height:1.45; margin-top:5px }
+.dock-source:hover { text-decoration:underline }
+.resident-actions button+button { background:#4b343a; border-color:#795655; color:#ffd2c1 }
+.nearby-actions { position:absolute; bottom:25px; left:50%; display:flex; gap:7px; transform:translateX(-50%) }
+.nearby-actions .interact-prompt { position:static; transform:none; }
+.chat-dialog { width:min(570px,calc(100% - 28px)); max-height:min(670px,calc(100svh - 28px)); margin:auto; color:var(--light); background:#151927; border:1px solid #4f5771; border-radius:12px; padding:0; box-shadow:0 26px 90px #090914b8; overflow:hidden }
+.chat-dialog[open] { display:flex; flex-direction:column }
+.chat-dialog::backdrop { background:#0b0d19a6; backdrop-filter:blur(5px) }
+.chat-head { display:grid; grid-template-columns:40px 1fr auto; align-items:center; gap:10px; padding:12px; background:#1b2031; border-bottom:1px solid #373b52 }
+.chat-symbol { width:40px;height:40px;display:grid;place-items:center;background:#49323d;color:#ffba9e;border:1px solid #745058;border-radius:8px }
+.chat-head h2 { font-size:21px;letter-spacing:-.04em }
+.chat-head p { color:#c7adca;font:400 10px var(--mono);margin-top:4px }
+.chat-head .live-mode { color:#8fedd2 }
+.chat-log { min-height:230px; overflow:auto; padding:14px; }
+.chat-intro { padding:10px 2px }
+.chat-intro p { color:#dfd8ec;font-size:15px;margin-bottom:13px }
+.chat-intro>div { display:flex;flex-wrap:wrap;gap:7px }
+.chat-intro button { border:1px solid #4c5a72;background:#252d42;color:#bceaf1;padding:7px 9px;border-radius:5px;font-size:12px }
+.chat-intro button:hover,.chat-form button:hover { border-color:var(--cyan) }
+.chat-message { width:fit-content;min-width:110px; max-width:92%; margin:0 auto 10px 0; padding:9px 11px; border:1px solid #3f4961;background:#22293c;border-radius:7px;text-wrap:pretty }
+.chat-message.visitor { margin-right:0;margin-left:auto;background:#343147;border-color:#55506b }
+.chat-message>span { color:#ffb391;font:500 9px var(--mono);text-transform:uppercase;letter-spacing:.06em }
+.chat-message.visitor>span { color:#bcd1f0 }
+.chat-message p { margin-top:4px;color:#f1ecf8;font-size:14px;line-height:1.48 }
+.chat-source { margin-top:7px; display:flex; align-items:center; gap:7px;color:#a2e2e9;font-size:11px }
+.chat-source a,.chat-source button { display:inline-flex;align-items:center;gap:5px }
+.chat-source button { background:#272f42;border:1px solid #4a5770;border-radius:4px;color:#a2e2e9;padding:4px }
+.chat-error,.chat-pending { padding:6px 12px;font-size:12px;color:#e9b4b5 }
+.chat-pending { padding-left:0;color:#c0b6d2 }
+.chat-form { display:flex;gap:6px;padding:11px;border-top:1px solid #373b52 }
+.chat-form input { min-width:0;flex:1;padding:8px 10px;background:#111523;border:1px solid #525879;border-radius:5px;color:#f4eff9;font:inherit }
+.chat-form input:focus { outline:1px solid var(--cyan) }
+.chat-form button { display:grid;place-items:center;width:36px;border:1px solid #526278;background:#29394e;border-radius:5px;color:#b2eff8 }
+.chat-form button[aria-pressed="true"] { color:#ffb391;background:#553246 }
+@media (max-width:760px) {
+  .nearby-actions { bottom:171px;flex-wrap:wrap;justify-content:center;max-width:95% }
+  .chat-log { min-height:165px }
+  .dock-source { font-size:8px }
+}
+.resident-copy small { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden }
+.needs { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:0 10px 8px;color:#c5bdd4;font:400 9px var(--mono) }
+.needs label { display:block;white-space:nowrap }
+.needs label span { float:right;color:#d8d0e8 }
+.needs meter { display:block;width:100%;height:6px;accent-color:#81d8d6 }
+.needs meter::-webkit-meter-bar { background:#2e2a41;border:0;border-radius:3px }
+.needs meter::-webkit-meter-optimum-value { background:#76d3cd }
+.needs meter::-webkit-meter-suboptimum-value,.needs meter::-webkit-meter-even-less-good-value { background:#fda287 }
+.resident-actions .profile-button { margin-right:2px; padding:6px; }
+.resident-actions button:last-child { margin-left:auto }
+.rocky-profile .needs { padding:4px 0 11px; font-size:11px }
+.profile-view { background:#29243a;border:1px solid #47405a;border-radius:6px;padding:10px;font-size:13px }
+.profile-view p+p { margin-top:5px;color:#cbc1db }
+.profile-view small { color:#ffa988;display:block;margin-top:7px; }
+.rocky-profile h3 { font-size:14px;margin:13px 0 6px }
+.interest-list { display:grid;gap:4px; }
+.interest-list details { border:1px solid #403952;border-radius:4px;padding:6px 7px;font-size:12px }
+.interest-list summary { cursor:pointer;text-transform:capitalize }
+.interest-list summary span { float:right;color:#c7aabe;font:400 10px var(--mono) }
+.interest-list p { padding:6px 0;color:#c2b9d7 }
+.interest-list a {color:var(--cyan)}
+.research-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:12px }
+.research-entry h2 { margin:3px 0 4px }
+.research-path { padding:0;list-style:none;display:grid;gap:9px;margin:0 }
+.research-path li { border-left:2px solid #547480;padding-left:9px; }
+.research-path .research-step,.research-takeaway>span { color:var(--cyan);font:500 10px var(--mono);text-transform:uppercase;margin-bottom:3px }
+.research-step strong { display:block;color:#e4d6ec;font:600 12px "Space Grotesk Variable",sans-serif;text-transform:none;margin-top:2px }
+.research-path a { display:inline-block;margin-top:4px }
+.reference-type { margin-left:6px;color:#ad9db8;font:400 9px var(--mono) }
+.research-takeaway { padding:9px;margin-top:5px;background:#27223a;border:1px solid #423954;border-radius:4px }
+.research-takeaway p { margin-top:4px }
+.research-takeaway small { display:block;margin-top:4px;color:var(--orange) }
+@media(max-width:650px) {
+  .research-grid { grid-template-columns:1fr }
+  .needs {font-size:8px;gap:5px;padding:0 5px 5px}
+  .resident-actions .profile-button { padding:4px }
+  .nearby-actions {bottom:205px}
+}

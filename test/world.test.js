@@ -4,11 +4,13 @@ import { readFile } from 'node:fs/promises';
 import { Miniflare } from 'miniflare';
 import worker from '../worker/index.js';
 import { artifactFor } from '../worker/artifacts.js';
-import { collectResearch } from '../worker/research.js';
+import { collectVisitResearch, reserveLookup, studyVisit, topicAt } from '../worker/research.js';
+import { reserveChat } from '../worker/chat.js';
 import { reserve, routine, runTick, SLOT_MS, validateDecision } from '../worker/simulation.js';
 import { operator } from '../worker/operator.js';
+import { beginning, disposition, planResident, remember } from '../worker/resident.js';
 
-const names = ['TICKS', 'BUDGET', 'FAIL', 'MISSING', 'ROUTES', 'SUCCESS'];
+const names = ['TICKS', 'BUDGET', 'FAIL', 'MISSING', 'ROUTES', 'SUCCESS', 'CHAT', 'BOOT'];
 const runtime = new Miniflare({
   cf: false,
   enableDevRegistry: false,
@@ -26,16 +28,14 @@ const runtime = new Miniflare({
 });
 const databases = {};
 before(async () => {
-  const migration = await readFile(new URL('../migrations/0001_world.sql', import.meta.url), 'utf8');
+  const migrations = await Promise.all(['0001_world.sql','0002_chat.sql']
+    .map(file => readFile(new URL('../migrations/' + file, import.meta.url), 'utf8')));
+  const statements = migrations.join('\n').split(';').filter(sql => sql.trim());
   for (const name of names) {
     const db = databases[name] = await runtime.getD1Database(name);
-    if (name === 'MISSING') {
-      await db.prepare('CREATE TABLE ticks (slot INTEGER PRIMARY KEY, location TEXT, created_at TEXT)').run();
-      await db.prepare('CREATE TABLE diary (slot INTEGER PRIMARY KEY, body TEXT)').run();
-      await db.prepare('CREATE TABLE activity (slot INTEGER PRIMARY KEY, kind TEXT, sentence TEXT)').run();
-    } else {
-      await db.batch(migration.split(';').filter(sql => sql.trim()).map(sql => db.prepare(sql)));
-    }
+    const selected = name === 'MISSING' ? statements.filter(sql => !/\b(ai_usage|chat_usage)\b/.test(sql)) :
+      name === 'BOOT' ? statements.filter(sql => !/\bchat_usage\b/.test(sql)) : statements;
+    await db.batch(selected.map(sql => db.prepare(sql)));
   }
 });
 after(() => runtime.dispose());
@@ -96,7 +96,7 @@ test('reservation is atomic, fails closed at the cap and UTC cutoff, and resets 
   assert.equal(await reserve(tomorrow, 12, '2026-12-08', smaller), true);
 });
 
-test('provider failure is charged, pauses additional calls, and preserves deterministic activity', async t => {
+test('provider failure is charged, pauses additional calls, and preserves research activity', async t => {
   const now = Date.parse('2026-12-07T12:00:00Z');
   t.mock.method(Date, 'now', () => now);
   const DB = databases.FAIL;
@@ -114,7 +114,7 @@ test('provider failure is charged, pauses additional calls, and preserves determ
   t.mock.method(Date, 'now', () => now + 7200000);
   assert.equal(await runTick(env, now + 7200000), true);
   assert.equal(calls, 1);
-  assert.equal(await DB.prepare("SELECT COUNT(*) AS n FROM activity WHERE kind = 'learn'").first('n'), 2);
+  assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM resident_memory').first('n'), 2);
 });
 
 test('missing budget table prevents real AI and permits routine activity', async t => {
@@ -128,29 +128,31 @@ test('missing budget table prevents real AI and permits routine activity', async
   assert.equal(await DB.prepare('SELECT kind FROM activity').first('kind'), 'learn');
 });
 
-test('research limits requests and returned data', async () => {
-  const request = async (url, options) => {
-    assert.equal(url, 'https://openlibrary.org/subjects/botany.json?limit=1');
+test('research fetches a bounded, source-linked venue topic and falls back on failure', async () => {
+  const topic = topicAt('relay', 10, 2);
+  const show = async (url, options) => {
+    const source = new URL(url);
+    assert.equal(source.origin, 'https://en.wikipedia.org');
+    assert.equal(source.pathname, '/w/api.php');
+    assert.equal(source.searchParams.get('titles'), 'Domain_Name_System');
     assert.equal(options.redirect, 'error');
-    assert.equal(options.method, 'GET');
     assert.ok(options.signal);
-    return Response.json({ key: '/subjects/botany', work_count: 102 });
+    return Response.json({ query: { pages: [{
+      extract: 'DNS is a hierarchical naming system for internet resources. It uses distributed name servers.'
+    }] } });
   };
-  assert.match((await collectResearch(0, false, request)).observation, /102/);
-  assert.equal(await collectResearch('https://example.com', false, request), null);
-  assert.equal((await collectResearch(1, true, request)).fixture, 1);
-  await assert.rejects(collectResearch(0, false, async () => new Response('x'.repeat(65537), {
+  const live = await collectVisitResearch(topic, true, show);
+  assert.equal(live.fixture, 0);
+  assert.match(live.observation, /naming system/);
+  assert.match(live.url, /wiki\/Domain_Name_System$/);
+  assert.equal((await collectVisitResearch(topic, true, async () => new Response('x'.repeat(32769), {
     headers: { 'content-type': 'application/json' }
-  })), /too large/);
-  await assert.rejects(collectResearch(0, false, async () => new Response('', { status: 302 })), /Unexpected/);
-  await assert.rejects(collectResearch(0, false, async () => Response.json({ work_count: 100 })), /Invalid/);
-  const atom = '<feed xmlns="http://www.w3.org/2005/Atom"><entry></entry></feed>';
-  assert.match((await collectResearch(1, false, async () => new Response(atom, {
-    headers: { 'content-type': 'application/atom+xml' }
-  }))).observation, /listed 1 earthquakes/);
+  }))).fixture, 1);
+  assert.equal((await collectVisitResearch(topic, true, async () => new Response('', { status: 302 }))).fixture, 1);
+  assert.equal((await collectVisitResearch(topic, false, show)).fixture, 1);
 });
 
-test('only read routes exist and artifact types and download headers are safe', async () => {
+test('world routes stay read-only and artifact types and download headers are safe', async () => {
   const DB = databases.ROUTES;
   const base = 12000 * 12;
   for (const phase of [3, 4, 5]) await runTick({ DB, AI_MODE: 'mock' }, (base + phase * 12) * SLOT_MS);
@@ -160,7 +162,9 @@ test('only read routes exist and artifact types and download headers are safe', 
   assert.equal((await get('/api/artifacts/1')).status, 404);
   const snapshot = await (await get('/api/snapshot')).json();
   assert.equal(snapshot.gallery.length, 3);
-  assert.deepEqual(Object.keys(snapshot).sort(), ['activity', 'demo', 'diary', 'gallery', 'research', 'world']);
+  assert.equal(snapshot.research.length,3);
+  assert.ok(snapshot.research.every(item=>item.url.startsWith('https://en.wikipedia.org/wiki/')));
+  assert.deepEqual(Object.keys(snapshot).sort(), ['activity', 'demo', 'diary', 'gallery', 'research', 'resident', 'world']);
   for (const item of snapshot.gallery) {
     const response = await get('/api/artifacts/' + item.slot);
     assert.match(response.headers.get('content-disposition'), /^attachment;/);
@@ -204,5 +208,108 @@ test('confirmed policy records valid provider usage and dispatches the bounded a
   const record = await db.prepare('SELECT status, usage FROM ai_usage ORDER BY decision_slot DESC LIMIT 1').first();
   assert.equal(record.status, 'complete');
   assert.deepEqual(JSON.parse(record.usage), { prompt_tokens: 100, completion_tokens: 12 });
-  assert.equal(await db.prepare('SELECT title FROM projects').first('title'), 'Blue Hour Study');
+  assert.match(await db.prepare('SELECT title FROM projects').first('title'), /Little Horizons|Moss in the Morning|Blue Hour Study/);
+});
+
+test('notebook chat answers with a saved source while live AI is off', async () => {
+  const DB = databases.CHAT;
+  const base = 144000;
+  await runTick({ DB, AI_MODE: 'mock' }, base * SLOT_MS);
+  const request = (message, origin) => new Request('https://local.test/api/chat', {
+    method: 'POST', headers: { 'Content-Type':'application/json', ...(origin ? { origin } : {}) },
+    body: JSON.stringify({message})
+  });
+  const env = { DB, AI_MODE:'off' };
+  const status = await worker.fetch(new Request('https://local.test/api/chat'),env);
+  assert.deepEqual(await status.json(),{state:'disabled',lastReply:null});
+  const result = await worker.fetch(request('What did you learn?'),env);
+  const { mode, reply, source } = await result.json();
+  assert.equal(mode,'notebook');
+  assert.ok(reply.length>25);
+  assert.match(source.url,/^https:\/\/en\.wikipedia\.org\/wiki\//);
+  assert.equal((await worker.fetch(request('Hello', 'https://different.test'),env)).status,403);
+  assert.equal((await worker.fetch(request(' '.repeat(500)),env)).status,400);
+});
+
+test('chat can use Workers AI and scheduled inference shares its reservation ceiling', async t => {
+  const now = Date.parse('2026-12-09T12:00:00Z');
+  t.mock.method(Date,'now',()=>now);
+  const db=databases.CHAT;
+  const DB={...withDatabaseClock(db,'2026-12-09 12:00:00'),batch:db.batch.bind(db)};
+  const AI={run:async(_, {messages})=>{
+    assert.ok(Buffer.byteLength(messages[0].content)<=1600);
+    return {response:{reply:'I’m reading about mesh networks.'}};
+  }};
+  const env={DB,AI,AI_MODE:'cloudflare',AI_ACCOUNT_POLICY:'dedicated-free-ledger-only'};
+  const req=new Request('https://local.test/api/chat',{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:'What about mesh networks?'})
+  });
+  const answer=await (await worker.fetch(req,env)).json();
+  assert.equal(answer.mode,'live');
+  const day='2026-12-09';
+  assert.equal(await db.prepare('SELECT status FROM chat_usage WHERE utc_day=?').bind(day).first('status'),'complete');
+  const slot=Math.floor(now/SLOT_MS);
+  await db.prepare('INSERT INTO ticks VALUES (?,?,?)').bind(slot,'relay',day).run();
+  const one={...operator,dailyNeurons:720};
+  assert.equal(await reserve(DB,slot,day,one),false);
+  assert.equal(await reserveChat(DB,'would-exceed-ceiling',day,'another',one),false);
+  assert.equal(await reserveChat(DB,'second-reservation',day,'another'),true);
+  assert.equal(await reserve(DB,slot,day),false,'pending chat pauses scheduled inference');
+});
+
+test('café research follows a finding and charges bounded provider usage independently', async () => {
+  const DB=databases.CHAT;
+  const seen=[];
+  const network=topicAt('relay',20,0,'networks');
+  const env={DB,RESEARCH_MODE:'live'};
+  const plan={location:'relay',interest:'networks'};
+  const chain=await studyVisit(env,network,plan,async (url)=>{
+    const request=new URL(url);
+    seen.push(request.searchParams.get('titles'));
+    return Response.json({query:{pages:[{extract:'Local networks route traffic on different links and can recover when a signal is interrupted.'}]}});
+  });
+  assert.equal(chain.location,'relay');
+  assert.equal(chain.findings.length,3);
+  assert.equal(new Set(seen).size,3);
+  assert.equal(seen[1],'Routing');
+  assert.ok(chain.findings.every(item=>item.fixture===0));
+  const web=await Promise.all(Array.from({length:10},()=>reserveLookup(DB,'web')));
+  assert.equal(web.filter(Boolean).length,8);
+  const wiki=await DB.prepare("SELECT used FROM research_budget WHERE provider='wiki'").first('used');
+  assert.equal(wiki,3);
+});
+
+test('experiences change needs, temperament, and a skeptical starting interest', () => {
+  const dry=planResident({...beginning,slot:99,hydration:15},100);
+  assert.equal(dry.action,'water');
+  assert.ok(remember(dry,null).hydration>40);
+  const dinner=planResident({...beginning,slot:99,fullness:12},100);
+  assert.ok(['burger','soup'].includes(dinner.action));
+  const after=remember(dinner,null);
+  assert.ok(after.fullness>40);
+  assert.ok(after.energy<beginning.energy);
+  const before={...beginning,slot:120,interests:{...beginning.interests},beliefs:{}};
+  const interest={state:before,action:'study',interest:'baking',activity:'Investigating baking'};
+  const proof={observation:'Experiments in food chemistry examine how heat changes baking outcomes.',fixture:0,
+    source:'Test source',url:'https://example.com/baking'};
+  const learned=remember(interest,proof,{findings:[proof]});
+  assert.ok(learned.interests.baking>beginning.interests.baking);
+  assert.equal(learned.beliefs.baking.source,'Test source');
+  assert.match(learned.view,/timing, chemistry/);
+  assert.notEqual(disposition({...beginning,buzz:38}),disposition(beginning));
+});
+
+test('first live message initializes chat on an existing production schema', async t => {
+  const now=Date.parse('2026-12-08T12:00:00Z');
+  t.mock.method(Date,'now',()=>now);
+  const db=databases.BOOT;
+  const DB={...withDatabaseClock(db,'2026-12-08 12:00:00'),batch:db.batch.bind(db)};
+  const env={DB,AI_MODE:'cloudflare',AI_ACCOUNT_POLICY:'dedicated-free-ledger-only',
+    AI:{run:async()=>({response:{reply:'I’m just getting started.'}})}};
+  const url='https://local.test/api/chat';
+  const before=await worker.fetch(new Request(url),env);
+  assert.equal((await before.json()).state,'initializing');
+  const after=await worker.fetch(new Request(url,{method:'POST',headers:{'Content-Type':'application/json'},body:'{"message":"Hello"}'}),env);
+  assert.equal((await after.json()).mode,'live');
+  assert.equal(await db.prepare('SELECT status FROM chat_usage').first('status'),'complete');
 });

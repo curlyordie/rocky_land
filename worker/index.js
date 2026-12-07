@@ -1,5 +1,7 @@
 import { formats } from './artifacts.js';
 import { runTick } from './simulation.js';
+import { answerChat, chatStatus } from './chat.js';
+import { publicResident, recentSessions, residentMemory } from './resident.js';
 
 const safety = {
   'X-Content-Type-Options': 'nosniff',
@@ -15,18 +17,31 @@ async function snapshot(db, mode) {
     'SELECT t.slot, t.location, t.created_at, a.kind, a.sentence FROM ticks t LEFT JOIN activity a USING(slot) ORDER BY t.slot DESC LIMIT 1',
     'SELECT a.*, t.created_at, t.location FROM activity a JOIN ticks t USING(slot) ORDER BY a.slot DESC LIMIT 14',
     'SELECT d.*, t.created_at FROM diary d JOIN ticks t USING(slot) ORDER BY d.slot DESC LIMIT 12',
-    'SELECT r.*, t.created_at FROM research r JOIN ticks t USING(slot) ORDER BY r.slot DESC LIMIT 12',
+    'SELECT r.*, t.created_at, t.location FROM research r JOIN ticks t USING(slot) ORDER BY r.slot DESC LIMIT 12',
     'SELECT p.*, t.created_at FROM projects p JOIN ticks t USING(slot) ORDER BY p.slot DESC LIMIT 12'
   ];
   const [world, activity, diary, research, gallery] = await db.batch(queries.map(query => db.prepare(query)));
-  return { world: world.results[0] ?? null, activity: activity.results, diary: diary.results,
-    research: research.results, gallery: gallery.results, demo: mode === 'mock' };
+  const [memory, sessions] = await Promise.all([residentMemory(db),recentSessions(db,research.results.map(note=>note.slot))]);
+  return { world: world.results[0] ?? null, resident: publicResident(memory), activity: activity.results, diary: diary.results,
+    research: research.results.map(note=>({ ...note, session:sessions.get(note.slot) ?? null })),
+    gallery: gallery.results, demo: mode === 'mock' };
 }
 
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
     if (!pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
+    if (pathname === '/api/chat') {
+      try {
+        if (request.method === 'GET') return json(await chatStatus(env));
+        if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405, { Allow: 'GET, POST' });
+        const result = await answerChat(request, env);
+        return result.error ? json({ error: result.error }, result.status) : json(result);
+      } catch (error) {
+        console.error('Rocky chat failed', error?.name);
+        return json({ error: 'Rocky is temporarily unavailable' }, 503);
+      }
+    }
     const match = pathname.match(/^\/api\/artifacts\/(\d{1,12})(\/preview)?$/);
     if (pathname !== '/api/snapshot' && !match) return json({ error: 'Not found' }, 404);
     if (!['GET', 'HEAD'].includes(request.method)) return json({ error: 'Method not allowed' }, 405, { Allow: 'GET, HEAD' });

@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronRight, Coffee, Compass, Crosshair,
-  DoorOpen, GraduationCap, Map, MapPin, Monitor, Music2, Utensils, X
+  DoorOpen, GraduationCap, Map, MapPin, MessageSquare, Monitor, UserRound, Mouse, Music2, Utensils, X
 } from 'lucide-react';
-import { cityLocation, district, landmarks, lessonAt, rocky } from './world-config.js';
+import { cityLocation, district, landmarks, rocky } from './world-config.js';
+import { RockyChat } from './rocky-chat.jsx';
 
 const placeIcons = { relay: Monitor, university: GraduationCap, kitchen: Utensils, pub: Music2, diner: Coffee };
 const placeClass = id => `place-${id}`;
@@ -58,20 +59,59 @@ function DirectionPad({ scene }) {
   </div>;
 }
 
-export function CityView({ snapshot, status, mapOpen, setMapOpen, Link }) {
+const meters = [['hydration','Water'], ['fullness','Food'], ['energy','Energy']];
+
+function Needs({ state }) {
+  return <div className="needs" aria-label="Rocky’s needs">{meters.map(([key,label])=>
+    <div key={key}><label>{label} <span>{state[key]}%</span><meter min={0} max={100} low={33} optimum={100}
+      value={state[key]} aria-label={label}/></label></div>
+  )}</div>;
+}
+
+function RockyProfile({ state,onClose }) {
+  const ref=useRef(null);
+  useEffect(()=>{
+    const dialog=ref.current;
+    dialog.showModal();
+    return ()=>{if(dialog.open) dialog.close();};
+  },[]);
+  return <dialog className="map-dialog rocky-profile" ref={ref} aria-labelledby="profile-title"
+    onCancel={event=>{event.preventDefault();onClose();}}>
+    <div className="map-head">
+      <div><span className="ui-label"><UserRound size={14}/> Rocky’s profile</span><h2 id="profile-title">{rocky.name}</h2></div>
+      <button className="icon-button" aria-label="Close profile" onClick={onClose}><X size={19}/></button>
+    </div>
+    {!state ? <p>Rocky is waiting for his next visit.</p> : <>
+      <Needs state={state}/>
+      <div className="profile-view"><p>{state.disposition}</p><p>{state.view}</p><small>{state.want}</small>
+        {state.buzz>=18 && <small>Currently buzzed</small>}
+      </div>
+      <h3>Interests</h3>
+      <div className="interest-list">{state.interests.map(interest=><details key={interest.name}>
+        <summary>{interest.name} <span>{interest.score<0 ? 'Skeptical' : interest.score<5 ? 'Curious' : interest.score<11 ? 'Growing interest' : 'Strong interest'}</span></summary>
+        {interest.evidence ? <p>{interest.evidence.point} <a href={interest.evidence.url} target="_blank" rel="noopener noreferrer">Source</a></p> : <p>No research notes on this interest yet.</p>}
+      </details>)}</div>
+    </>}
+  </dialog>;
+}
+
+export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
   const world=snapshot?.world;
   const surface=useRef(null);
   const scene=useRef(null);
   const pin=useRef(null);
   const minimap=useRef(null);
-  const latest=useRef(world);
+  const latest=useRef({world,resident:snapshot?.resident});
+  const [chatOpen,setChatOpen]=useState(false);
+  const [profileOpen,setProfileOpen]=useState(false);
   const [ready,setReady]=useState(false);
   const [unavailable,setUnavailable]=useState(false);
-  const [context,setContext]=useState({ room:null, near:null, walking:false, follow:false });
-  const { room,near,walking,follow }=context;
+  const [context,setContext]=useState({ room:null, near:null, walking:false, follow:false, canTalk:false });
+  const { room,near,walking,follow,canTalk }=context;
   const location=cityLocation(world?.location);
   const place=location ? landmarks[location] : null;
-  const lesson=world && lessonAt(world.location,world.slot);
+  const research=snapshot?.research.find(note=>note.slot===world?.slot);
+  const residentState=snapshot?.resident;
   const roomPlace=room ? landmarks[room] : null;
 
   useEffect(() => {
@@ -86,7 +126,8 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen, Link }) {
     };
     import('./scene.js').then(({createWorld})=>{
       if (!active) return;
-      scene.current=createWorld(element,{initialWorld:latest.current,pin:pin.current,minimap:minimap.current,onContext:setContext});
+      scene.current=createWorld(element,{initialWorld:latest.current.world,pin:pin.current,minimap:minimap.current,onContext:setContext,onTalk:()=>setChatOpen(true)});
+      scene.current.update(latest.current.world,latest.current.resident);
       element.querySelector('canvas')?.addEventListener('webglcontextlost',onLost,{once:true});
       setReady(true);
     }).catch(error=>{
@@ -102,25 +143,29 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen, Link }) {
     };
   },[]);
   useEffect(()=>{
-    latest.current=world;
-    scene.current?.update(world);
-  },[world]);
+    latest.current={world,resident:residentState};
+    scene.current?.update(world,residentState);
+  },[world,residentState]);
   useEffect(()=>{
-    if(mapOpen) scene.current?.clear();
-  },[mapOpen]);
+    if(mapOpen || chatOpen || profileOpen) scene.current?.pause();
+  },[mapOpen,chatOpen,profileOpen]);
 
-  const subtitle=roomPlace?.description || 'Explore the streets and see what Rocky gets up to after dark.';
+  const subtitle=roomPlace?.description || 'Walk the streets at eye level. Find Rocky or choose a stop on the map.';
+  const visit=world?.kind==='learn' && research && world.sentence?.endsWith(research.observation)
+    ? world.sentence.slice(0,-research.observation.length).trim()
+    : world?.sentence;
   const activity=walking ? `Walking to ${place?.name ?? district.name}.`
-    : world?.kind==='learn' && lesson ? lesson.activity : world?.sentence ||
-      (status==='connected' ? 'Waiting for the next world update.' : 'Connecting to the neighborhood…');
+    : world?.kind==='walk' || !visit ? (status==='connected' ? 'Waiting for the next research visit.' : 'Connecting to the neighborhood…')
+    : visit;
   const prompt=near==='exit' ? 'Return to the street' : near ? `Enter ${landmarks[near].name}` : null;
 
   return <section className={`game-view${room ? ' game-interior' : ''}`} aria-label="Playable city">
-    <div className="city-surface" ref={surface} role="region" tabIndex={0} aria-label="3D city. Move with WASD or arrow keys, and enter with E."/>
+    <div className="city-surface" ref={surface} role="region" tabIndex={0} aria-label="First-person city. Move with WASD, drag or use the left and right arrows to look, and interact with E."/>
     <div className="game-vignette" aria-hidden="true"/>
+    {ready && <span className="reticle" aria-hidden="true"/>}
     <span className="rocky-pin" ref={pin} hidden aria-hidden="true"><i/>{rocky.name}</span>
     <header className="district-title">
-      <div className="ui-label"><MapPin size={14}/>{room ? district.name : 'City exploration'}</div>
+      <div className="ui-label"><MapPin size={14}/>{room ? district.name : 'Street level'}</div>
       <h1>{roomPlace?.name || district.name}</h1>
       <p>{subtitle}</p>
       {room && <button className="text-button" type="button" onClick={()=>scene.current?.exit()}><ArrowLeft size={15}/> Back to street</button>}
@@ -139,26 +184,37 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen, Link }) {
         <div className="resident-copy" aria-live="polite">
           <div className="resident-title">{rocky.name}<span>{walking ? 'On the move' : place?.name ?? 'Awaiting first tick'}</span></div>
           <p>{activity}</p>
-          {!walking && lesson && <small>{lesson.note}</small>}
+          {!walking && research && <>
+            <small>{research.observation}</small>
+            <a className="dock-source" href={research.url} target="_blank" rel="noopener noreferrer">{research.fixture ? 'Local note' : 'Retrieved source'}: {research.source}</a>
+          </>}
         </div>
       </div>
+      {residentState && <Needs state={residentState}/>}
       <div className="resident-actions">
+        <button type="button" className="profile-button" aria-label="Rocky’s profile" onClick={()=>setProfileOpen(true)}><UserRound size={15}/></button>
         <button type="button" disabled={!ready} aria-pressed={follow} onClick={()=>scene.current?.focus()}>
           <Crosshair size={15}/>{follow ? 'Stop following' : 'Find Rocky'}
         </button>
-        <Link to="activity" aria-label="Open Rocky’s activity journal">Activity <ArrowRight size={14}/></Link>
+        <button type="button" onClick={()=>setChatOpen(true)}><MessageSquare size={15}/>Talk to Rocky</button>
       </div>
     </aside>
     {ready && <>
-      {prompt && <button className="interact-prompt" type="button" onClick={()=>scene.current?.interact()}>
-        <kbd>E</kbd><DoorOpen size={17}/>{prompt}
-      </button>}
+      {(prompt || canTalk) && <div className="nearby-actions">
+        {canTalk && <button className="interact-prompt" type="button" onClick={()=>scene.current?.talk()}><kbd>E</kbd><MessageSquare size={17}/>Talk to Rocky here</button>}
+        {prompt && <button className="interact-prompt" type="button" onClick={()=>scene.current?.enterNearest()}>
+          {!canTalk && <kbd>E</kbd>}<DoorOpen size={16}/>{prompt}
+        </button>}
+      </div>}
       <div className="game-controls">
         <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span>Move</span></span>
-        <span><kbd>E</kbd> <span>Enter</span></span>
+        <span><Mouse size={15}/><span>Drag to look</span></span>
+        <span><kbd>E</kbd> <span>Interact</span></span>
       </div>
       <DirectionPad scene={scene}/>
     </>}
+    {profileOpen && <RockyProfile state={residentState} onClose={()=>setProfileOpen(false)}/>}
+    <RockyChat open={chatOpen} onClose={()=>{setChatOpen(false); requestAnimationFrame(()=>surface.current?.focus({preventScroll:true}));}}/>
     {mapOpen && <DistrictMap onClose={()=>setMapOpen(false)} onWaypoint={id=>{
       setMapOpen(false);
       scene.current?.waypoint(id);

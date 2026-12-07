@@ -1,0 +1,147 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, BookOpen, MessageSquare, Mic, Send, Volume2, X } from 'lucide-react';
+
+const modes = {
+  disabled: 'Notebook mode · Live AI is off',
+  policy_required: 'Notebook mode · AI account setup incomplete',
+  binding_missing: 'Notebook mode · Workers AI binding missing',
+  setup_required: 'Notebook mode · AI storage setup incomplete',
+  initializing: 'Live AI starts with your first message',
+  paused: 'Notebook mode · Live AI temporarily paused',
+  ready: 'Live AI available',
+  unavailable: 'Notebook status unavailable'
+};
+const suggestions = ['What did you learn today?', 'What are you thinking about?', 'What have you learned about networks?'];
+
+export function RockyChat({ open, onClose }) {
+  const dialog=useRef(null);
+  const log=useRef(null);
+  const input=useRef(null);
+  const microphone=useRef(null);
+  const pending=useRef(null);
+  const [messages,setMessages]=useState([]);
+  const [draft,setDraft]=useState('');
+  const [status,setStatus]=useState(null);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const [listening,setListening]=useState(false);
+  const SpeechInput=window.SpeechRecognition || window.webkitSpeechRecognition;
+  const speaker=window.speechSynthesis;
+
+  useEffect(()=>{
+    if(!open) return;
+    const sheet=dialog.current;
+    sheet.showModal();
+    const controller=new AbortController();
+    fetch('/api/chat',{signal:controller.signal,cache:'no-store'})
+      .then(response=>{if(!response.ok) throw new Error(); return response.json();})
+      .then(data=>setStatus(data.state))
+      .catch(()=>{if(!controller.signal.aborted) setStatus('unavailable');});
+    return ()=>{
+      controller.abort();
+      microphone.current?.abort();
+      if(sheet.open) sheet.close();
+    };
+  },[open]);
+  useEffect(()=>()=>{ pending.current?.abort(); speaker?.cancel(); },[]);
+  useEffect(()=>{
+    if(open && log.current) log.current.scrollTop=log.current.scrollHeight;
+  },[open,messages,busy]);
+
+  async function send(message) {
+    const clean=message.trim();
+    if(!clean || pending.current) return;
+    microphone.current?.stop();
+    const previous=[...messages].reverse().find(item=>item.role==='visitor')?.text ?? '';
+    const controller=new AbortController();
+    pending.current=controller;
+    setMessages(rows=>[...rows.slice(-19),{role:'visitor',text:clean}]);
+    setDraft('');
+    setBusy(true);
+    setError('');
+    try {
+      const response=await fetch('/api/chat',{
+        method:'POST', headers:{'Content-Type':'application/json'}, signal:controller.signal,
+        body:JSON.stringify({message:clean, context:previous.slice(0,160)})
+      });
+      if(!response.ok) throw new Error();
+      const result=await response.json();
+      setMessages(rows=>[...rows,{role:'rocky',text:result.reply,source:result.source,mode:result.mode}]);
+      if(result.mode==='live') setStatus('ready');
+    } catch {
+      if(!controller.signal.aborted) {
+        setDraft(clean);
+        setError('Rocky didn’t get that message. Try sending it again.');
+      }
+    } finally {
+      if(!controller.signal.aborted) setBusy(false);
+      pending.current=null;
+    }
+  }
+  function listen() {
+    if(!SpeechInput) return;
+    if(listening) {
+      microphone.current?.stop();
+      return;
+    }
+    const inputVoice=new SpeechInput();
+    microphone.current=inputVoice;
+    inputVoice.lang=navigator.language || 'en';
+    inputVoice.interimResults=false;
+    inputVoice.onresult=event=>setDraft(event.results[0][0].transcript.slice(0,400));
+    inputVoice.onerror=event=>{
+      if(event.error!=='aborted') setError('Voice input didn’t work. You can type your question below.');
+    };
+    inputVoice.onend=()=>{
+      microphone.current=null;
+      setListening(false);
+      input.current?.focus();
+    };
+    try {
+      setError('');
+      inputVoice.start();
+      setListening(true);
+    } catch {
+      setError('Voice input didn’t start. You can type your question below.');
+    }
+  }
+  function speak(text) {
+    if(!speaker) return;
+    speaker.cancel();
+    const line=new SpeechSynthesisUtterance(text);
+    line.rate=.91;
+    line.pitch=.9;
+    speaker.speak(line);
+  }
+
+  return <dialog className="chat-dialog" ref={dialog} aria-labelledby="chat-title"
+    onCancel={event=>{ event.preventDefault(); onClose(); }}>
+    <header className="chat-head">
+      <div className="chat-symbol"><MessageSquare size={22}/></div>
+      <div><h2 id="chat-title">Talk to Rocky</h2><p className={status==='ready' ? 'live-mode' : ''}>{status ? modes[status] : 'Checking connection…'}</p></div>
+      <button type="button" className="icon-button" onClick={onClose} aria-label="Close chat"><X size={19}/></button>
+    </header>
+    <div className="chat-log" role="log" aria-label="Conversation with Rocky" ref={log}>
+      {!messages.length ? <div className="chat-intro">
+        <p>Ask me what I’ve been reading around the ward.</p>
+        <div>{suggestions.map(question=><button key={question} type="button" onClick={()=>send(question)}>{question}</button>)}</div>
+      </div> : messages.map(({role,text,source,mode},i)=><div className={`chat-message ${role}`} key={i}>
+        <span>{role==='visitor' ? 'You' : mode==='live' ? 'Rocky · Live AI' : 'Rocky · Notebook'}</span>
+        <p>{text}</p>
+        {(source || (role==='rocky' && speaker)) && <div className="chat-source">
+          {source && <a href={source.url} target="_blank" rel="noopener noreferrer"><BookOpen size={13}/>{source.title}<ArrowUpRight size={12}/></a>}
+          {role==='rocky' && speaker && <button type="button" aria-label="Read reply aloud" onClick={()=>speak(text)}><Volume2 size={15}/></button>}
+        </div>}
+      </div>)}
+      {busy && <p className="chat-pending">Rocky is looking through his notes…</p>}
+    </div>
+    {error && <p className="chat-error" role="alert">{error}</p>}
+    <form className="chat-form" onSubmit={event=>{event.preventDefault(); send(draft);}}>
+      {SpeechInput && <button type="button" className="chat-mic" aria-label={listening ? 'Stop listening' : 'Dictate message'}
+        aria-pressed={listening} onClick={listen}><Mic size={18}/></button>}
+      <input ref={input} maxLength={400} value={draft} onChange={event=>setDraft(event.target.value)}
+        aria-label="Message Rocky" placeholder={listening ? 'Listening…' : 'Ask Rocky a question'} autoComplete="off"/>
+      <button type="submit" aria-label="Send message" disabled={!draft.trim() || busy}><Send size={17}/></button>
+    </form>
+  </dialog>;
+}

@@ -25,7 +25,7 @@ This path uses Cloudflare Workers Builds. You can do the whole Cloudflare setup 
 
 ## 1. What Cloudflare will host
 
-One Worker deployment serves the React and Three.js site from Static Assets and handles the read-only API. D1 stores Rocky’s location, history, and creations. A Cron Trigger invokes the same Worker every ten minutes, including when every browser is closed. With AI off, Rocky walks, the public timeline updates, and visitors can browse history already in that database. A new production database starts empty.
+One Worker deployment serves the React and Three.js site from Static Assets and handles the world and chat APIs. D1 stores Rocky’s location, history, and creations. A Cron Trigger invokes the same Worker every ten minutes, including when every browser is closed. With AI off, Rocky walks, researches approved topics, and can answer questions from the notebook. A new production database starts empty.
 
 ## 2. Choose Workers Free and set up your address
 
@@ -102,7 +102,7 @@ Check the top-level values in `wrangler.jsonc`:
   "run_worker_first": ["/api/*"]
 },
 "triggers": { "crons": ["*/10 * * * *"] },
-"vars": { "AI_MODE": "off", "AI_ACCOUNT_POLICY": "unconfirmed" }
+"vars": { "AI_MODE": "off", "AI_ACCOUNT_POLICY": "unconfirmed", "RESEARCH_MODE": "live" }
 ```
 
 Keep `workers_dev` set to `true` and the production D1 entry bound as `DB`. Both commands build the frontend through Wrangler. The deploy command uploads your files and updates your public Worker and its schedule.
@@ -122,7 +122,9 @@ Open the home page and `/api/snapshot`. On a fresh deployment, the JSON starts w
 
 ## 8. Optional Workers AI
 
-The site and walking schedule already work with AI off. Enable inference only after confirming that this is a **Workers Free account dedicated to Rocky Land’s AI**. Every inference on the account must use this deployment’s single D1 ledger. Check for dashboard playground use, service tokens, other Workers, direct API clients, and any other inference callers. If you cannot account for all of them, keep `AI_MODE` set to `off`. See the [budget calculation](../README.md#ai-budget).
+The street-level game, research schedule, and notebook replies work with AI off. Enable inference only after confirming that this is a **Workers Free account dedicated to Rocky Land’s AI**. Every inference on the account must use this deployment’s single D1 ledger. Check for dashboard playground use, service tokens, other Workers, direct API clients, and any other inference callers. If you cannot account for all of them, keep `AI_MODE` set to `off`. See the [budget calculation](../README.md#ai-budget).
+
+The Worker initializes its chat ledger on the first live message or eligible decision. If you manage schema through Wrangler, the same ledger is in [`0002_chat.sql`](../migrations/0002_chat.sql).
 
 Add this top-level binding and replace the top-level variables in `wrangler.jsonc`:
 
@@ -130,17 +132,18 @@ Add this top-level binding and replace the top-level variables in `wrangler.json
 "ai": { "binding": "AI" },
 "vars": {
   "AI_MODE": "cloudflare",
-  "AI_ACCOUNT_POLICY": "dedicated-free-ledger-only"
+  "AI_ACCOUNT_POLICY": "dedicated-free-ledger-only",
+  "RESEARCH_MODE": "live"
 }
 ```
 
-Run `npm run dry-run` and `npm run deploy`. In **Workers & Pages → rocky-land → Bindings**, expect `AI` and `DB`. On the next even UTC hour, an eligible tick can make one decision if budget and policy checks pass. Query the ledger after that tick:
+Run `npm run dry-run` and `npm run deploy`. In **Workers & Pages → rocky-land → Bindings**, expect `AI` and `DB`. Open **Talk to Rocky** and look for **Live AI available**. A successful generated reply is labeled **Live AI**. On an eligible even UTC hour, the Cron job can also make a decision, subject to the shared budget. Query the ledger after that tick:
 
 ```sh
 npx wrangler d1 execute DB --remote --command="SELECT decision_slot, utc_day, reserved, status, usage FROM ai_usage ORDER BY decision_slot DESC LIMIT 5"
 ```
 
-Expect a reservation of 720 neurons. `complete` means the provider returned a result. The action may still fall back to walking. `pending` may be in flight or interrupted. `uncertain` means subsequent inference pauses until the next UTC day. Check the Worker’s invocation logs and the account’s [Workers AI dashboard](https://dash.cloudflare.com/?to=/:account/ai/workers-ai) for neuron consumption. If provider usage differs from the assumptions, switch back to `AI_MODE: "off"` and redeploy. The site and Cron keep running when AI is off. [Workers AI binding](https://developers.cloudflare.com/workers-ai/get-started/workers-wrangler/) · [Workers AI pricing and metrics](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+Expect a reservation of 720 neurons. `complete` means the provider returned a result. The action may still fall back to the daily routine. `pending` may be in flight or interrupted. `uncertain` means subsequent inference pauses until the next UTC day. Check the Worker’s invocation logs and the account’s [Workers AI dashboard](https://dash.cloudflare.com/?to=/:account/ai/workers-ai) for neuron consumption. If provider usage differs from the assumptions, switch back to `AI_MODE: "off"` and redeploy. The site and Cron keep running when AI is off. [Workers AI binding](https://developers.cloudflare.com/workers-ai/get-started/workers-wrangler/) · [Workers AI pricing and metrics](https://developers.cloudflare.com/workers-ai/platform/pricing/)
 
 ## 9. Maintain the city
 

@@ -8,6 +8,7 @@ import '@fontsource-variable/space-grotesk';
 import '@fontsource/ibm-plex-mono/latin-400.css';
 import '@fontsource/ibm-plex-mono/latin-500.css';
 import { CityView } from './city-view.jsx';
+import { cityLocation, landmarks } from './world-config.js';
 import './style.css';
 
 const tabs = [
@@ -17,7 +18,7 @@ const tabs = [
   { id: 'research', label: 'Research', icon: FlaskConical },
   { id: 'gallery', label: 'Gallery', icon: Shapes }
 ];
-const labels = { learn: 'City visit', walk: 'Walk', diary: 'Diary entry', research: 'Research note', art: 'Illustration', midi: 'MIDI composition', score: 'Melody score' };
+const labels = { learn: 'Research visit', life: 'Daily life', walk: 'Walk', diary: 'Diary entry', research: 'Research note', art: 'Illustration', midi: 'MIDI composition', score: 'Melody score' };
 const formatLabels = { svg: 'SVG illustration', mid: 'MIDI composition', js: 'JavaScript score' };
 const route = id => id === 'world' ? '/' : '/' + id;
 const currentTab = () => tabs.find(item => route(item.id) === (window.location.pathname.replace(/\/$/, '') || '/'))?.id ?? 'world';
@@ -60,7 +61,7 @@ function DateLabel({ value, time = false }) {
 const titles = {
   activity: ['Activity', 'The latest footsteps, discoveries, and things Rocky made.'],
   diary: ['Diary', 'Small observations, written down by Rocky.'],
-  research: ['Research', 'Notes and sources collected around the city.'],
+  research: ['Research', 'Rocky’s research notes and the sources he used.'],
   gallery: ['Gallery', 'Illustrations and little melodies made in Neon Ward.']
 };
 const empties = {
@@ -82,6 +83,27 @@ function Gallery({ rows }) {
   })}</div>;
 }
 
+function ResearchEntry({ item }) {
+  const session=item.session;
+  const place=landmarks[cityLocation(item.location)]?.name;
+  const findings=session?.findings ?? [{...item, question:item.source}];
+  return <article className="record research-entry">
+    <div className="record-date"><DateLabel value={item.created_at}/>{place && <span>{place}</span>}</div>
+    <h2>{session ? findings[0].question : item.source}</h2>
+    <ol className="research-path">
+      {findings.map((finding,i)=><li key={finding.question}>
+        <p className="research-step">{i===0 ? 'Starting point' : 'Follow-up'}{i>0 && <strong>{finding.question}</strong>}</p>
+        <p>{finding.observation}</p>
+        <a href={finding.url} target="_blank" rel="noopener noreferrer">{finding.source} <ArrowUpRight size={13}/></a>
+        {finding.fixture && <small className="reference-type">Library note</small>}
+      </li>)}
+    </ol>
+    {session?.view && <div className="research-takeaway"><span>Rocky’s takeaway</span><p>{session.view}</p>
+      {session.interestDelta>0 && <small>Interest grew in {session.interest==='motivation' ? 'motivational culture' : session.interest}.</small>}
+    </div>}
+  </article>;
+}
+
 function Records({ tab, snapshot, status }) {
   const rows = snapshot?.[tab] ?? [];
   return <>
@@ -89,16 +111,13 @@ function Records({ tab, snapshot, status }) {
       <h1>{titles[tab][0]}</h1><p>{titles[tab][1]}</p></header>
     {!rows.length ? <div className="empty">{snapshot ? empties[tab] : status === 'connecting' ? 'Connecting to Neon Ward…' : empties[tab]}</div>
       : tab === 'gallery' ? <Gallery rows={rows}/> :
-      <div className={tab === 'activity' ? 'timeline' : 'record-grid'}>{rows.map(item =>
+      <div className={tab === 'activity' ? 'timeline' : tab==='research' ? 'research-grid' : 'record-grid'}>{rows.map(item =>
         tab === 'activity' ? <article className={`timeline-row ${item.kind}`} key={item.slot}>
           <div className="timeline-icon">{['learn','walk'].includes(item.kind) ? <Footprints size={17}/> : item.kind === 'diary' ? <BookOpen size={17}/> :
             item.kind === 'research' ? <FlaskConical size={17}/> : <Shapes size={17}/>}</div>
           <div><h2>{labels[item.kind]}</h2><p>{item.sentence}</p></div><DateLabel value={item.created_at} time/>
-        </article> : <article className="record" key={item.slot}>
-          <div className="record-date"><DateLabel value={item.created_at}/>{!!item.fixture && <span className="fixture">Mock fixture</span>}</div>
-          {tab === 'research' && <h2>{item.source}</h2>}
-          <p>{item.body || item.observation}</p>
-          {tab === 'research' && <a href={item.url} target="_blank" rel="noopener noreferrer">Original source <ArrowUpRight size={14}/></a>}
+        </article> : tab==='research' ? <ResearchEntry key={item.slot} item={item}/> : <article className="record" key={item.slot}>
+          <div className="record-date"><DateLabel value={item.created_at}/></div><p>{item.body}</p>
         </article>)}</div>}
   </>;
 }
@@ -150,7 +169,7 @@ function App() {
       </div></header>
       <main className={tab==='world' ? 'game-main' : 'wrap'} tabIndex={-1}>
         {tab === 'world'
-          ? <CityView snapshot={snapshot} status={status} mapOpen={mapOpen} setMapOpen={setMapOpen} Link={Link}/>
+          ? <CityView snapshot={snapshot} status={status} mapOpen={mapOpen} setMapOpen={setMapOpen}/>
           : <>
               <nav className="journal-tabs" aria-label="Journal">
                 {tabs.filter(item=>item.id!=='world').map(({id,label,icon:Icon})=>

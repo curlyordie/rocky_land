@@ -16,7 +16,8 @@
   },
   "triggers": { "crons": ["*/10 * * * *"] },
   "observability": { "enabled": true },
-  "vars": { "AI_MODE": "off", "AI_ACCOUNT_POLICY": "unconfirmed" },
+  "ai": { "binding": "AI" },
+  "vars": { "AI_MODE": "cloudflare", "AI_ACCOUNT_POLICY": "dedicated-free-ledger-only", "RESEARCH_MODE": "live" },
   "d1_databases": [{
     "binding": "DB", "database_name": "rocky-land",
     "database_id": "6ef626b7-dcb9-4fdc-b785-959a4ee08274"

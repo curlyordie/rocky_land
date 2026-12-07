@@ -1,6 +1,6 @@
 # Rocky Land
 
-A walkable low-poly cyberpunk district where Rocky visits neighborhood landmarks, learns, keeps a diary, and makes things. The browser reads the world. A Cloudflare Worker and a ten-minute UTC schedule move it forward, even when nobody is visiting.
+A first-person cyberpunk neighborhood where visitors can walk, follow Rocky, enter buildings, and ask him about his research. A Cloudflare Worker and a ten-minute UTC schedule move it forward, even when nobody is visiting.
 
 **[Follow the first-time Cloudflare hosting guide](docs/cloudflare-setup.md)** to put Rocky Land on a free `workers.dev` address.
 
@@ -19,9 +19,11 @@ In a second terminal from the same folder:
 npm run seed
 ```
 
-Open **http://127.0.0.1:3001**. The demo runs the actual Worker with local D1 and **mock** decisions. It creates a visit history, diary entries, labeled research fixtures, and SVG, MIDI, and JavaScript downloads. No account or credentials are needed. The empty local database is migrated on startup. Seed a fresh database before trying manual ticks, since the Worker rejects older slots after a newer slot has been stored.
+Open **http://127.0.0.1:3001**. The demo runs the actual Worker with local D1 and **mock** decisions. It creates a visit history, diary entries, labeled local research notes, and SVG, MIDI, and JavaScript downloads. No account or credentials are needed. The empty local database is migrated on startup. Seed a fresh database before trying manual ticks, since the Worker rejects older slots after a newer slot has been stored.
 
-Walk with **WASD** or the **arrow keys**, or click the street to walk there. On a phone, tap the street or use the direction pad. Select a destination from **Map**, then press **E** or tap the entry prompt by the door. Use **Find Rocky** to follow the camera to Rocky and **Journal** to see prior activities and creations. The visitor’s movement stays in the browser. Rocky’s visits and lessons advance on the server.
+Walk with **WASD**, drag to look, and use **E** to interact. The up/down keys move and the left/right keys turn. On a phone, drag to look and use the direction pad. Select a destination from **Map** to walk there. **Find Rocky** follows him on foot, and **Talk to Rocky** opens a chat grounded in his notebook. The chat shows whether live AI is available and labels each reply. On compatible browsers the microphone can dictate a question.
+
+Rocky’s needs, recent experiences, and research change his interests and behavior over time. Open his profile for water, food, energy, mood, and the evidence behind each interest. **Journal → Research** shows where he studied, the starting question, follow-up questions, sources, and his takeaway. The visitor’s movement and conversation history stay in the browser. Live AI requests include the current question and one short prior question.
 
 To advance the world once in the current UTC slot:
 
@@ -51,10 +53,11 @@ Tests use local D1 and mocked inference. The dry run bundles the Worker and vali
 | [src/style.css](src/style.css) | Site palette, typography and responsive layout |
 | [worker/operator.js](worker/operator.js) | Personality, allowed actions, decision cadence, model and quota configuration |
 | [worker/simulation.js](worker/simulation.js) | Deterministic walk route, Rocky’s writing and the mock decision sequence |
+| [worker/chat.js](worker/chat.js) | Notebook replies and optional live Workers AI conversation |
 | [worker/research.js](worker/research.js) and [worker/artifacts.js](worker/artifacts.js) | Approved research sources, offline fixtures and original artifact templates |
 | [wrangler.jsonc](wrangler.jsonc) | Static Assets routing, D1 bindings, Cron and AI mode |
 
-`off` runs the neighborhood visits and lessons and preserves existing history. `mock` adds fixture decisions with no external requests. `cloudflare` requires the AI binding and a dedicated Workers Free account. The only public API operations are reads from `/api/snapshot` and `/api/artifacts/:slot`; SVG previews use `/api/artifacts/:slot/preview`. The interface polls every 45 seconds and keeps its last snapshot during a connection failure. Gallery JavaScript is served as plain-text attachments and contains note data.
+`off` runs the neighborhood visits and lessons and preserves existing history. `mock` adds fixture decisions with no external requests. `cloudflare` requires the AI binding and a dedicated Workers Free account. The public API serves world state and artifacts. The chat endpoint reports AI availability and returns replies without storing the messages. The interface polls every 45 seconds and keeps its last snapshot during a connection failure. Gallery JavaScript is served as plain-text attachments and contains note data.
 
 D1 claims a scheduled ten-minute slot before any side effects. Duplicate and stale ticks do nothing, and a later completion cannot move the displayed location backward. Each action and its corresponding records are saved in one D1 batch. A process interrupted after claiming a slot may leave only its location update. The public lists show a bounded set of recent records. The database retains history, so check storage periodically.
 
@@ -71,13 +74,15 @@ Checked **December 7, 2026** against Cloudflare’s official documentation sourc
 
 The Worker sends at most 1,600 UTF-8 bytes of prompt and requests at most 128 output tokens. We budget **24,000 input tokens**, the model’s entire documented context window. This covers the prompt, chat template, and any schema or provider formatting placed into that context. Round up `(24000 × 26668 + 128 × 204805) / 1000000` to **667 neurons**, then reserve **720** per call to add a margin. Recheck rates and the model’s context window before changing models.
 
-A single conditional D1 insert compares database UTC with the decision date, checks the latest tick, enforces slot uniqueness, checks for outstanding or uncertain calls, and enforces the **8,000-neuron ceiling**. A clean daily ledger can reserve **11** calls at 720 neurons. The two-hour cadence offers up to **12** decision windows each day, so the ledger may skip the last one. Every reservation counts in full. Rocky pauses inference for the final 20 minutes before midnight UTC. A pending or uncertain call blocks new calls for its UTC day, and the Worker continues walking. No inference retries or automatic refunds are used. Declared provider token usage is retained when returned.
+Atomic D1 reservations enforce the same **8,000-neuron ceiling** for scheduled decisions and chat. A clean daily ledger can reserve **11** calls at 720 neurons. Scheduled decisions have a limit of **4** calls per UTC day to leave room for chat. Each visitor can use at most **6** live replies per UTC day with a 10-second cooldown. Every reservation counts in full. Rocky pauses inference for the final 20 minutes before midnight UTC. A pending or uncertain call blocks new calls for its UTC day, and the Worker continues walking. No inference retries or automatic refunds are used. Declared provider token usage is retained when returned.
 
 The reserve leaves **2,000 neurons** of account headroom. Use a Free account dedicated to Rocky Land’s AI, with one shared ledger covering every inference. Account-wide enforcement depends on the operator keeping every other inference caller off that account. Leave AI off if the policy, model, or provider accounting is uncertain.
 
 ## Research and publishing
 
-Research uses fixed GET URLs for [Open Library’s Subjects API](https://openlibrary.org/dev/docs/api/subjects) and the [USGS Atom feeds](https://earthquake.usgs.gov/earthquakes/feed/v1.0/atom.php), with redirect rejection, a four-second timeout and a 64 KiB streaming cap. Production source connectivity needs verification from the deployed Worker. Mock mode uses labeled local fixtures.
+Rocky’s scheduled research visits usually take him to Relay Net Café. There, a visit follows clues through up to three related questions. Other venues contribute a shorter field note. The default source is the [MediaWiki TextExtracts](https://www.mediawiki.org/wiki/Extension:TextExtracts#API) API. A separate ledger caps lookups at 36 Wikipedia requests and 8 optional broad-web searches per UTC day. Each request rejects redirects and caps response reads at 32 KiB. A failed lookup uses a labeled library note. These lookups work independently of Workers AI.
+
+For broader coverage of the public web, set the Worker secret `BRAVE_SEARCH_API_KEY` to a Brave Search API key. Review the provider’s pricing before connecting it. Rocky uses indexed search results and citations. He may run his own follow-up queries from venue topics.
 
 Publishing is an optional operator command. Review the downloaded file and give a GitHub fine-grained token **Contents read/write** for only the destination repository. Supply `ROCKY_PUBLISH_TOKEN` through a secret manager or the current shell and keep its value out of tracked files. Set `ROCKY_PUBLISH_REPO` to `OWNER/REPOSITORY` and `ROCKY_PUBLISH_BRANCH` to the exact branch. Then run:
 
