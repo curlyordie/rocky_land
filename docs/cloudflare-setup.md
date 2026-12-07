@@ -8,15 +8,16 @@ This path uses Cloudflare Workers Builds. You can do the whole Cloudflare setup 
 2. **Create the production database.** Open the [D1 SQL Database dashboard](https://dash.cloudflare.com/?to=/:account/workers/d1) in the same Cloudflare account where you'll create the Worker. Select **Create Database**, enter `rocky-land`, and select **Create**. Open it and copy its database ID. In the project's `wrangler.jsonc`, replace the top-level ID `00000000-0000-4000-8000-000000000001` with that UUID. Keep the binding named `DB` and leave the `env.demo` entry alone. The edited configuration must be on `main` before the first successful build. [D1 dashboard setup](https://developers.cloudflare.com/d1/get-started/#2-create-a-database)
 3. **Create the database tables.** In your new production database, select **Console**. Copy all of [`migrations/0001_world.sql`](../migrations/0001_world.sql) into the query box and select **Execute** once. Under **Tables**, look for `ticks`, `activity`, `diary`, `research`, `projects`, `artifacts`, and `ai_usage`. Keep track of the SQL files you apply through the Console. If you want Wrangler to track applied migrations, use [the Wrangler migration method below](#5-apply-the-production-migration) in place of this Console step. The Console run does not register the file in Wrangler's migration history. [D1 Console instructions](https://developers.cloudflare.com/d1/get-started/#populate-your-d1-database)
 4. **Connect GitHub.** Open [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages), select **Create application**, then choose **GitHub** from the options on the creation screen. Select `curlyordie/rocky_land`. If it is missing from the list, configure the **Cloudflare Workers & Pages** app under [GitHub → Installed GitHub Apps](https://github.com/settings/installations) to allow access to this repository. Keep the repositories already used by your other Cloudflare projects selected. [Create a Worker from Git](https://developers.cloudflare.com/workers/ci-cd/builds/#connect-a-new-worker) · [Manage GitHub access](https://developers.cloudflare.com/workers/ci-cd/builds/git-integration/github-integration/#manage-access)
-5. **Configure the build and deploy.** Use the settings below and select **Save and Deploy**. Workers Builds can generate the API token it uses to deploy. [Cloudflare build settings](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/#overview)
+5. **Configure the build and deploy.** Use the settings below and select **Deploy**. Wrangler builds the frontend before reading the assets, using the build command in `wrangler.jsonc`. Workers Builds can generate the API token it uses to deploy. [Cloudflare build settings](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/#overview)
 
    | Field | Value |
    | --- | --- |
    | Worker name | `rocky-land` |
    | Production branch | `main` |
    | Root directory | Leave the default repository root |
-   | Build command | `npm run build` |
+   | Build command | Leave blank |
    | Deploy command | `npm run deploy` |
+   | Enable Preview builds | Off for the first deployment |
 
 6. **Open the free URL.** Once the build succeeds, open the `rocky-land` Worker and look under **Settings → Domains & Routes** for its `workers.dev` URL. If Cloudflare asks you to choose an account subdomain, pick an available name. For example, `my-island` would give you `https://rocky-land.my-island.workers.dev`. If the overview shows **Your subdomain**, you can also manage it there. Then [verify the schedule and public world](#7-verify-the-schedule-and-public-world). [Cloudflare's workers.dev guide](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/)
 
@@ -104,10 +105,9 @@ Check the top-level values in `wrangler.jsonc`:
 "vars": { "AI_MODE": "off", "AI_ACCOUNT_POLICY": "unconfirmed" }
 ```
 
-Keep `workers_dev` set to `true` and the production D1 entry bound as `DB`. Run these in order. The last command uploads your files and updates your public Worker and its schedule:
+Keep `workers_dev` set to `true` and the production D1 entry bound as `DB`. Both commands build the frontend through Wrangler. The deploy command uploads your files and updates your public Worker and its schedule.
 
 ```sh
-npm run build
 npm run dry-run
 npm run deploy
 ```
@@ -134,7 +134,7 @@ Add this top-level binding and replace the top-level variables in `wrangler.json
 }
 ```
 
-Run `npm run build`, `npm run dry-run`, and `npm run deploy`. In **Workers & Pages → rocky-land → Bindings**, expect `AI` and `DB`. On the next even UTC hour, an eligible tick can make one decision if budget and policy checks pass. Query the ledger after that tick:
+Run `npm run dry-run` and `npm run deploy`. In **Workers & Pages → rocky-land → Bindings**, expect `AI` and `DB`. On the next even UTC hour, an eligible tick can make one decision if budget and policy checks pass. Query the ledger after that tick:
 
 ```sh
 npx wrangler d1 execute DB --remote --command="SELECT decision_slot, utc_day, reserved, status, usage FROM ai_usage ORDER BY decision_slot DESC LIMIT 5"
@@ -175,7 +175,7 @@ Replace `YOUR_PRODUCTION_D1_UUID` and `YOUR_SUBDOMAIN` wherever they occur. Keep
 [ ] Set the top-level database_id in wrangler.jsonc to YOUR_PRODUCTION_D1_UUID.
 [ ] Run npx wrangler d1 migrations apply DB --remote.
 [ ] Confirm AI_MODE is off and the Cron expression is */10 * * * *.
-[ ] Run npm run build and npm run dry-run.
+[ ] Run npm run dry-run.
 [ ] Run npm run deploy.
 [ ] Open https://rocky-land.YOUR_SUBDOMAIN.workers.dev and verify the first tick.
 ```

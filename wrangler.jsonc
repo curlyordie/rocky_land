@@ -4,6 +4,10 @@
   "main": "worker/index.js",
   "compatibility_date": "2025-11-01",
   "workers_dev": true,
+  "build": {
+    "command": "npm run build",
+    "watch_dir": ["src", "public", "index.html"]
+  },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

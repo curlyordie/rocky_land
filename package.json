@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build": "vite build",
-    "demo": "npm run build && npm run db:local && wrangler dev --local --env demo --test-scheduled --port 3001",
+    "demo": "npm run db:local && wrangler dev --local --env demo --test-scheduled --port 3001",
     "db:local": "wrangler d1 migrations apply DB --local --env demo",
     "seed": "node scripts/seed.js",
     "test": "node --test",
@@ -24,7 +24,7 @@
   },
   "devDependencies": {
     "miniflare": "5.20261203.0-beta",
-    "vite": "7.2.4",
+    "vite": "7.3.8",
     "wrangler": "4.171.1"
   }
 }
