@@ -23,6 +23,7 @@ export function RockyChat({ open, onClose }) {
   const [draft,setDraft]=useState('');
   const [status,setStatus]=useState(null);
   const [busy,setBusy]=useState(false);
+  const [usedBrave,setUsedBrave]=useState(false);
   const [error,setError]=useState('');
   const [listening,setListening]=useState(false);
   const SpeechInput=window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -67,6 +68,7 @@ export function RockyChat({ open, onClose }) {
       if(!response.ok) throw new Error();
       const result=await response.json();
       setMessages(rows=>[...rows,{role:'rocky',text:result.reply,source:result.source,sources:result.sources,mode:result.mode,searched:result.searched||result.mode==='web'}]);
+      if(result.providers?.includes('Brave Search')) setUsedBrave(true);
       if(result.mode==='live') setStatus('ready');
     } catch {
       if(!controller.signal.aborted) {
@@ -136,7 +138,7 @@ export function RockyChat({ open, onClose }) {
       {busy && <p className="chat-pending">Rocky is looking through his notes…</p>}
     </div>
     {error && <p className="chat-error" role="alert">{error}</p>}
-    <p className="chat-attribution">Web answers powered by <a href="https://brave.com/search/api/" target="_blank" rel="noopener noreferrer">Brave Search API</a></p>
+    <p className="chat-attribution">Web lookups: <a href="https://www.wikipedia.org/" target="_blank" rel="noopener noreferrer">Wikipedia</a> (CC BY-SA 4.0) and <a href="https://news.ycombinator.com/" target="_blank" rel="noopener noreferrer">Hacker News</a>{usedBrave && <> · <a href="https://brave.com/search/api/" target="_blank" rel="noopener noreferrer">Brave Search API</a></>}</p>
     <form className="chat-form" onSubmit={event=>{event.preventDefault(); send(draft);}}>
       {SpeechInput && <button type="button" className="chat-mic" aria-label={listening ? 'Stop listening' : 'Dictate message'}
         aria-pressed={listening} onClick={listen}><Mic size={18}/></button>}

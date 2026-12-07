@@ -77,11 +77,19 @@ async function knowledge(db, question, context) {
 
 const citation = note => note ? { title: note.source, url: note.url, fromWeb: !note.fixture } : null;
 
-const webSources = results => results.map(({ title, host, url }) => ({ title: title + ' · ' + host, url, fromWeb: true }));
+const webSources = results => results.map(({ title, host, url, provider }) => ({ title: title + ' · ' + host, url, provider, fromWeb: true }));
+const providersOf = results => [...new Set(results.map(item => item.provider).filter(Boolean))];
 // Plain reply from search results, used when live AI is off, paused or fails.
+function shorten(text, limit) {
+  if (text.length <= limit) return text;
+  const cut = text.slice(0, limit);
+  const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
+  return end > 60 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, '') + '…';
+}
 const webReply = results => ({
-  reply: 'Had a quick look online. ' + results[0].snippet.slice(0, 300) + ' (' + results[0].host + ')',
-  source: webSources(results)[0], sources: webSources(results), mode: 'web'
+  reply: 'Had a quick look online. ' + shorten(results[0].snippet, 280) + ' (' + results[0].provider + ')' +
+    (results[1] ? ' Also: ' + shorten(results[1].title, 100) + ' (' + results[1].provider + ').' : ''),
+  source: webSources(results)[0], sources: webSources(results), providers: providersOf(results), mode: 'web'
 });
 
 function notebookReply(info, question) {
@@ -153,7 +161,7 @@ export async function answerChat(request, env) {
     // Web results replace the notebook note. Drop results until the prompt fits the policy limit.
     const { note, followUp, ...rest } = base;
     const sized = count => JSON.stringify({ ...rest,
-      web: web.results.slice(0, count).map(({ title, host, snippet }) => ({ site: host, title: title.slice(0, 50), text: snippet.slice(0, 150) })),
+      web: web.results.slice(0, count).map(({ title, host, snippet }) => ({ site: host, title: title.slice(0, 50), text: snippet.slice(0, 190) })),
       webRule: 'Answer from web only, name the site, say so if it does not answer.' });
     let count = web.results.length;
     prompt = sized(count);
@@ -173,7 +181,7 @@ export async function answerChat(request, env) {
     await env.DB.prepare("UPDATE chat_usage SET status = 'complete' WHERE request_id = ?").bind(id).run();
     if (!reply) return fallback;
     return web.results.length
-      ? { reply, source: webSources(web.results)[0], sources: webSources(web.results), mode: 'live', searched: true }
+      ? { reply, source: webSources(web.results)[0], sources: webSources(web.results), providers: providersOf(web.results), mode: 'live', searched: true }
       : { reply, source: citation(info.note), mode: 'live' };
   } catch {
     if (reserved) {
