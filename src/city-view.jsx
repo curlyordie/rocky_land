@@ -3,7 +3,7 @@ import {
   ArrowDown, ArrowLeft, Building2, Hammer, ArrowRight, ArrowUp, Bone, ChevronRight, Cookie, HandHeart, Coffee, Compass, Crosshair,
   DoorOpen, GraduationCap, House, Images, Map, MapPin, Palette, ShoppingCart, MessageSquare, Monitor, UserRound, Mouse, Music2, Utensils, X
 } from 'lucide-react';
-import { builtPlaces, cityLocation, district, landmarks, pet, placeOf, rocky, setBuiltPlaces } from './world-config.js';
+import { builtPlaces, cityLocation, district, landmarks, pet, placeOf, rocky, rockyStyle, setBuiltPlaces } from './world-config.js';
 import { openDistricts, placeFor } from './rocky-city.js';
 import { RockyChat } from './rocky-chat.jsx';
 import { strokesToSvg } from './drawings.js';
@@ -335,7 +335,37 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
 
     <aside className="resident-dock" aria-label="Rocky’s activity">
       <div className="resident-main">
-        <div className="resident-portrait" aria-hidden="true"><span className="portrait-head"><i/><i/></span><span className="portrait-scarf"/></div>
+        <div className="resident-portrait" aria-hidden="true">
+          {rockyStyle==='cozy-hailmary' ? (
+            <svg viewBox="0 0 46 47" className="portrait-robot">
+              <path d="M6 47c1-8 8-12 17-12s16 4 17 12z" fill="#ff8a5c"/>
+              <path d="M15 37c2 2 14 2 16 0l1 3c-3 2-15 2-18 0z" fill="#e9693f"/>
+              <ellipse cx="23" cy="23" rx="15" ry="14" fill="#d2c0a2"/>
+              <circle cx="12" cy="17" r="1.1" fill="#b8a587"/><circle cx="35" cy="15" r="1.3" fill="#b8a587"/><circle cx="31" cy="10" r="1" fill="#b8a587"/><circle cx="14" cy="12" r="1" fill="#b8a587"/>
+              <path d="M23 9c0-3 .5-4 1-5" stroke="#d2c0a2" strokeWidth="1.6" strokeLinecap="round" fill="none"/>
+              <circle cx="24.4" cy="3.6" r="2.4" fill="#7ef3ff" className="glow"/>
+              <ellipse cx="16.5" cy="24" rx="2" ry="2.6" fill="#2a1b26"/><ellipse cx="29.5" cy="24" rx="2" ry="2.6" fill="#2a1b26"/>
+              <circle cx="17.1" cy="23" r=".75" fill="#fff"/><circle cx="30.1" cy="23" r=".75" fill="#fff"/>
+              <ellipse cx="12" cy="29" rx="3" ry="1.9" fill="#ff9fb0" opacity=".85"/><ellipse cx="34" cy="29" rx="3" ry="1.9" fill="#ff9fb0" opacity=".85"/>
+              <path d="M20.5 29.5q2.5 2.6 5 0" stroke="#2a1b26" strokeWidth="1.2" strokeLinecap="round" fill="none"/>
+            </svg>
+          ) : (
+            <svg viewBox="0 0 46 47" className="portrait-robot">
+              <path d="M7 47c1-7 8-10 16-10s15 3 16 10z" fill="#eab67d"/>
+              <ellipse cx="23" cy="38" rx="14" ry="4.6" fill="#ff754d"/>
+              <rect x="27" y="39" width="6" height="8" rx="3" fill="#e9582f"/>
+              <circle cx="10" cy="11" r="5.2" fill="#eab67d"/><circle cx="36" cy="11" r="5.2" fill="#eab67d"/>
+              <circle cx="10" cy="11" r="2.8" fill="#f6a0a8"/><circle cx="36" cy="11" r="2.8" fill="#f6a0a8"/>
+              <ellipse cx="23" cy="24" rx="16" ry="14.5" fill="#eab67d"/>
+              <ellipse cx="23" cy="29.5" rx="8" ry="5.8" fill="#fff0d8"/>
+              <ellipse cx="23" cy="26.6" rx="2.4" ry="1.7" fill="#4a3040"/>
+              <ellipse cx="15.5" cy="21.5" rx="2" ry="2.6" fill="#2a1b26"/><ellipse cx="30.5" cy="21.5" rx="2" ry="2.6" fill="#2a1b26"/>
+              <circle cx="16.1" cy="20.5" r=".75" fill="#fff"/><circle cx="31.1" cy="20.5" r=".75" fill="#fff"/>
+              <ellipse cx="10.5" cy="27.5" rx="3" ry="1.9" fill="#ff9fb0" opacity=".85"/><ellipse cx="35.5" cy="27.5" rx="3" ry="1.9" fill="#ff9fb0" opacity=".85"/>
+              <path d="M20.7 29.4q2.3 2.4 4.6 0" stroke="#2a1b26" strokeWidth="1.1" strokeLinecap="round" fill="none"/>
+            </svg>
+          )}
+        </div>
         <div className="resident-copy" aria-live="polite">
           <div className="resident-title">{rocky.name}<span>{sleepLine && (bedtime==='inside' || asleep) ? `Asleep · ${place?.name ?? 'home'}` : walking ? 'On the move' : place?.name ?? 'Awaiting first tick'}</span></div>
           <p>{activity}</p>

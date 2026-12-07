@@ -1,6 +1,14 @@
-export const rocky = { name: 'Rocky', stone: '#a8adc8', scarf: '#ff754d', feet: '#454258', scale: 1.13 };
+// Rocky's look. Pick one: 'cozy-hailmary' (a cosy villager with small nods to Rocky from Project Hail Mary: pebbly sandy skin,
+// a pentagon shell backpack and a glowing sprout) or 'cozy-villager' (an original honey-coloured bear cub in his orange scarf).
+// Add ?rocky=cozy-villager or ?rocky=cozy-hailmary to the page address to try either one without a rebuild.
+export const rockyStyle = (() => {
+  const known = ['cozy-hailmary', 'cozy-villager'];
+  const asked = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('rocky') : null;
+  return known.includes(asked) ? asked : 'cozy-villager';
+})();
+export const rocky = { name: 'Rocky', scarf: '#ff754d', vent: '#7ef3ff', scale: 1.0 };
 // Rocky's black and tan sausage dog. Rename him here and the game, chat and voice all follow.
-export const pet = { name: 'Ricky', coat: '#1d1b24', tan: '#c47a3a', nose: '#0c0b10', scale: 1 };
+export const pet = { name: 'Ricky', coat: '#1d1b24', tan: '#c47a3a', nose: '#0c0b10', eyes: '#7ef3ff', tail: '#ffb070', scale: 1 };
 
 export const landmarks = {
   relay: {

@@ -272,6 +272,8 @@ export function createDog(art, reduced, { onReaction } = {}) {
       }
       dog.tail.rotation.y = 0;
       dog.tail.rotation.x = pose.sprawl * .6;
+      // Eyes dim to slits once he's curled up in the kennel.
+      dog.rest(!walking);
       return;
     }
     const [tx, tz] = trailTarget();
@@ -376,6 +378,8 @@ export function createDog(art, reduced, { onReaction } = {}) {
     wag += dt * wagSpeed;
     dog.tail.rotation.y = still ? 0 : Math.sin(wag) * wagSize;
     dog.tail.rotation.x = pose.sprawl * .6 - excitement * .15;
+
+    dog.rest(false, !still && (elapsed + 2.3) % 5.2 < .12 ? .15 : 1);
 
     for (let i = live.length - 1; i >= 0; i--) {
       const bit = live[i];
