@@ -7,6 +7,7 @@
 import { pools } from './topics.js';
 import { residentMemory } from './resident.js';
 import { areasFor, publicGuidance } from './guidance.js';
+import { publicDives } from './deepdive-store.js';
 
 const DAY_MS = 86400000;
 export const interestHalfLifeDays = 10;
@@ -291,9 +292,12 @@ export async function interestProfile(db, now = Date.now()) {
   try { resident = await residentMemory(db); } catch { /* not created yet */ }
   const nextFocus = resident?.nextFocus && interestLabels[resident.nextFocus] ? { id: resident.nextFocus, label: interestLabels[resident.nextFocus] } : null;
   const reading = feed[0] && now - Date.parse(feed[0].at) < 15 * 60000 ? feed[0] : null;
+  // His current fascination, past ones, and (while he has none) the candidate leading to the next.
+  const deepDive = await publicDives(db, now).catch(() => ({ current: null, backburner: null, past: [], leading: null }));
+  for (const dive of [deepDive.current, deepDive.backburner, ...deepDive.past]) if (dive) dive.interestLabel = interestLabels[dive.interest] ?? null;
   const all = [...interests.values()];
   return {
-    updatedAt: iso(now), interests: interestList.slice(0, 12), hobbies: hobbyList, emerging, guidance: await publicGuidance(db),
+    updatedAt: iso(now), interests: interestList.slice(0, 12), hobbies: hobbyList, emerging, guidance: await publicGuidance(db), deepDive,
     now: { reading, next: nextFocus, want: resident?.want ?? null, view: resident?.view ?? null },
     activity: { studies24h: all.reduce((n, item) => n + item.studies24h, 0), studies7d: all.reduce((n, item) => n + item.studies7d, 0),
       lastStudiedAt: feed[0]?.at ?? null, recentModes: modes7d },
@@ -311,6 +315,9 @@ export function affinity(profile) {
     const pull = Math.min(1, item.score / 8) * 0.35;
     bonus[item.id] = item.share > 0.3 ? pull - 0.7 : item.trend === 'rising' && item.share > 0.2 ? pull - 0.2 : pull;
   }
+  // What he is deep into pulls his attention a little, whatever area it sits in.
+  const fascination = profile?.deepDive?.current?.interest;
+  if (fascination && pools[fascination]) bonus[fascination] = (bonus[fascination] ?? 0) + 0.4;
   // Subjects a visitor told him to steer clear of are much less likely to be picked as the next area.
   for (const row of profile?.guidance?.avoiding ?? []) {
     for (const id of areasFor(row.topic).interests) if (pools[id]) bonus[id] = (bonus[id] ?? 0) - 1.2;
@@ -321,7 +328,10 @@ export function affinity(profile) {
 // One compact line for the chat prompt and notebook replies.
 export function conversationHints(profile) {
   const active = (profile?.hobbies ?? []).filter(item => item.status === 'active').slice(0, 3);
+  const dive = profile?.deepDive?.current ?? null;
   return {
+    fascination: dive ? { topic: dive.topic, why: dive.why, description: dive.description, days: dive.daysIn, done: dive.angles.done, total: dive.angles.total,
+      latest: (dive.recent ?? []).map(item => item.title).filter(Boolean).slice(0, 3) } : null,
     hobbies: active.map(item => item.label),
     hobbyLine: active.length ? active.map(item => `${item.label} (${item.activity})`).join('; ') : null,
     likes: (profile?.interests ?? []).slice(0, 3).map(item => item.label)

@@ -42,22 +42,23 @@ export function chooseTopic(interest, slot, seen = [], avoid = null) {
 }
 
 // Rocky is not limited to the lists above. Each visit he picks HOW to find something to read:
-//   curated   one of the subject areas above (about 1 in 4)
+//   story     a specific real-world story: an event, person, place, team, company, scene (scored for specificity; about 1 in 3)
+//   curated   one of the subject areas above (rare now: they are broad)
 //   follow    something related to an article he already liked: the rabbit hole (about 1 in 5)
 //   random    any random Wikipedia article, from any corner of it (about 1 in 4)
 //   search    a keyword from one of his hobbies, from a random page of results (about 1 in 8)
 //   trending  what the world is reading today: current events, pop culture, anniversaries (about 1 in 10)
 // Whatever he reads is tagged afterwards, so his interests follow his curiosity rather than the other way round.
-export const modeWeights = { curated: 26, follow: 20, random: 28, search: 14, trending: 12 };
+export const modeWeights = { curated: 6, story: 34, follow: 20, random: 12, search: 14, trending: 14 };
 export function pickMode(slot, available = {}) {
-  const weights = Object.entries(modeWeights).filter(([mode]) => mode === 'curated' || mode === 'random' || mode === 'trending' || available[mode]);
+  const weights = Object.entries(modeWeights).filter(([mode]) => mode === 'curated' || mode === 'random' || mode === 'trending' || mode === 'story' || available[mode]);
   const total = weights.reduce((sum, [, weight]) => sum + weight, 0);
   let point = mix(slot, 5) * total;
   for (const [mode, weight] of weights) { if ((point -= weight) < 0) return mode; }
   return 'curated';
 }
 export const dynamicTopic = (kind, interest, extra = {}) => ({ title: 'something new', slug: null, interest, kind, random: kind === 'random',
-  activity: { random: 'Opening a completely random article', follow: 'Following a thread', search: 'Digging into a hobby', trending: 'Catching up on what the world is reading' }[kind] ?? 'Reading',
+  activity: { random: 'Opening a completely random article', follow: 'Following a thread', search: 'Digging into a hobby', trending: 'Catching up on what the world is reading', story: 'Looking for a real story', dive: 'Going deeper into a fascination' }[kind] ?? 'Reading',
   note: 'Read something new.', passage: 0, ...extra });
 
 export const blocked = /\b(sex|sexual|sexuality|porn\w*|nude|nudity|genital\w*|erotic\w*|fetish\w*|bdsm|escort|hentai|onlyfans|rape\w*|suicide|murder\w*|massacre\w*|genocide|nazi\w*|terror\w*|incest|abuse\w*|torture\w*|self-harm|gore|gory|mutilat\w+|dismember\w+|beheading\w*|lynching\w*|snuff|hate speech|white supremac\w+|racial slur\w*|slur|school shooting|mass shooting|serial killer|assassinat\w+|bombing\w*|killings?)\b/i;

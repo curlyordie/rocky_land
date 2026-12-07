@@ -291,7 +291,7 @@ test('café research follows a finding into new topics and charges bounded provi
   assert.ok(chain.findings.length>=5 && chain.findings.length<=7,'a chain of 4 to 6 articles at the café plus a fresh pick: '+chain.findings.length);
   assert.equal(new Set(seen).size,seen.length,'no topic is read twice in one visit');
   assert.match(chain.findings.at(-1).why,/^Changed tack/,'the visit ends on a fresh curiosity pick');
-  assert.ok(chain.findings.slice(1,-1).every(item=>/^Followed a thread|^Kept going/.test(item.why)));
+  assert.ok(chain.findings.slice(1,-1).every(item=>/^Followed a thread|^Kept going|^Went looking for a real story/.test(item.why)));
   assert.ok(chain.findings.every(item=>item.fixture===0));
   assert.equal(await reserveLookup(DB,'web'),false,'Brave is no longer part of scheduled research');
   const wiki=await DB.prepare("SELECT used FROM research_budget WHERE provider='wiki'").first('used');
@@ -788,7 +788,7 @@ test('the interests and budget APIs have a stable shape and chat uses hobbies', 
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('access-control-allow-origin'), '*');
   const body = await response.json();
-  assert.deepEqual(Object.keys(body).sort(), ['activity', 'emerging', 'feed', 'guidance', 'hobbies', 'interests', 'now', 'recentTopics', 'rules', 'stats', 'updatedAt']);
+  assert.deepEqual(Object.keys(body).sort(), ['activity', 'deepDive', 'emerging', 'feed', 'guidance', 'hobbies', 'interests', 'now', 'recentTopics', 'rules', 'stats', 'updatedAt']);
   assert.deepEqual(Object.keys(body.hobbies[0]).sort(), ['activity', 'drawIdeas', 'evidence', 'formedAt', 'id', 'interest', 'label', 'lastActiveAt', 'peak', 'sources', 'status', 'strength']);
   assert.deepEqual(Object.keys(body.interests[0]).sort(), ['example', 'fromVisitors', 'id', 'label', 'lastLearnedAt', 'score', 'share', 'sources', 'studies24h', 'studies7d', 'trend']);
   const { ensureInterests, logStatements } = await import('../worker/interests.js');
