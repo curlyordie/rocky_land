@@ -235,7 +235,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, p
       residentMoving=walking;
     }
   }
-  // Biscuit stays with whichever Rocky is on screen: on the street, or indoors when you visit his room.
+  // Ricky stays with whichever Rocky is on screen: on the street, or indoors when you visit his room.
   function updateDog(dt) {
     const inside=activeRoom && indoorRocky.group.visible;
     dog.attach(inside ? scene : city,inside ? indoorRocky : resident);

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { pet } from './world-config.js';
 
-// Biscuit follows Rocky along the exact path Rocky walked, so he never cuts through a building.
+// Ricky follows Rocky along the exact path Rocky walked, so he never cuts through a building.
 // He mirrors Rocky's pace: trots while Rocky walks, sits when Rocky stops, and lies down when Rocky lingers.
 const gap = .82;
 const lerp = (from, to, rate, dt) => from + (to - from) * (1 - Math.exp(-rate * dt));
