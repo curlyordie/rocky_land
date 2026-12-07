@@ -58,12 +58,16 @@ export async function recentDrawings(db, limit = 12) {
 
 // Decides what to draw. Mostly something he has just read about; now and then Ricky or one of his current interests.
 // Pure: the caller supplies what he has read, what he already drew and his interests.
-export function chooseSubject({ slot, reading = [], drawn = [], interests = [], hobbyTopics = [] }) {
+export function chooseSubject({ slot, reading = [], drawn = [], interests = [], hobbyTopics = [], fascination = null }) {
   const done = new Set(drawn.map(item => shortTopic(item.topic).toLowerCase()));
   const lastMotif = drawn[0]?.motif;
   const fresh = reading.filter(item => item.title && !done.has(shortTopic(item.title).toLowerCase()));
   if (!drawn.some(item => /ricky/i.test(item.topic)) && mix(slot, 3) < .35) {
     return { topic: pet.name, interest: 'pets', why: `${pet.name} keeps following me about, so he gets a portrait.`, url: null };
+  }
+  // What he is deep into right now gets drawn often (about one picture in three), as something new each time.
+  if (fascination?.topic && mix(slot, 4) < .34 && !done.has(shortTopic(fascination.topic).toLowerCase())) {
+    return { topic: fascination.topic, interest: fascination.interest ?? 'history', why: `I’m deep into ${fascination.topic} at the moment.`, url: fascination.url ?? null };
   }
   if (mix(slot, 5) < .22 && hobbyTopics.length) {
     const pick = hobbyTopics[Math.floor(mix(slot, 9) * hobbyTopics.length)];

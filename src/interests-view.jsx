@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowUpRight, Ban, Brain, Compass, Heart, MessageCircle, Sparkles, TrendingDown, TrendingUp, Minus } from 'lucide-react';
+import { ArrowUpRight, Ban, Brain, Compass, Heart, MessageCircle, Microscope, Sparkles, TrendingDown, TrendingUp, Minus } from 'lucide-react';
 import { StudioTeaser } from './studio-view.jsx';
 
 const ago = value => {
@@ -11,7 +11,7 @@ const ago = value => {
   return Math.round(seconds / 86400) + ' days ago';
 };
 const day = value => new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-const modeNames = { suggest: 'You asked', curated: 'Curiosity pick', follow: 'Followed a thread', random: 'Random pick', search: 'Hobby dig', trending: 'In the news' };
+const modeNames = { suggest: 'You asked', curated: 'Curiosity pick', follow: 'Followed a thread', random: 'Random pick', search: 'Hobby dig', trending: 'In the news', story: 'Real story', dive: 'Deep dive' };
 const trends = {
   rising: { icon: TrendingUp, text: 'Growing' },
   fading: { icon: TrendingDown, text: 'Fading' },
@@ -41,6 +41,44 @@ function useInterests() {
   return state;
 }
 
+
+function DeepDive({ data }) {
+  const dive = data.deepDive ?? { current: null, backburner: null, past: [], leading: null };
+  const { current, backburner, past, leading } = dive;
+  const percent = item => item.angles.total ? Math.round(item.angles.done / item.angles.total * 100) : 0;
+  return <section className="deep-dive" aria-label="Current deep dive">
+    <h2 className="mind-heading"><Microscope size={15}/> Current deep dive</h2>
+    {current ? <article className="record deep-dive-card">
+      <div className="record-date"><span>{current.source === 'suggest' ? 'You asked for this' : current.source === 'adjacent' ? 'Grew out of the last one' : 'Grabbed him while exploring'}{current.interestLabel && ' · ' + current.interestLabel}</span>
+        <span>day {current.daysIn + 1} · started {day(current.startedAt)}</span></div>
+      <h2><a href={current.url} target="_blank" rel="noopener noreferrer">{current.topic} <ArrowUpRight size={14}/></a></h2>
+      {current.description && <p className="dive-sub">{current.description}</p>}
+      <p className="why"><strong>Why it grabbed him:</strong> {current.why}</p>
+      {current.planning ? <p className="mind-note">Working out a plan of angles on his next visit.</p> : <>
+        <div className="bar-row"><span>{current.angles.done} of {current.angles.total} angles</span><div className="bar"><i style={{ width: Math.max(3, percent(current)) + '%' }}/></div><small>{percent(current)}%</small></div>
+        {current.recent.length > 0 && <><h3 className="dive-h">Recent finds</h3><ul className="mind-links findings">{current.recent.map(item => <li key={item.url + item.at}>
+          <a href={item.url} target="_blank" rel="noopener noreferrer">{item.title} <ArrowUpRight size={12}/></a>
+          <small>{item.label} · {ago(item.at)}{item.note ? ' · ' + item.note.slice(0, 140) : ''}</small></li>)}</ul></>}
+        <details className="dive-angles"><summary>Angles covered ({current.covered.length}) and still to go ({current.toGo.length})</summary>
+          {current.covered.length > 0 && <ul className="mind-links">{current.covered.map(item => <li key={'c' + item.url + item.at}>✓ {item.label}: <a href={item.url} target="_blank" rel="noopener noreferrer">{item.title}</a></li>)}</ul>}
+          {current.toGo.length > 0 && <ul className="mind-links dive-todo">{current.toGo.map((item, i) => <li key={'t' + i}>○ {item.label}</li>)}</ul>}
+        </details></>}
+      {backburner && <p className="mind-note">On the back burner: <a href={backburner.url} target="_blank" rel="noopener noreferrer">{backburner.topic}</a> ({backburner.angles.done}/{backburner.angles.total} angles).</p>}
+    </article> : <article className="record deep-dive-card empty-dive">
+      <h2>No fascination yet</h2>
+      <p>He’s exploring real stories, people, places and events until one grabs him enough to dive into properly.</p>
+      {leading ? <p className="why"><strong>Leading candidate:</strong> <a href={leading.url} target="_blank" rel="noopener noreferrer">{leading.topic} <ArrowUpRight size={12}/></a>
+        {leading.description ? ` (${leading.description})` : ''} · strength {leading.score}{leading.related > 0 ? `, ${leading.related} related read${leading.related === 1 ? '' : 's'} in one visit` : ''}. {leading.why}</p>
+        : <p className="mind-note">Nothing has stood out yet.</p>}
+    </article>}
+    {past.length > 0 && <><h3 className="dive-h">Past deep dives</h3><ol className="decision-feed past-dives">{past.map(item => <li key={item.id}>
+      <div className="record-date"><span>{item.status === 'done' ? 'Wrapped up' : 'Let go'}{item.interestLabel && ' · ' + item.interestLabel}</span><span>{day(item.startedAt)} to {day(item.endedAt)} · {item.days} days · {item.angles.done}/{item.angles.total} angles</span></div>
+      <a href={item.url} target="_blank" rel="noopener noreferrer">{item.topic} <ArrowUpRight size={12}/></a>
+      {item.summary && <p className="why">{item.summary}</p>}
+    </li>)}</ol></>}
+  </section>;
+}
+
 export function InterestsView({ Link }) {
   const { data, error } = useInterests();
   if (!data) return <>
@@ -55,6 +93,7 @@ export function InterestsView({ Link }) {
   return <div className="interests-page">
     <header className="page-intro inner"><div className="ui-label"><Brain size={15}/> Inside Rocky’s head</div><h1>Interests</h1>
       <p>What Rocky is curious about, what has become a hobby, and what he has decided to look into next. Updates every 30 seconds.</p></header>
+    <DeepDive data={data}/>
     {Link && <StudioTeaser Link={Link}/>}
 
     <section className="mind-now" aria-label="What Rocky is investigating">

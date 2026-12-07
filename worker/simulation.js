@@ -2,11 +2,12 @@ import { isNight, landmarks, lessonAt, rocky } from '../src/world-config.js';
 import { artifactFor } from './artifacts.js';
 import { operator } from './operator.js';
 import { pickTopic, studyVisit } from './research.js';
+import { diveAfterVisit } from './deepdive.js';
 import { settleGuidance } from './guidance.js';
 import { ensureKnowledge, researchStatements } from './memory.js';
 import { chooseSubject, drawingStatements, ensureDrawings, makeDrawing, recentDrawings, recentReading } from './drawings.js';
 import { selectable } from './topics.js';
-import { affinity, cachedProfile, classifyArea, ensureInterests, logStatements, noteLearning } from './interests.js';
+import { affinity, cachedProfile, classifyArea, ensureInterests, formHobbies, logStatements, noteLearning } from './interests.js';
 import { availability, neuronsFor, paused, prepareChatLedger, runModel, structuredValue, totalUsed, validPolicy } from './ai.js';
 import { claimFeeds, disposition, interestsLabel, pendingFeeds, planResident, remember, residentMemory } from './resident.js';
 import { planTune } from './music.js';
@@ -135,16 +136,19 @@ export async function runTick(env, timestamp) {
 
   // Sleeping means no research and no Workers AI, even in mock mode.
   const studies = (plan.action==='study' || env.AI_MODE==='mock') && plan.action!=='sleep';
-  let session = null, topicKind = 'curated';
+  let session = null, topicKind = 'curated', picked = null, diveRead = false;
+  plan.now = timestamp;
   if (studies) {
-    const picked = await pickTopic(db,tick.slot,plan,profile);
+    picked = await pickTopic(db,tick.slot,plan,profile);
     topicKind = picked.topic.kind ?? 'curated';
     session = await studyVisit(env,picked.topic,plan,fetch,picked.seen);
     // A suggestion from a visitor is done once he has read it, or retried and then given up on if nothing turns up.
     await settleGuidance(db,picked.topic,session.findings,env.RESEARCH_MODE==='live');
+    diveRead = session.findings[0]?.mode==='dive';
     // Outside his curated areas the subject is whatever he actually read about, so his interests follow his curiosity.
     const first = session.findings[0];
-    const area = topicKind !== 'curated' && first && !first.fixture ? classifyArea({ title:first.title, observation:first.observation }) : null;
+    // On a deep dive the subject is the dive's own area, not whatever the first angle's text happens to mention.
+    const area = diveRead ? picked.topic.dive.interest : topicKind !== 'curated' && first && !first.fixture ? classifyArea({ title:first.title, observation:first.observation }) : null;
     if (area && selectable.includes(area)) { plan.interest = area; session.interest = area; }
   }
   const fact = session?.findings[0] ?? null;
@@ -158,7 +162,7 @@ export async function runTick(env, timestamp) {
     const hobbyTopics = (profile?.hobbies ?? []).filter(item=>item.status==='active').flatMap(item=>
       item.drawIdeas.map(idea=>({ topic:idea, interest:item.interest, why:`Part of my ${item.label} habit.` })));
     const strong = (profile?.interests ?? []).filter(item=>item.score>0).map(item=>item.label);
-    drawing = makeDrawing(chooseSubject({ slot:tick.slot, reading, drawn, hobbyTopics,
+    drawing = makeDrawing(chooseSubject({ slot:tick.slot, reading, drawn, hobbyTopics, fascination:profile?.deepDive?.current,
       interests:strong.length ? strong : Object.entries(resident.interests).filter(([key])=>selectable.includes(key)).sort((a,b)=>b[1]-a[1]).map(([key])=>interestsLabel(key)) }),tick.slot);
     resident.view = drawing.caption;
     resident.experience = { ...resident.experience, activity:`Drawing ${drawing.topic} on the Chalk Wall`, drawing:{ topic:drawing.topic, motif:drawing.motif } };
@@ -218,8 +222,15 @@ export async function runTick(env, timestamp) {
     changes.push(tune.statement);
     sentence += ` He also wrote a tune, “${tune.title}”.`;
   }
-  if (session && await ensureKnowledge(db)) changes.push(...researchStatements(db,session.findings,topicKind==='curated' ? plan.interest : null,tick.slot));
-  if (session && await ensureInterests(db)) changes.push(...logStatements(db,tick.slot,session.findings,topicKind==='curated' ? plan.interest : null));
+  const knownInterest = diveRead ? picked.topic.dive.interest : topicKind==='curated' ? plan.interest : null;
+  const knowledgeReady = session ? await ensureKnowledge(db) : false;
+  const interestsReady = session ? await ensureInterests(db) : false;
+  if (knowledgeReady) changes.push(...researchStatements(db,session.findings,knownInterest,tick.slot));
+  if (interestsReady) changes.push(...logStatements(db,tick.slot,session.findings,knownInterest));
+  // Deep dives: record the angles he read, adopt or wrap up a fascination. Free: no AI, a few small writes.
+  let dives = { statements:[], news:[], afterBatch:[] };
+  if (session && knowledgeReady && interestsReady) dives = await diveAfterVisit(db,{ slot:tick.slot, now:timestamp, session, topic:picked.topic, state:picked.dives, guidance:picked.guidance });
+  if (dives.news.length) sentence += ' ' + dives.news.join(' ');
   if (feeds.last) changes.push(claimFeeds(db,tick.slot,feeds.last));
   // City growth: finish what's due, break ground on a settled plan, or plan something new. Procedural, zero neurons.
   const city = await cityStep(db,{ slot:tick.slot, resident, profile, buildings, action:plan.action });
@@ -228,8 +239,11 @@ export async function runTick(env, timestamp) {
   add('INSERT INTO resident_memory VALUES (?, ?)',JSON.stringify(resident));
   add('INSERT INTO activity VALUES (?, ?, ?)',kind,sentence);
   await db.batch(changes);
+  // Deep-dive bookkeeping is its own batch: a failure here is logged and never costs him the visit he just made.
+  if (dives.statements.length) await db.batch(dives.statements).catch(error=>console.warn('Deep dive writes failed',error?.message));
   // Interests and hobbies grow from what was just read. Best effort: it never blocks or fails the visit.
   if (session) await noteLearning(db,session.findings.map((item,index)=>({...item,index})).filter(item=>!item.fixture).map(item=>({url:item.url,title:item.title ?? item.source,observation:item.observation,
-    interest:topicKind==='curated' && item.index===0 ? plan.interest : null})),'research');
+    interest:diveRead ? picked.topic.dive.interest : topicKind==='curated' && item.index===0 ? plan.interest : null})),'research');
+  if (dives.afterBatch.includes('hobbies')) await formHobbies(db,timestamp).catch(error=>console.warn('Hobby check skipped',error?.message));
   return true;
 }

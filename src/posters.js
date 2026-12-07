@@ -34,6 +34,9 @@ export function pickPosters(profile = {}, seed = 0, count = 4) {
     if (candidate.interest) seen.add(candidate.interest);
     picks.push(candidate);
   };
+  // What he is deep into right now comes first, named exactly (a specific topic, not a broad area).
+  const dive = profile.deepDive?.current;
+  if (dive?.topic) add({ id: 'dive:' + dive.id, title: dive.topic, topic: dive.topic, interest: dive.interest ?? 'history', kind: 'fascination' });
   for (const hobby of (profile.hobbies ?? []).filter(item => item.status === 'active')) add(fromHobby(hobby, seed + picks.length));
   const interests = [...(profile.interests ?? [])].sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
   for (const item of interests) {

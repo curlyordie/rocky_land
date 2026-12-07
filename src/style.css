@@ -417,3 +417,16 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 21px; 
   .studio-teaser { flex-direction:column; align-items:flex-start }
 }
 @media (max-width:480px) { .drawing-grid { grid-template-columns:1fr } }
+
+/* Current deep dive card on the Interests tab */
+.deep-dive-card { border-color:#6a9db5;background:#1e1b2e;padding:16px }
+.deep-dive-card h2 { font-size:22px;line-height:1.2;margin:6px 0 4px }
+.deep-dive-card h2 a { color:var(--light);text-decoration:none }
+.deep-dive-card .dive-sub { margin:0 0 8px;opacity:.8 }
+.deep-dive .dive-h { font-size:13px;letter-spacing:.06em;text-transform:uppercase;opacity:.75;margin:14px 0 6px }
+.dive-angles { margin-top:10px }
+.dive-angles summary { cursor:pointer;font-weight:600 }
+.dive-todo li { opacity:.65 }
+.empty-dive h2 { font-size:19px }
+.past-dives { margin-top:6px }
+@media (max-width:520px) { .deep-dive-card { padding:12px } .deep-dive-card h2 { font-size:19px } }

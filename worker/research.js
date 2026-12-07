@@ -1,8 +1,11 @@
 import { landmarks, studyVenues } from '../src/world-config.js';
-import { readLimited } from './limits.js';
-import { chooseTopic, dynamicTopic, pickMode, safeToRead, selectable } from './topics.js';
+import { articleUrl, excerpt, fetchJson, mixOf, origin, scoredBytes, scoreProps, slugOf, wikiJson } from './wiki.js';
+import { blocked, chooseTopic, dynamicTopic, pickMode, safeToRead, selectable } from './topics.js';
 import { interestLabels, seekWords } from './interests.js';
 import { loadGuidance } from './guidance.js';
+import { scoreLimits, seriesKey, specificity, storySeeds } from './specificity.js';
+import { diveLimits, loadDives } from './deepdive-store.js';
+import { diveVisit } from './deepdive.js';
 
 const articles = {
   relay: [['Wireless mesh network','Wireless_mesh_network'], ['Bulletin board system','Bulletin_board_system'], ['Domain Name System','Domain_Name_System']],
@@ -11,9 +14,6 @@ const articles = {
   pub: [['Syncopation','Syncopation'], ['Ephemera','Ephemera'], ['Octave','Octave']],
   diner: [['Coffee extraction','Coffee_extraction'], ['Coffee preparation','Coffee_preparation'], ['Olfaction','Olfaction']]
 };
-
-const maxBytes = 32 * 1024;
-const origin = 'https://en.wikipedia.org';
 
 export function topicAt(location, slot, choice, interest) {
   if (!Object.hasOwn(articles, location)) return null;
@@ -25,78 +25,63 @@ export function topicAt(location, slot, choice, interest) {
   return { title, slug, activity, note, passage: Math.floor(slot / (studyVenues.length * 3)) % 3 };
 }
 
-const ua = 'RockyLand/1.0 (https://github.com/curlyordie/rocky_land)';
-
-// Cloudflare Workers only accepts redirect 'follow' or 'manual'. 'error' throws, which used to send every
-// scheduled lookup silently to the built-in fallback notes. A 3xx under 'manual' is treated as a failed lookup.
-async function fetchJson(request, url, limit = maxBytes, timeout = 3600) {
-  const response = await request(url, {
-    method: 'GET', headers: { Accept: 'application/json', 'User-Agent': ua },
-    redirect: 'manual', signal: AbortSignal.timeout(timeout)
-  });
-  if (!response.ok || response.status >= 300 || response.redirected || !/^application\/json\b/i.test(response.headers.get('content-type') ?? '') ||
-      Number(response.headers.get('content-length')) > limit) {
-    await response.body?.cancel();
-    throw new Error('Wikipedia unavailable (' + response.status + ')');
-  }
-  return JSON.parse(await readLimited(response.body, limit));
-}
-
-async function wikiJson(request, params, timeout = 3600) {
-  const endpoint = new URL('/w/api.php', origin);
-  endpoint.search = new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', ...params }).toString();
-  return fetchJson(request, endpoint.toString(), maxBytes, timeout);
-}
-
-function excerpt(text, passage = 0) {
-  const clean = text.slice(0, 1200).replace(/\s+/g, ' ').trim();
-  const sentences = new Intl.Segmenter('en', { granularity: 'sentence' }).segment(clean)[Symbol.iterator]();
-  let segment = sentences.next().value?.segment ?? clean;
-  for (let i = 0; i < passage; i++) segment = sentences.next().value?.segment ?? segment;
-  segment = segment.trim();
-  return segment.length <= 420 ? segment : segment.slice(0, 416).trimEnd() + '…';
-}
-
-const articleUrl = slug => origin + '/wiki/' + encodeURIComponent(slug).replace(/%2F/g, '/').replace(/%3A/g, ':');
-
 // Turns a page list from the Wikipedia API into readable candidates, dropping stubs, lists, skipped pages and anything unsafe.
-function candidates(pages, skip, minLength = 200) {
+// When the page carries the free specificity signals (description, categories, readers, length) it is also scored, broad fields,
+// lists, numbered siblings and obscure stubs are dropped, and the best-scoring come first (minScore set). Without signals nothing changes.
+function candidates(pages, skip, minLength = 200, minScore = null) {
   const options = [];
   for (const page of [...pages].sort((a, b) => (a.index ?? 99) - (b.index ?? 99))) {
     const text = typeof page.extract === 'string' ? page.extract.replace(/\s+/g, ' ').trim() : '';
     const slug = typeof page.title === 'string' ? page.title.replace(/ /g, '_') : '';
+    const spec = specificity(page);
     if (!slug || text.length < minLength || /\b(may|can) (also )?refer to\b/i.test(text.slice(0, 160)) ||
-        /^(List|Lists|Index|Outline) of\b/i.test(page.title) || !safeToRead(page.title, text) || skip.has(slug) ||
-        skip.avoid?.(page.title + ' ' + text.slice(0, 300))) continue;
-    options.push({ source: page.title + ' · Wikipedia', title: page.title, slug, url: articleUrl(slug), observation: excerpt(text, 0), fixture: 0 });
+        /^(List|Lists|Index|Outline) of\b/i.test(page.title) || skip.has(slug) || skip.avoid?.(page.title + ' ' + text.slice(0, 300))) continue;
+    // Scored pages are judged on specificity (so a famous club or a company is welcome); the safety filter always applies.
+    if (spec ? blocked.test(page.title) || blocked.test(text.slice(0, 400)) : !safeToRead(page.title, text)) continue;
+    if (spec && (spec.reject || (minScore !== null && spec.score < minScore))) continue;
+    const key = seriesKey(page.title);
+    if (key && skip.series?.has(key)) continue;
+    options.push({ source: page.title + ' · Wikipedia', title: page.title, slug, url: articleUrl(slug), observation: excerpt(text, 0), fixture: 0,
+      ...(spec ? { spec: { score: spec.score, kind: spec.kind, reasons: spec.reasons.slice(0, 3) }, description: String(page.description ?? '').slice(0, 120) } : {}) });
   }
-  return options;
+  // With scores, the strongest come first so choosing among the top few favours real stories, with the search order as tie-break.
+  return minScore !== null && options.some(item => item.spec) ? options.map((item, order) => ({ item, order }))
+    .sort((a, b) => (b.item.spec?.score ?? 0) - (a.item.spec?.score ?? 0) || a.order - b.order).map(entry => entry.item) : options;
 }
 const choose = (options, salt, spread = 4) => options.length ? options[Math.abs(Math.floor(salt)) % Math.min(options.length, spread)] : null;
 
-async function searchPages(request, search, skip, salt, extra = {}, spread = 4) {
+async function searchList(request, search, skip, extra = {}, minScore = null) {
   try {
     const data = await wikiJson(request, {
-      generator: 'search', gsrsearch: search, gsrnamespace: '0', gsrlimit: '12', prop: 'extracts', exintro: '1',
-      explaintext: '1', exchars: '700', exlimit: '12', ...extra
-    });
-    return choose(candidates(data.query?.pages ?? [], skip), salt, spread);
+      generator: 'search', gsrsearch: search, gsrnamespace: '0', gsrlimit: '12', ...scoreProps,
+      exintro: '1', explaintext: '1', exchars: '700', exlimit: '12', ...extra
+    }, 3600, scoredBytes);
+    return candidates(data.query?.pages ?? [], skip, 200, minScore);
   } catch (error) {
     console.warn('Wikipedia search failed', search.slice(0, 40), error?.message);
-    return null;
+    return [];
   }
 }
+const searchPages = async (request, search, skip, salt, extra = {}, spread = 4, minScore = null) => choose(await searchList(request, search, skip, extra, minScore), salt, spread);
 
-// Any article at all. Mostly plain random pages, with a share drawn from the Featured and Good articles so a surprise is often worth reading.
+// A real story from the seed list: a heist, a rivalry, a disaster, a scene, a company, a place. Always scored, never a broad field.
+async function storyArticle(request, skip = new Set(), salt = 0) {
+  const seed = storySeeds[Math.floor(mixOf(Math.abs(Math.floor(salt)), 71) * storySeeds.length)];
+  const extra = seed.random ? { gsrsort: 'random' } : { gsroffset: String((Math.abs(Math.floor(salt)) % 4) * 12) };
+  return searchPages(request, seed.q, skip, salt, extra, 3, scoreLimits.explore + 5);
+}
+
+// Any article at all. Mostly plain random pages, with a share drawn from the Featured and Good articles, all scored so a surprise is worth reading.
 async function randomArticle(request, skip = new Set(), salt = 0) {
   const roll = Math.abs(Math.floor(salt)) % 10;
-  if (roll < 3) return searchPages(request, 'incategory:"Featured articles"', skip, salt, { gsrsort: 'random' }, 6);
-  if (roll < 5) return searchPages(request, 'incategory:"Good articles"', skip, salt, { gsrsort: 'random' }, 6);
+  const rare = scoreLimits.explore;
+  if (roll < 3) return await searchPages(request, 'incategory:"Featured articles"', skip, salt, { gsrsort: 'random' }, 6, rare) ?? storyArticle(request, skip, salt);
+  if (roll < 5) return await searchPages(request, 'incategory:"Good articles"', skip, salt, { gsrsort: 'random' }, 6, rare) ?? storyArticle(request, skip, salt);
   try {
     const data = await wikiJson(request, {
-      generator: 'random', grnnamespace: '0', grnlimit: '20', prop: 'extracts', exintro: '1', explaintext: '1', exchars: '700', exlimit: '20'
-    });
-    return choose(candidates(data.query?.pages ?? [], skip), salt, 6);
+      generator: 'random', grnnamespace: '0', grnlimit: '20', ...scoreProps, exintro: '1', explaintext: '1', exchars: '700', exlimit: '20'
+    }, 3600, scoredBytes);
+    return choose(candidates(data.query?.pages ?? [], skip, 200, rare), salt, 4) ?? await storyArticle(request, skip, salt);
   } catch (error) {
     console.warn('Random article lookup failed', error?.message);
     return null;
@@ -104,9 +89,9 @@ async function randomArticle(request, skip = new Set(), salt = 0) {
 }
 
 // Articles that Wikipedia's own search says are most like this one: the rabbit hole.
-const relatedArticle = (request, title, skip = new Set(), salt = 0) => searchPages(request, 'morelike:' + title, skip, salt, {}, 4);
+const relatedArticle = (request, title, skip = new Set(), salt = 0) => searchPages(request, 'morelike:' + title, skip, salt, {}, 4, scoreLimits.follow);
 // A theme from one of his hobbies, from a random page of the results so it is not always the same top hit.
-const searchArticle = (request, query, skip = new Set(), salt = 0) => searchPages(request, query, skip, salt, { gsroffset: String((Math.abs(Math.floor(salt)) % 6) * 12) }, 6);
+const searchArticle = (request, query, skip = new Set(), salt = 0) => searchPages(request, query, skip, salt, { gsroffset: String((Math.abs(Math.floor(salt)) % 6) * 12) }, 6, scoreLimits.explore);
 
 // What the world is reading: current events, pop culture, anniversaries. One feed per day, kept in memory.
 const feeds = new Map();
@@ -119,12 +104,13 @@ async function trendingArticle(request, skip = new Set(), salt = 0, now = Date.n
       const data = await fetchJson(request, `${origin}/api/rest_v1/feed/featured/${day.replace(/-/g, '/')}`, 900 * 1024, 4000);
       const pages = [...(data.mostread?.articles ?? []), ...(data.tfa ? [data.tfa] : []), ...(data.onthisday ?? []).flatMap(event => event.pages ?? [])];
       items = pages.filter(page => typeof page?.title === 'string' && !notArticle.test(page.title) && typeof page.extract === 'string')
-        .map(page => ({ title: page.normalizedtitle ?? page.title.replace(/_/g, ' '), extract: page.extract }));
+        .map(page => ({ title: page.normalizedtitle ?? page.title.replace(/_/g, ' '), extract: page.extract, description: page.description,
+          ...(Number.isFinite(page.views) ? { views: Math.round(page.views / 1) } : {}) }));
       feeds.clear();
       feeds.set(day, items);
     }
-    const options = candidates(items, skip, 90);
-    return choose(options, salt * 7, 12);
+    const options = candidates(items, skip, 90, scoreLimits.follow);
+    return choose(options, salt * 7, 8);
   } catch (error) {
     console.warn('Trending lookup failed', error?.message);
     return null;
@@ -182,10 +168,6 @@ export function reserveLookup(db, provider) {
   return reserveBudget(db, provider, provider==='wiki' ? 3500 : 0);
 }
 
-const slugOf = url => {
-  const part = String(url).split('/wiki/')[1] ?? '';
-  try { return decodeURIComponent(part); } catch { return part; }
-};
 
 // seen: slugs Rocky has already studied, newest first, so he never repeats a topic while there is something new.
 export async function studyVisit(env, topic, plan, request = fetch, seen = []) {
@@ -195,6 +177,8 @@ export async function studyVisit(env, topic, plan, request = fetch, seen = []) {
   const depth = chain + (plan.depth === undefined ? 1 : 0);
   const findings = [];
   const explored = new Set([topic.slug, ...seen]);
+  // Numbered siblings ("2019–20 DFB-Pokal Frauen", "USA-87") he has already read: a second of the same series is never a new thread.
+  explored.series = new Set([...explored].map(item => seriesKey(String(item ?? '').replace(/_/g, ' '))).filter(Boolean));
   // Topics a visitor told him to steer clear of: filtered out of every article search and every topic pick in this visit.
   const avoid = plan.avoid ?? null;
   explored.avoid = avoid;
@@ -212,6 +196,7 @@ export async function studyVisit(env, topic, plan, request = fetch, seen = []) {
   const dynamic = async (kind, found) => {
     if (found.related || !live) return null;
     if (kind === 'random') return randomArticle(guarded, explored, slot + 3);
+    if (kind === 'story') return storyArticle(guarded, explored, slot + 5);
     if (kind === 'follow') return found.from ? relatedArticle(guarded, found.from, explored, slot) : null;
     if (kind === 'search') return found.query ? searchArticle(guarded, found.query, explored, slot) : null;
     if (kind === 'trending') return trendingArticle(guarded, explored, slot);
@@ -219,6 +204,16 @@ export async function studyVisit(env, topic, plan, request = fetch, seen = []) {
     return null;
   };
   let current = topic;
+  // A deep dive visit: he goes further into his current fascination, one planned angle after another.
+  let diveReport = null;
+  if (topic.kind === 'dive') {
+    const out = live ? await diveVisit({ dive: topic.dive, slot, guarded, db: env.DB, request, explored, avoid, now: plan.now ?? Date.now(), depth: plan.diveDepth ?? 3,
+      exhausted: () => requests >= maxRequests, helpers: { searchList, searchPages, relatedArticle, collect: collectVisitResearch, reserve: reserveBudget } }) : { findings: [], report: null };
+    diveReport = out.report;
+    if (out.findings.length) return withDive({ location:plan.location, interest:topic.dive.interest ?? plan.interest, findings: out.findings }, diveReport);
+    // The plan could not be built or read right now (offline, allowance used): this visit is an ordinary one instead.
+    current = dynamicTopic('story', plan.interest);
+  }
   for (let step=0; step<depth; step++) {
     const kind = current.kind ?? (current.random ? 'random' : 'curated');
     let result = current.related ?? null;
@@ -238,36 +233,45 @@ export async function studyVisit(env, topic, plan, request = fetch, seen = []) {
     findings.push({ question: current.activity, mode: fellBack ? 'curated' : kind, why: whyText(step, kind, wanted, fellBack, prior, current), ...result });
     const slug = result.url ? slugOf(result.url) : current.slug;
     explored.add(current.slug ?? slug); explored.add(slug); history.unshift(slug);
+    const siblings = seriesKey(result.title ?? current.title);
+    if (siblings) explored.series.add(siblings);
     if (step+1===depth) break;
     if (plan.depth === undefined && step+2===depth) {
       // Last article of the visit: change tack to something unrelated, from an area he is not already deep in.
       const area = selectable[Math.floor(mixOf(slot, 43) * selectable.length)];
       const roll = mixOf(slot, 44);
-      current = live && roll < .45 ? dynamicTopic('random', area, { fresh: true }) : live && roll < .6 ? dynamicTopic('trending', area, { fresh: true })
-        : { ...chooseTopic(area, slot + 91, history, avoid), fresh: true };
+      current = live && roll < .5 ? dynamicTopic('story', area, { fresh: true }) : live && roll < .72 ? dynamicTopic('random', area, { fresh: true })
+        : live && roll < .88 ? dynamicTopic('trending', area, { fresh: true }) : { ...chooseTopic(area, slot + 91, history, avoid), fresh: true };
       continue;
     }
     // The follow-up is something genuinely related to what he just read, falling back to an unread topic in the same subject.
     const related = live ? await relatedArticle(guarded, result.title ?? current.title, explored, slot + step) : null;
     if (related) current = { title: related.title, slug: related.slug, activity: 'Following a thread from ' + (result.title ?? current.title), note: '', passage: 0, related, kind: 'follow' };
-    else current = chooseTopic(plan.interest, slot + step + 1, history, avoid);
+    else current = live ? dynamicTopic('story', plan.interest) : chooseTopic(plan.interest, slot + step + 1, history, avoid);
   }
-  return { location:plan.location, interest:plan.interest, findings };
+  return withDive({ location:plan.location, interest:plan.interest, findings }, diveReport);
+}
+
+// The dive's bookkeeping travels with the session but is not enumerable, so it is never saved into the resident memory JSON.
+function withDive(session, report) {
+  if (report) Object.defineProperty(session, 'dive', { value: report, enumerable: false });
+  return session;
 }
 
 const label = id => interestLabels[id] ?? id;
 function whyText(step, kind, topic, fellBack, prior, actual = topic) {
-  if (topic.fresh && step > 0) return `Changed tack for a fresh curiosity pick: ${kind === 'random' ? 'any random article' : kind === 'trending' ? 'what the world is reading' : label(topic.interest)}`;
+  if (topic.fresh && step > 0) return `Changed tack for a fresh curiosity pick: ${kind === 'story' ? 'a real story' : kind === 'random' ? 'any random article' : kind === 'trending' ? 'what the world is reading' : label(topic.interest)}`;
+  if (step > 0 && kind === 'story') return 'Went looking for a real story: nothing related to follow, so he found something specific instead';
   if (step > 0 && kind === 'follow') return `Followed a thread from “${prior}”`;
   if (step > 0) return `Kept going in ${label(topic.interest)}, nothing there he had read yet`;
   const base = { suggest: `You asked me to look into “${topic.query}”${topic.reason ? ' (' + topic.reason + ')' : ''}, so I started there`, follow: `Followed a link from “${topic.from}”, something he liked earlier`,
     search: `Digging into his ${topic.hobby ?? 'favourite'} hobby: searched “${topic.query}”`,
+    story: 'Went looking for a real story: something specific that actually happened',
     trending: 'Catching up on what the world is reading today', random: 'Random pick: opened any article to see what turns up',
     curated: `Curiosity pick in ${label(topic.interest)}, something he had never read` }[kind];
   return fellBack ? `${base} (nothing turned up, so he picked from ${label(actual.interest)} instead)` : base;
 }
 
-const mixOf = (slot, salt) => (Math.imul((slot ^ (salt * 104729)) >>> 0, 2654435761) >>> 0) / 4294967296;
 const oneOf = (list, slot, salt) => list.length ? list[Math.floor(mixOf(slot, salt) * list.length)] : null;
 
 // Picks what Rocky reads this visit. He may follow a thread from something he liked, dig into a hobby, read a random
@@ -285,9 +289,15 @@ export async function pickTopic(db, slot, plan, profile = null) {
     .filter(title => !avoid?.(title));
   const active = (profile?.hobbies ?? []).filter(item => item.status === 'active' && !guidance.avoidedHobbies.has(item.id)).map(item => item.id);
   const asked = guidance.suggest.find(item => !avoid?.(item.topic));
-  const mode = asked ? 'suggest' : pickMode(slot, { follow: liked.length > 0, search: active.length > 0 });
+  // His current deep dive, unless he was told to steer clear of it. Most visits go deeper into it; the rest still explore.
+  const dives = await loadDives(db);
+  const dive = dives.active && !avoid?.(dives.active.topic + ' ' + (dives.active.description ?? '')) ? dives.active : null;
+  const goDeep = !asked && dive && mixOf(slot, 61) < diveLimits.share;
+  if (goDeep) plan.diveDepth = diveLimits.perVisit + (mixOf(slot, 63) < .4 ? 1 : 0);
+  const mode = asked ? 'suggest' : goDeep ? 'dive' : pickMode(slot, { follow: liked.length > 0, search: active.length > 0 });
   let topic;
-  if (mode === 'suggest') topic = dynamicTopic('suggest', interest, { query: asked.topic, reason: asked.reason, guidanceId: asked.id });
+  if (mode === 'dive') topic = dynamicTopic('dive', selectable.includes(dive.interest) ? dive.interest : interest, { dive, query: dive.topic });
+  else if (mode === 'suggest') topic = dynamicTopic('suggest', interest, { query: asked.topic, reason: asked.reason, guidanceId: asked.id });
   else if (mode === 'follow') topic = dynamicTopic('follow', interest, { from: oneOf(liked, slot, 21) });
   else if (mode === 'search') {
     const id = oneOf(active, slot, 22);
@@ -295,7 +305,7 @@ export async function pickTopic(db, slot, plan, profile = null) {
     topic = dynamicTopic('search', interest, { query: oneOf(words.length ? words : seekWords(id), slot, 23), hobby: (profile.hobbies.find(item => item.id === id) ?? {}).label });
   } else if (mode === 'random' || mode === 'trending') topic = dynamicTopic(mode, interest);
   else topic = chooseTopic(interest, slot, seen, avoid);
-  return { topic, seen };
+  return { topic, seen, guidance, dives, blockedDive: dives.active && !dive ? dives.active : null };
 }
 
 export async function studiedSlugs(db, limit = 1500) {
