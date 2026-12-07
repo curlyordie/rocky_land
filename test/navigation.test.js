@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cityBlocks, pathBetween, walkable } from '../src/navigation.js';
-import { cityLocation, district, kennel, landmarks, lessonAt } from '../src/world-config.js';
+import { cityLocation, district, homeInterior, kennel, landmarks, lessonAt } from '../src/world-config.js';
+import { advanceBedtime, routeIntoHouse, routeToKennel } from '../src/bedtime.js';
 
 test('every city door is reachable without crossing a building', () => {
   const starts = [district.spawn, ...Object.values(landmarks).map(place => place.stop)];
@@ -28,4 +29,29 @@ test('each venue offers distinct lessons and historical locations are readable',
   assert.equal(cityLocation('cabin'), 'relay');
   assert.equal(cityLocation('unknown'), null);
   assert.equal(lessonAt('cabin', 10), null);
+});
+
+test('Rocky’s House is enterable and the bedtime walk is a real path', () => {
+  assert.notEqual(landmarks.home.enter, false);
+  assert.ok(walkable(landmarks.home.visit, district.bounds, cityBlocks));
+  assert.deepEqual(pathBetween(landmarks.market.stop, kennel.visit).at(-1), kennel.visit);
+  assert.deepEqual(pathBetween(landmarks.university.stop, kennel.visit).at(-1), kennel.visit);
+  assert.deepEqual(routeToKennel(landmarks.market.stop).at(-1), kennel.visit);
+  assert.ok(routeIntoHouse(kennel.visit).length, 'from the kennel he can step to the door');
+  assert.ok(homeInterior.bounds && homeInterior.bed && homeInterior.spawn);
+  const phases = [];
+  let phase = 'awake';
+  phase = advanceBedtime(phase, { sleepy: true, arrived: false });
+  phases.push(phase);
+  phase = advanceBedtime(phase, { sleepy: true, arrived: true });
+  phases.push(phase);
+  phase = advanceBedtime(phase, { sleepy: true, arrived: true, settled: true });
+  phases.push(phase);
+  phase = advanceBedtime(phase, { sleepy: true, arrived: true });
+  phases.push(phase);
+  assert.deepEqual(phases, ['toKennel', 'tuckingIn', 'entering', 'inside']);
+  assert.equal(advanceBedtime('awake', { sleepy: true, alreadyAsleep: true }), 'inside', 'visitors arriving at night find him already in bed');
+  assert.equal(advanceBedtime('inside', { sleepy: false }), 'waking');
+  assert.equal(advanceBedtime('waking', { sleepy: false, arrived: true }), 'collecting');
+  assert.equal(advanceBedtime('collecting', { sleepy: false, waited: 2 }), 'awake');
 });

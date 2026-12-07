@@ -170,3 +170,99 @@ export function paintGallery(canvas, drawings) {
     ctx.fillText(wrap(ctx, drawing.topic || drawing.motif, cw - 36, 1)[0], ox + cw / 2, oy + ch - label / 2 - 6);
   }
 }
+
+// A framed poster for Rocky's bedroom: the motif in chalk, the fascination's name underneath.
+export function paintPoster(canvas, poster) {
+  const ctx = canvas.getContext('2d');
+  const { width: w, height: h } = canvas;
+  const paper = ctx.createLinearGradient(0, 0, 0, h);
+  paper.addColorStop(0, '#2a2438');
+  paper.addColorStop(1, '#1a1628');
+  ctx.fillStyle = paper;
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = '#d4b37a';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(8, 8, w - 16, h - 16);
+  ctx.strokeStyle = '#8c6a3c';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(16, 16, w - 32, h - 32);
+  const label = 64;
+  const art = h - label - 28;
+  const scale = Math.min((w - 48) / SHEET.width, art / SHEET.height);
+  const ox = (w - SHEET.width * scale) / 2;
+  const oy = 24 + (art - SHEET.height * scale) / 2;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (poster?.strokes) {
+    for (const stroke of poster.strokes) {
+      ctx.globalAlpha = .92;
+      chalkLine(ctx, stroke, scale, ox, oy, scale * .85);
+    }
+  }
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#f3e2bc';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '700 28px "Segoe Print","Bradley Hand","Comic Sans MS",cursive';
+  const title = wrap(ctx, poster?.title || poster?.topic || 'A fascination', w - 48, 1)[0];
+  ctx.fillText(title, w / 2, h - label / 2 - 6);
+}
+
+// The east window looks out on Ricky's kennel. At night he is curled up inside it.
+export function paintKennelWindow(canvas, { asleep = false, time = 0 } = {}) {
+  const ctx = canvas.getContext('2d');
+  const { width: w, height: h } = canvas;
+  const sky = ctx.createLinearGradient(0, 0, 0, h);
+  if (asleep) {
+    sky.addColorStop(0, '#14122a');
+    sky.addColorStop(.55, '#1c1733');
+    sky.addColorStop(1, '#2a2238');
+  } else {
+    sky.addColorStop(0, '#3a3a5a');
+    sky.addColorStop(.5, '#4a4560');
+    sky.addColorStop(1, '#5a4e62');
+  }
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = asleep ? '#1a1828' : '#2b2838';
+  ctx.fillRect(0, h * .62, w, h * .38);
+  const kx = w * .42, ky = h * .7, kw = w * .34, kh = h * .28;
+  ctx.fillStyle = '#8c5a3c';
+  ctx.fillRect(kx, ky - kh, kw, kh);
+  ctx.fillStyle = '#c24f3c';
+  ctx.beginPath();
+  ctx.moveTo(kx - 8, ky - kh + 8);
+  ctx.lineTo(kx + kw / 2, ky - kh - 22);
+  ctx.lineTo(kx + kw + 8, ky - kh + 8);
+  ctx.fill();
+  ctx.fillStyle = '#120f1c';
+  ctx.beginPath();
+  ctx.arc(kx + kw / 2, ky - kh * .35, kw * .18, Math.PI, 0);
+  ctx.fill();
+  ctx.fillRect(kx + kw / 2 - kw * .18, ky - kh * .35, kw * .36, kh * .35);
+  if (asleep) {
+    ctx.fillStyle = '#1d1b24';
+    ctx.beginPath();
+    ctx.ellipse(kx + kw / 2, ky - kh * .18, kw * .16, kh * .1, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#c47a3a';
+    ctx.beginPath();
+    ctx.arc(kx + kw / 2 + kw * .12, ky - kh * .2, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#cfe3ff';
+    ctx.font = '900 28px system-ui';
+    const drift = (time * .45) % 1;
+    ctx.globalAlpha = Math.max(.25, Math.sin(drift * Math.PI));
+    ctx.fillText('z', kx + kw * .85, ky - kh - 10 - drift * 28);
+    ctx.globalAlpha = 1;
+  }
+  ctx.strokeStyle = '#3f2f3e';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(4, 4, w - 8, h - 8);
+  ctx.beginPath();
+  ctx.moveTo(w / 2, 8);
+  ctx.lineTo(w / 2, h - 8);
+  ctx.moveTo(8, h / 2);
+  ctx.lineTo(w - 8, h / 2);
+  ctx.stroke();
+}

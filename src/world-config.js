@@ -71,8 +71,8 @@ export const landmarks = {
     ]
   },
   home: {
-    name: 'Rocky’s House', short: 'Home', sign: 'ROCKY’S', suffix: 'HOUSE', theme: 'home', everyday: true, enter: false,
-    center: [-17.25, 9.0], size: [3.1, 2.9, 2.35], stop: [-17.25, 6.3], front: [0, -1],
+    name: 'Rocky’s House', short: 'Home', sign: 'ROCKY’S', suffix: 'HOUSE', theme: 'home', everyday: true,
+    center: [-17.25, 9.0], size: [3.1, 2.9, 2.35], stop: [-17.25, 6.3], visit: [-17.25, 6.55], front: [0, -1],
     color: '#ffc36b', walls: '#6a4e5a', subject: 'Where Rocky sleeps · Ricky’s kennel',
     description: 'A little hut at the quiet end of the ward, with Ricky’s kennel by the door.',
     lessons: [
@@ -100,11 +100,35 @@ export const studyVenues = Object.keys(landmarks).filter(id => !landmarks[id].ev
 // Ricky's kennel sits beside the front door of Rocky's House, facing the street (-z).
 // door is where Ricky walks in from, bed is where he curls up, visit is where a visitor stands to see him.
 export const kennel = { center: [-15.15, 7.0], size: [.9, .95], facing: -1, door: [-15.15, 6.2], bed: [-15.15, 6.72], visit: [-15.15, 5.45] };
+export const frontDoor = place => [place.center[0], place.center[1] + place.front[1] * (place.size[1] / 2 + .25)];
+// Walkable hut interior: origin is the middle of the room, +z is the front door (street side).
+export const homeInterior = {
+  bounds: [3.45, 2.55],
+  blocks: [
+    [-3.2, -2.45, -0.35, -0.55],
+    [1.55, -2.45, 3.2, -1.05]
+  ],
+  lanes: [[0, .2], [-.2, .8], [.9, .5], [0, 1.35], [-1.1, .6]],
+  spawn: [0, 1.45],
+  exit: [0, 2.05],
+  bed: [-1.55, -1.35],
+  window: [3.15, -.15]
+};
 // Rocky sleeps through the small hours in Dubai (1am to 6am, UTC+4), or whenever he runs out of energy.
 export const night = { startUtc: 21, endUtc: 2 };
 export const isNight = time => {
   const hour = new Date(time).getUTCHours();
   return night.startUtc > night.endUtc ? hour >= night.startUtc || hour < night.endUtc : hour >= night.startUtc && hour < night.endUtc;
+};
+// UTC date the current night started (the evening of 21:00 UTC). Null during the day.
+export const sleepNightId = time => {
+  const date = new Date(time);
+  if (Number.isNaN(+date)) return null;
+  const hour = date.getUTCHours();
+  if (hour >= night.endUtc && hour < night.startUtc) return null;
+  const start = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  if (hour < night.endUtc) start.setUTCDate(start.getUTCDate() - 1);
+  return start.toISOString().slice(0, 10);
 };
 
 // Where the picture and the gallery hang, as world x offsets from the middle of the wall. A visitor facing the wall (looking south) sees the main picture on the left, the gallery on the right.

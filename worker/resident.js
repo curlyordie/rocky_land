@@ -1,4 +1,4 @@
-import { pet } from '../src/world-config.js';
+import { pet, sleepNightId } from '../src/world-config.js';
 import { selectable } from './topics.js';
 
 const schema = `CREATE TABLE IF NOT EXISTS resident_memory (
@@ -30,6 +30,13 @@ const names = {
 const retired = new Set(['baking','motivation']);
 export const interestsLabel = key => names[key] ?? key;
 const cap = value => Math.round(Math.min(100,Math.max(0,value)));
+export const rested = { hydration: 100, fullness: 100, energy: 100, buzz: 0 };
+export const rickyRested = { fullness: 100, water: 100 };
+export function restoreNeeds(state) {
+  Object.assign(state, rested);
+  state.ricky = { ...state.ricky, ...rickyRested };
+  return state;
+}
 const random = (slot, salt) => (Math.imul((slot ^ (salt*104729)) >>> 0, 2654435761) >>> 0) / 4294967296;
 
 export function disposition(state) {
@@ -99,12 +106,13 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
   const chosen = random(slot,39);
   let action;
   const { pantry } = state;
-  if (state.hydration < 20) action='water';
-  // Nobody goes to bed starving, Ricky included.
+  // At night he always goes to bed, even if he is mid-errand or a little hungry.
+  // During the day he will not turn in starving, and a nap continues until he is rested.
+  if (night) action='sleep';
+  else if (state.hydration < 20) action='water';
   else if (state.ricky.fullness < 20) action=pantry.dogFood>0 ? 'feed' : 'shop';
   else if (state.fullness < 15) action=pantry.dogFood<3 ? 'shop' : 'soup';
-  // Bedtime: the small hours, running on empty, or not yet rested after dozing off.
-  else if (night || state.energy < 28 || (asleep && state.energy < 90)) action='sleep';
+  else if (state.energy < 28 || (asleep && state.energy < 90)) action='sleep';
   else if (state.hydration < 33) action='water';
   // Ricky comes first: feed him from the stock at home, or do a shop run if the kibble has run out.
   else if (rickyHungry(state.ricky)) action=pantry.dogFood>0 ? 'feed' : 'shop';
@@ -118,6 +126,18 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
   else if (state.energy > 42 && random(slot,71) > .74) action='draw';
   else action='study';
 
+  // A finished sleep (night or nap) restores both of them once, and never twice for the same night.
+  const when = slot * 600000;
+  if (action === 'sleep' && !asleep) {
+    state.sleepNight = night ? (sleepNightId(when) ?? `night:${slot}`) : `nap:${slot}`;
+  } else if (asleep && action !== 'sleep') {
+    const key = base.sleepNight ?? sleepNightId(when) ?? `nap:${base.slot ?? slot}`;
+    if (state.sleepResetNight !== key) {
+      restoreNeeds(state);
+      state.sleepResetNight = key;
+    }
+    state.sleepNight = null;
+  }
   const experience=actions[action];
   // The café is his default place to read, even when the topic comes from somewhere else.
   const cafe=!experience && (random(slot,64)<.73 || base.experience?.action!=='study');

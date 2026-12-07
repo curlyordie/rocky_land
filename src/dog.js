@@ -141,11 +141,19 @@ export function createDog(art, reduced, { onReaction } = {}) {
     dog.group.rotation.y += turn(dog.group.rotation.y, heading) * (1 - Math.exp(-rate * dt));
   }
 
+  function settle(spot) {
+    dog.group.position.set(spot.bed[0], 0, spot.bed[1]);
+    dog.group.rotation.y = Math.atan2(spot.door[0] - spot.bed[0], spot.door[1] - spot.bed[1]);
+  }
   // Bedtime: walk to the kennel door, go in, curl up and snore until Rocky wakes up.
-  function sleep(spot) {
-    if (bed) return;
+  function sleep(spot, { already = false } = {}) {
+    if (bed) {
+      if (already && !bed.inside) { bed.inside = true; settle(spot); }
+      return;
+    }
     stop();
-    bed = { door: spot.door, bed: spot.bed, inside: false };
+    bed = { door: spot.door, bed: spot.bed, inside: already };
+    if (already) settle(spot);
   }
   function wake() {
     if (!bed) return;
@@ -389,6 +397,7 @@ export function createDog(art, reduced, { onReaction } = {}) {
     group: dog.group, pickables: dog.pickables, attach, react, update, sleep, wake, fed, refuse,
     point: () => [dog.group.position.x, dog.group.position.z],
     get busy() { return !!action; },
-    get asleep() { return !!bed; }
+    get asleep() { return !!bed; },
+    get settled() { return !!bed?.inside; }
   };
 }
