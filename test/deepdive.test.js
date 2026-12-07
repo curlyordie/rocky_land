@@ -243,3 +243,20 @@ test('posters lead with the current fascination', () => {
   assert.ok(posters.length >= 3 && posters.length <= 4);
   assert.ok(pickPosters({}, 3).every(item => item.kind !== 'fascination'));
 });
+
+test('chat knows the current deep dive: prompt lines and a notebook answer', async () => {
+  const { asksAboutFascination, fascinationReply, buildMessages } = await import('../worker/chat.js');
+  const hints = { hobbies: [], likes: [], fascination: { topic: '1996 Mount Everest disaster', why: 'It grabbed me.', days: 1, done: 4, total: 12, latest: ['Rob Hall'] } };
+  assert.ok(asksAboutFascination('What are you obsessed with right now?'));
+  assert.ok(!asksAboutFascination('How tall is Everest?'));
+  assert.match(fascinationReply(hints), /1996 Mount Everest disaster/);
+  assert.match(fascinationReply(hints), /4 of 12 angles/);
+  assert.equal(fascinationReply({}), null);
+  const info = { place: 'Moss Café', resident: { disposition: 'curious', interests: [], experience: { activity: 'reading' } }, hints, recalled: null };
+  const mentions = buildMessages({ question: 'Did the 1996 Everest thing really happen?', turns: [], info, web: { results: [] }, steer: false, plan: { self: false, note: false, steering: null } });
+  assert.match(mentions[0].content, /deep-diving into "1996 Mount Everest disaster"/);
+  const quiet = buildMessages({ question: 'What is the capital of France?', turns: [], info, web: { results: [] }, steer: false, plan: { self: false, note: false, steering: null } });
+  assert.doesNotMatch(quiet[0].content, /deep-diving/);
+  const self = buildMessages({ question: 'What are you up to?', turns: [], info, web: { results: [] }, steer: false, plan: { self: true, note: false, steering: null } });
+  assert.match(self[0].content, /Current deep dive: 1996 Mount Everest disaster \(4\/12 angles, day 2\)/);
+});
