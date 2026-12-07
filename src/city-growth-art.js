@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { noise, stageNames } from './rocky-city.js';
+import { stockBookWindows, stockStall } from './shelf-layouts.js';
 
 // Low-poly art for the buildings Rocky puts up himself and the districts he opens.
 // kit is the drawing toolkit from makeArt(): block, model, sign, glow, customGeo, windows, lantern, antenna, gable, rod,
@@ -222,12 +223,13 @@ const shapes = {
   library(kit, g, p, w, d, h, seed) {
     const { block } = kit;
     body(kit, g, p, w, d, h, seed, { windows: false });
-    // Tall windows filled with book spines.
+    // Tall windows filled with shelves of varied book spines.
+    const spots = [];
     for (let i = 0; i < 4; i++) {
       const x = -w / 2 + .7 + i * (w - 1.4) / 3;
-      if (Math.abs(x) < .8) continue;
-      for (let j = 0; j < 5; j++) block(g, ['#ff7a7a', '#ffd36b', '#7ad7ff', '#9dff6a', '#b98cff'][(i + j + seed) % 5], x - .3 + j * .15, h * .5, d / 2 + .02, .11, h * .5, .03, true);
+      if (Math.abs(x) >= .8) spots.push([x, h * .5, d / 2 + .02, .8, h * .56]);
     }
+    stockBookWindows(kit.shelves, g, spots, seed + 3);
     columns(kit, g, p, w, d, h, 4);
     kit.gable(g, '#d8cfe6', 0, h + .4, d / 2 + .7, w + .1, 1, 1);
     door(kit, g, p, d, 1.1);
@@ -288,6 +290,7 @@ const shapes = {
       stripe.rotation.x = .35;
     }
     for (let i = 0; i < 4; i++) kit.lantern(g, i % 2 ? '#ffc479' : p.color, -w / 2 + .7 + i * (w - 1.4) / 3, 2.6, d / 2 + .9);
+    stockStall(kit.shelves, g, [-w * .38, -w * .25, w * .25, w * .38], d / 2 + .55, seed);
     door(kit, g, p, d, 1.3);
     frontSign(kit, g, p, w, d, h - .2);
   },
