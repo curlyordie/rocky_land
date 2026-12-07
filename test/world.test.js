@@ -9,10 +9,11 @@ import { reserveChat } from '../worker/chat.js';
 import { normalizeResults, resetWebSearch, searchWeb, topicQuery, wantsWeb, webLimits } from '../worker/websearch.js';
 import { reserve, routine, runTick, SLOT_MS, validateDecision } from '../worker/simulation.js';
 import { operator } from '../worker/operator.js';
-import { beginning, disposition, planResident, publicResident, remember } from '../worker/resident.js';
-import { isNight, landmarks as places } from '../src/world-config.js';
+import { beginning, disposition, planResident, publicResident, remember, rested, rickyRested } from '../worker/resident.js';
+import { isNight, landmarks as places, sleepNightId } from '../src/world-config.js';
+import { pickPosters } from '../src/posters.js';
 
-const names = ['RICKY', 'TICKS', 'BUDGET', 'FAIL', 'MISSING', 'ROUTES', 'SUCCESS', 'CHAT', 'BOOT', 'WEB', 'WEB2', 'WEB3', 'RANDOM', 'LEARN', 'INTEREST', 'BUDGETAPI'];
+const names = ['RICKY', 'TICKS', 'BUDGET', 'FAIL', 'MISSING', 'ROUTES', 'SUCCESS', 'CHAT', 'BOOT', 'WEB', 'WEB2', 'WEB3', 'RANDOM', 'LEARN', 'INTEREST', 'BUDGETAPI', 'SLEEP'];
 const runtime = new Miniflare({
   cf: false,
   enableDevRegistry: false,
@@ -174,7 +175,7 @@ test('world routes stay read-only and artifact types and download headers are sa
   assert.equal(snapshot.gallery.length, 3);
   assert.equal(snapshot.research.length,3);
   assert.ok(snapshot.research.every(item=>item.url.startsWith('https://en.wikipedia.org/wiki/')));
-  assert.deepEqual(Object.keys(snapshot).sort(), ['activity', 'city', 'demo', 'diary', 'gallery', 'research', 'resident', 'world']);
+  assert.deepEqual(Object.keys(snapshot).sort(), ['activity', 'city', 'demo', 'diary', 'gallery', 'posters', 'research', 'resident', 'world']);
   for (const item of snapshot.gallery) {
     const response = await get('/api/artifacts/' + item.slot);
     assert.match(response.headers.get('content-disposition'), /^attachment;/);
@@ -223,7 +224,7 @@ test('confirmed policy records valid provider usage and dispatches the bounded a
 
 test('notebook chat answers with a saved source while live AI is off', async () => {
   const DB = databases.CHAT;
-  const base = 144000;
+  const base = 144036;
   await runTick({ DB, AI_MODE: 'mock' }, base * SLOT_MS);
   const request = (message, origin) => new Request('https://local.test/api/chat', {
     method: 'POST', headers: { 'Content-Type':'application/json', ...(origin ? { origin } : {}) },
@@ -611,12 +612,103 @@ test('Rocky shops for himself and Ricky, feeds Ricky at home, and sleeps at nigh
   const thirsty = planResident({ ...fresh(100), hydration: 15 }, 100);
   assert.equal(thirsty.action, 'water');
   assert.equal(thirsty.location, 'market');
+  assert.equal(planResident({ ...fresh(100), hydration: 15, fullness: 10, ricky: { fullness: 10, water: 10 } }, 100, { night: true }).action, 'sleep', 'night beats hunger and thirst');
   // Older saved states without Ricky's needs still load.
   const legacy = { ...beginning, slot: 99 };
   delete legacy.ricky; delete legacy.pantry;
   assert.ok(planResident(legacy, 100).state.pantry.dogFood >= 0);
   assert.equal(isNight(Date.parse('2026-12-07T22:30:00Z')), true, '2:30am in Dubai');
   assert.equal(isNight(Date.parse('2026-12-07T08:00:00Z')), false);
+  assert.equal(sleepNightId(Date.parse('2026-12-07T22:30:00Z')), '2026-12-07');
+  assert.equal(sleepNightId(Date.parse('2026-12-08T01:00:00Z')), '2026-12-07');
+  assert.equal(sleepNightId(Date.parse('2026-12-07T08:00:00Z')), null);
+});
+
+test('a completed sleep resets Rocky and Ricky once per night, and the new values persist', async () => {
+  const worn = {
+    ...beginning, slot: 99, hydration: 20, fullness: 18, energy: 30, buzz: 40,
+    interests: { ...beginning.interests }, beliefs: {},
+    ricky: { fullness: 22, water: 25 }, pantry: { dogFood: 3, treats: 2 }
+  };
+  const first = remember(planResident(worn, 100, { night: true }), null);
+  assert.equal(first.experience.action, 'sleep');
+  assert.ok(first.hydration < 30, 'stats are not reset just by going to bed');
+  assert.equal(first.pantry.dogFood, 3);
+  let mid = first;
+  for (let slot = 101; slot <= 108; slot++) {
+    mid = remember(planResident(mid, slot, { night: true }), null);
+    assert.equal(mid.experience.action, 'sleep');
+  }
+  assert.equal(mid.sleepNight, first.sleepNight);
+  assert.ok(mid.energy >= 90, 'a night in bed leaves him rested enough to wake');
+  const morning = remember(planResident(mid, 109, { night: false }), null);
+  assert.notEqual(morning.experience.action, 'sleep');
+  assert.equal(morning.hydration, rested.hydration);
+  assert.equal(morning.fullness, rested.fullness);
+  assert.equal(morning.energy, rested.energy);
+  assert.equal(morning.buzz, rested.buzz);
+  assert.deepEqual(morning.ricky, rickyRested);
+  assert.equal(morning.pantry.dogFood, 3, 'the cupboard is not restocked by sleep');
+  assert.equal(morning.sleepResetNight, first.sleepNight);
+  const later = remember(planResident({ ...morning, slot: morning.slot, hydration: 40, energy: 60, ricky: { fullness: 40, water: 40 } }, morning.slot + 1, { night: false }), null);
+  assert.equal(later.sleepResetNight, first.sleepNight);
+  assert.notEqual(later.hydration, rested.hydration, 'no second reset the same day');
+
+  const DB = databases.SLEEP;
+  const nightTime = Date.parse('2026-12-07T22:00:00Z');
+  const morningTime = Date.parse('2026-12-08T03:00:00Z');
+  const prior = Math.floor(Date.parse('2026-12-07T18:00:00Z') / SLOT_MS);
+  await DB.prepare('INSERT INTO ticks (slot, location, created_at) VALUES (?, ?, ?)').bind(prior, 'relay', '2026-12-07T18:00:00.000Z').run();
+  await DB.prepare(`CREATE TABLE IF NOT EXISTS resident_memory (
+    slot INTEGER PRIMARY KEY REFERENCES ticks(slot),
+    state TEXT NOT NULL
+  )`).run();
+  await DB.prepare('INSERT INTO resident_memory (slot, state) VALUES (?, ?)').bind(prior, JSON.stringify({
+    ...beginning, slot: prior, hydration: 22, fullness: 20, energy: 25, buzz: 30,
+    ricky: { fullness: 24, water: 20 }, pantry: { dogFood: 2, treats: 1 },
+    experience: { action: 'study', interest: 'music', activity: 'Looking into music' }
+  })).run();
+  const env = { DB, AI_MODE: 'mock' };
+  assert.equal(await runTick(env, nightTime), true);
+  const nightSnap = await (await worker.fetch(new Request('https://local.test/api/snapshot'), { DB })).json();
+  assert.equal(nightSnap.resident.asleep, true);
+  assert.equal(nightSnap.world.location, 'home');
+  assert.ok(nightSnap.posters.length >= 3 && nightSnap.posters.length <= 4);
+  assert.ok(nightSnap.posters.every(item => item.title && item.strokes?.length));
+  assert.equal(await runTick(env, morningTime), true);
+  const daySnap = await (await worker.fetch(new Request('https://local.test/api/snapshot'), { DB })).json();
+  assert.equal(daySnap.resident.asleep, false);
+  const saved = JSON.parse(await DB.prepare('SELECT state FROM resident_memory ORDER BY slot DESC LIMIT 1').first('state'));
+  assert.equal(saved.sleepResetNight, '2026-12-07');
+  assert.equal(saved.ricky.fullness, 100);
+  assert.equal(saved.ricky.water, 100);
+  assert.ok(saved.energy >= 80 && saved.hydration >= 80 && saved.fullness >= 80, 'morning needs are rested');
+  assert.equal(daySnap.resident.pantry.dogFood, 2);
+  const nightSaved = JSON.parse(await DB.prepare('SELECT state FROM resident_memory WHERE slot = ?').bind(Math.floor(nightTime / SLOT_MS)).first('state'));
+  assert.equal(nightSaved.experience.action, 'sleep');
+  assert.ok(!nightSaved.session?.findings, 'he does not research in his sleep');
+});
+
+test('bedroom posters are titled with current hobbies and top interests', () => {
+  const posters = pickPosters({
+    hobbies: [
+      { id: 'stargazing', label: 'stargazing', status: 'active', interest: 'science', drawIdeas: ['a ringed planet over the skyline'] },
+      { id: 'cooking', label: 'cooking', status: 'active', interest: 'cooking', drawIdeas: ['a steaming bowl of noodles'] },
+      { id: 'puzzles', label: 'puzzles and paradoxes', status: 'lapsed', interest: 'oddities', drawIdeas: ['an impossible staircase'] }
+    ],
+    interests: [
+      { id: 'music', label: 'music', score: 8 },
+      { id: 'science', label: 'science', score: 6 },
+      { id: 'history', label: 'history', score: 5 },
+      { id: 'baking', label: 'baking', score: -4 }
+    ]
+  }, 12);
+  assert.ok(posters.length === 3 || posters.length === 4);
+  assert.deepEqual(posters.slice(0, 2).map(item => item.title), ['stargazing', 'cooking']);
+  assert.ok(posters.some(item => item.title === 'music'));
+  assert.equal(posters.some(item => item.title === 'baking' || item.id === 'puzzles'), false);
+  assert.ok(posters.every(item => item.title && item.motif && item.strokes.length));
+  assert.equal(pickPosters({}, 1).length, 4, 'the house still has posters before any hobbies form');
 });
 
 test('visitors feed Ricky from the same stock Rocky buys, and the next tick applies it', async () => {

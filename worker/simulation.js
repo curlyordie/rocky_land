@@ -131,7 +131,8 @@ export async function runTick(env, timestamp) {
   ).bind(tick.slot,tick.location,tick.time,tick.slot).first();
   if (!claim) return false;
 
-  const studies = plan.action==='study' || env.AI_MODE==='mock';
+  // Sleeping means no research and no Workers AI, even in mock mode.
+  const studies = (plan.action==='study' || env.AI_MODE==='mock') && plan.action!=='sleep';
   let session = null, topicKind = 'curated';
   if (studies) {
     const picked = await pickTopic(db,tick.slot,plan,profile);
@@ -158,7 +159,7 @@ export async function runTick(env, timestamp) {
     resident.view = drawing.caption;
     resident.experience = { ...resident.experience, activity:`Drawing ${drawing.topic} on the Chalk Wall`, drawing:{ topic:drawing.topic, motif:drawing.motif } };
   }
-  const decision = await decide(env,tick,resident,session);
+  const decision = plan.action==='sleep' ? null : await decide(env,tick,resident,session);
   if (decision?.reflection) {
     resident.view=decision.reflection;
     if (resident.session) {

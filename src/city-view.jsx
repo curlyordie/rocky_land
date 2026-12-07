@@ -195,8 +195,8 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
   const [profileOpen,setProfileOpen]=useState(false);
   const [ready,setReady]=useState(false);
   const [unavailable,setUnavailable]=useState(false);
-  const [context,setContext]=useState({ room:null, near:null, walking:false, follow:false, canTalk:false, nearDog:false, nearWall:false, plaque:null });
-  const { room,near,walking,follow,canTalk,nearDog,nearWall,plaque }=context;
+  const [context,setContext]=useState({ room:null, near:null, walking:false, follow:false, canTalk:false, nearDog:false, nearWall:false, plaque:null, bedtime:'awake' });
+  const { room,near,walking,follow,canTalk,nearDog,nearWall,plaque,bedtime }=context;
   // Rocky's own buildings, registered before anything below looks a place up.
   const cityKey=(snapshot?.city?.buildings ?? []).map(b=>b.id+':'+b.stage).join(',');
   const cityPlaces=useMemo(()=>{
@@ -288,6 +288,7 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
   },[world?.slot]);
   useEffect(()=>{ scene.current?.drawings(drawings); },[drawings,ready]);
   useEffect(()=>{ latest.current.city=cityPlaces; scene.current?.setCity(cityPlaces); },[cityPlaces]);
+  useEffect(()=>{ scene.current?.posters(snapshot?.posters ?? []); },[world?.slot,ready,snapshot?.posters]);
   useEffect(()=>{
     latest.current={...latest.current,world,resident:residentState};
     scene.current?.update(world,residentState);
@@ -300,9 +301,16 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
   const visit=world?.kind==='learn' && research && world.sentence?.endsWith(research.observation)
     ? world.sentence.slice(0,-research.observation.length).trim()
     : world?.sentence;
-  const activity=walking ? (location==='home' && asleep ? 'Heading home to bed.' : `Walking to ${place?.name ?? district.name}.`)
+  const sleepLine=bedtime==='inside' || (asleep && (!bedtime || bedtime==='awake'))
+    ? 'Rocky is asleep. Ricky is asleep in his kennel.'
+    : bedtime==='toKennel' || bedtime==='tuckingIn' ? 'Rocky is walking Ricky to his kennel.'
+    : bedtime==='entering' ? 'Ricky is asleep in his kennel. Rocky is heading to bed.'
+    : bedtime==='waking' || bedtime==='collecting' ? 'Rocky is collecting Ricky.'
+    : walking && location==='home' && asleep ? 'Heading home to bed.'
+    : null;
+  const activity=sleepLine || (walking ? `Walking to ${place?.name ?? district.name}.`
     : world?.kind==='walk' || !visit ? (status==='connected' ? 'Waiting for the next research visit.' : 'Connecting to the neighborhood…')
-    : visit;
+    : visit);
   const prompt=near==='exit' ? 'Return to the street' : near ? `Enter ${placeOf(near)?.name}` : null;
 
   return <section className={`game-view${room ? ' game-interior' : ''}`} aria-label="Playable city">
@@ -328,9 +336,9 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
       <div className="resident-main">
         <div className="resident-portrait" aria-hidden="true"><span className="portrait-head"><i/><i/></span><span className="portrait-scarf"/></div>
         <div className="resident-copy" aria-live="polite">
-          <div className="resident-title">{rocky.name}<span>{walking ? 'On the move' : asleep ? `Asleep · ${place?.name ?? 'home'}` : place?.name ?? 'Awaiting first tick'}</span></div>
+          <div className="resident-title">{rocky.name}<span>{sleepLine && (bedtime==='inside' || asleep) ? `Asleep · ${place?.name ?? 'home'}` : walking ? 'On the move' : place?.name ?? 'Awaiting first tick'}</span></div>
           <p>{activity}</p>
-          {!walking && research && <>
+          {!walking && !sleepLine && research && <>
             {reading.total>1 && <span className="reading-step" key={reading.index}><b>Reading {reading.index+1} of {reading.total}</b>{reading.item.why && ' · '+reading.item.why}</span>}
             <small key={'t'+reading.index}>{reading.item.observation}</small>
             <a className="dock-source" href={reading.item.url} target="_blank" rel="noopener noreferrer">{reading.item.fixture ? 'Local note' : 'Retrieved source'}: {reading.item.source}</a>

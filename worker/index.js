@@ -3,6 +3,7 @@ import { runTick } from './simulation.js';
 import { answerChat, chatStatus, budgetStatus } from './chat.js';
 import { cachedProfile, interestProfile } from './interests.js';
 import { considering, loadBuildings, publicCity } from './city.js';
+import { pickPosters } from '../src/posters.js';
 import { liveRicky, pendingFeeds, publicResident, recentSessions, residentMemory, visitorFeed } from './resident.js';
 import { readLimited } from './limits.js';
 import { GALLERY_LIMIT } from '../src/drawings.js';
@@ -27,12 +28,13 @@ async function snapshot(db, mode) {
     'SELECT p.*, t.created_at FROM projects p JOIN ticks t USING(slot) ORDER BY p.slot DESC LIMIT 12'
   ];
   const [world, activity, diary, research, gallery] = await db.batch(queries.map(query => db.prepare(query)));
-  const [memory, sessions, feeds, buildings] = await Promise.all([residentMemory(db),recentSessions(db,research.results.map(note=>note.slot)),pendingFeeds(db),loadBuildings(db)]);
+  const [memory, sessions, feeds, buildings, profile] = await Promise.all([residentMemory(db),recentSessions(db,research.results.map(note=>note.slot)),pendingFeeds(db),loadBuildings(db),cachedProfile(db)]);
   const resident = publicResident(memory);
   if (resident) Object.assign(resident, liveRicky(memory, feeds));
+  const posters = pickPosters(profile, memory?.slot ?? 0);
   return { world: world.results[0] ?? null, resident, activity: activity.results, diary: diary.results,
     research: research.results.map(note=>({ ...note, session:sessions.get(note.slot) ?? null })),
-    gallery: gallery.results, demo: mode === 'mock', city: publicCity(buildings, world.results[0]?.slot, memory) };
+    gallery: gallery.results, posters, demo: mode === 'mock', city: publicCity(buildings, world.results[0]?.slot, memory) };
 }
 
 // Rocky's city: his buildings, what's going up, what he's planning and what he's closest to wanting next.

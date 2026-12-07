@@ -637,7 +637,60 @@ export function makeArt() {
       g: new Set([...geometries].filter(g => !before.g.has(g))), t: new Set([...textures].filter(t => !before.t.has(t))) };
     return group;
   }
+
+  function homeRoom(place) {
+    const scene = new THREE.Scene();
+    light(scene);
+    scene.background = new THREE.Color('#1c1828');
+    const set = new THREE.Group();
+    scene.add(set);
+    lampLight(scene,0,2.25,.2,'#ffc36b',8,8);
+    lampLight(scene,-1.5,1.35,-1.1,'#ffd1b3',4.2,6);
+    block(set,'#3a3144',0,-.21,0,8.2,.42,6.2);
+    block(set,'#6a5360',0,.016,0,7.7,.031,5.7);
+    groundSurface(set,'paving',0,0,7.7,5.7,.04);
+    block(set,place.walls,-3.95,1.45,0,.3,2.9,6.1);
+    block(set,place.walls,3.95,1.45,0,.3,2.9,6.1);
+    block(set,place.walls,0,1.7,-2.95,8.2,3.4,.3);
+    block(set,place.walls,-2.45,1.45,2.95,3.5,2.9,.3);
+    block(set,place.walls,2.45,1.45,2.95,3.5,2.9,.3);
+    block(set,place.walls,0,2.4,2.95,1.9,1.15,.3);
+    block(set,'#383345',0,3.05,0,8.2,.2,6.2);
+    sign(set,'EXIT','','#f6c999',0,2.25,2.82,1.1,.32,Math.PI);
+    block(set,place.color,0,.05,2.7,1.4,.02,.3,true);
+    block(set,'#5a3a48',0,.04,.35,2.4,.02,1.8,true);
+    // Bed against the back wall, with a pillow and a folded blanket.
+    block(set,'#7a4d3b',-1.55,.1,-1.4,2.25,.14,1.35);
+    block(set,'#4a3040',-1.55,.22,-1.4,2.12,.22,1.22);
+    block(set,'#c4a07a',-1.55,.4,-1.4,2.0,.14,1.12);
+    block(set,'#e8d5c0',-2.25,.54,-1.4,.5,.16,.8);
+    block(set,'#6a4e5a',-1.15,.5,-1.4,1.55,.08,1.02);
+    block(set,'#5a3a30',2.25,.35,-1.75,1.2,.7,.7);
+    block(set,'#7a4d3b',2.25,.72,-1.75,1.25,.08,.75);
+    const posters = [];
+    const hang = (x,y,z,face) => {
+      const surface = screen(512,400);
+      const alongZ = face !== 0;
+      block(set,'#7a5a43',x,y,z,alongZ?.1:1.22,1.05,alongZ?1.22:.1);
+      const mesh = model(set,plane,surface.material,[x+face*.06,y,z+(face?0:.06)],[1.08,.9,1]);
+      if (face) mesh.rotation.y = face > 0 ? Math.PI/2 : -Math.PI/2;
+      posters.push(surface);
+      return surface;
+    };
+    hang(-2.2,1.7,-2.78,0);
+    hang(-.55,1.7,-2.78,0);
+    hang(-3.78,1.7,.2,1);
+    hang(-3.78,1.7,1.5,1);
+    const window = screen(512,400);
+    block(set,'#3f2f3e',3.78,1.4,-.15,.1,1.2,1.5);
+    const pane = model(set,plane,window.material,[3.7,1.4,-.15],[1.2,1.05,1]);
+    pane.rotation.y = -Math.PI/2;
+    bake(set);
+    scene.userData = { posters, window };
+    return scene;
+  }
   function room(place) {
+    if (place.theme === 'home') return homeRoom(place);
     const scene = new THREE.Scene();
     light(scene);
     scene.background = new THREE.Color('#222235');
