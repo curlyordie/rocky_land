@@ -22,7 +22,7 @@ const monthOrYear = /^(?:\d{1,4}|(?:january|february|march|april|may|june|july|a
 const kindInterest = { event: 'history', person: 'people', place: 'places', organisation: 'news', invention: 'tech', mystery: 'oddities', game: 'popculture', scene: 'music', food: 'cooking' };
 
 const roles = [
-  ['Timeline', /timeline|chronolog|events|history|background|origins?|early|formation|founding|season|expedition|the (?:plan|race|match|day|night)/i],
+  ['Timeline', /timeline|chronolog|events|history|background|origins?|early|formation|founding|\bthe (?:plan|race|match|day|night)\b/i],
   ['Causes', /cause|reason|why|factors|context|rivalry|religio|politic/i],
   ['People', /people|climbers|members|participants|crew|personnel|founders?|players?|cast|characters|figures|victims|survivors|leaders|managers/i],
   ['Aftermath', /aftermath|legacy|impact|consequences|reaction|response|investigation|inquiry|trial|fallout|recovery|memorial|rescue/i],
@@ -70,6 +70,8 @@ export function sectionAngles(sections, limit = 9) {
 const roleLabel = { person: 'People', place: 'Places', organisation: 'Organisations', event: 'Related events', invention: 'Things', mystery: 'Mysteries', game: 'Games', scene: 'Scenes', food: 'Food' };
 
 // The specific pages an article links to, scored; people, places, organisations and events become angles.
+// Pages that are linked from almost everything: countries, identifiers, publishers, websites, big general references.
+const junkLink = /\b(identifier|numbering|isbn|website|web portal|online (?:magazine|newspaper|publication)|publisher|publishing|encyclopedia|database|sovereign state|(?:island )?country|continent|capital city|language|scientific journal|news agency|magazine|library|cooperative|weekly|newspaper|broadcaster|search engine|social network|unit of|chemical element)\b/i;
 async function linkAngles({ guarded, title, explored, avoid, exclude = new Set() }) {
   const data = await wikiJson(guarded, { prop: 'links', pllimit: '500', plnamespace: '0', redirects: '1', titles: title }, 3600, scoredBytes).catch(() => null);
   const names = (data?.query?.pages?.[0]?.links ?? []).map(item => item.title).filter(name => typeof name === 'string' && !monthOrYear.test(name) &&
@@ -85,7 +87,7 @@ async function linkAngles({ guarded, title, explored, avoid, exclude = new Set()
     for (const page of result?.query?.pages ?? []) {
       if (page.missing || typeof page.title !== 'string') continue;
       const spec = specificity(page);
-      if (!spec || spec.reject || !spec.kind || spec.score < scoreLimits.lead - 10) continue;
+      if (!spec || spec.reject || !spec.kind || spec.score < scoreLimits.lead - 10 || junkLink.test(page.description ?? '') || (spec.kind === 'invention' && (viewsOf(page) ?? 0) > 3000)) continue;
       const slug = page.title.replace(/ /g, '_');
       if (explored.has(slug) || avoid?.(page.title + ' ' + (page.description ?? ''))) continue;
       scored.push({ title: page.title, slug, description: String(page.description ?? '').slice(0, 120), kind: spec.kind, score: spec.score });
