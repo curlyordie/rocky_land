@@ -11,17 +11,20 @@ export const beginning = {
   // Rocky looks after Ricky: the dog has his own hunger and water, and Rocky keeps a stock of kibble and treats at home.
   ricky: { fullness: 80, water: 85 }, pantry: { dogFood: 4, treats: 3 },
   skepticism: 66, interests: { networks: 4, science: 2, cooking: 1, music: 5, coffee: 3, baking: -4, motivation: -5,
-    history: 2, nature: 2, places: 2, sport: 1, tech: 2, oddities: 3 },
+    history: 2, nature: 2, places: 2, sport: 1, tech: 2, oddities: 3,
+    art: 2, people: 2, language: 2, popculture: 2 },
   beliefs: {}, experience: null, view: 'I like finding out how things work. Spare me the inspirational poster, though.',
   want: 'Something worth being curious about.'
 };
 
 const venues = { networks:'relay', science:'university', cooking:'kitchen', music:'pub', coffee:'diner', baking:'kitchen', motivation:'university',
-  history:'pub', nature:'university', places:'relay', sport:'pub', tech:'relay', oddities:'diner' };
+  history:'pub', nature:'university', places:'relay', sport:'pub', tech:'relay', oddities:'diner',
+  art:'pub', people:'university', language:'relay', popculture:'diner' };
 const names = {
   networks:'networks', science:'city science', cooking:'food science', music:'music and nightlife',
   coffee:'coffee and drinks', baking:'baking', motivation:'motivational culture',
-  history:'history', nature:'the natural world', places:'far-off places', sport:'sport', tech:'how gadgets work', oddities:'strange facts'
+  history:'history', nature:'the natural world', places:'far-off places', sport:'sport', tech:'how gadgets work', oddities:'strange facts',
+  art:'art and making things', people:'remarkable people', language:'words and languages', popculture:'films, games and pop culture'
 };
 // Older saved states still carry baking and motivation. They are no longer studied or shown.
 const retired = new Set(['baking','motivation']);
@@ -69,7 +72,7 @@ export function applyVisitorFeeds(state, feeds = {}) {
   return state;
 }
 
-export function planResident(previous, slot, { night = false, feeds } = {}) {
+export function planResident(previous, slot, { night = false, feeds, affinity = {} } = {}) {
   const base=previous ?? beginning;
   const elapsed=previous ? Math.min(12,Math.max(1,slot-previous.slot)) : 1;
   // Asleep, everyone burns through food and water far more slowly.
@@ -90,7 +93,7 @@ export function planResident(previous, slot, { night = false, feeds } = {}) {
   const tastes=Object.entries(state.interests).filter(([key])=>selectable.includes(key));
   let interest=tastes.reduce((best,[key,score],i)=>{
     const lastSeen=recent.indexOf(key);
-    const preference=Math.min(score,12)*.03+random(slot,i+1)*1.4-(lastSeen>=0 ? .9-lastSeen*.12 : 0)+(key===base.nextFocus ? .5 : 0);
+    const preference=Math.min(score,12)*.03+random(slot,i+1)*1.4-(lastSeen>=0 ? .9-lastSeen*.12 : 0)+(key===base.nextFocus ? .5 : 0)+(affinity[key] ?? 0);
     return preference>best[1] ? [key,preference] : best;
   },[selectable[0],-Infinity])[0];
   const chosen = random(slot,39);
@@ -164,7 +167,11 @@ export function remember(plan, evidence, session) {
     places:'A place is mostly its small habits: what’s cheap, what’s open late, who sits where. I want to know what an ordinary day there feels like.',
     sport:'I care less about who won than why people keep turning up in the rain to watch.',
     tech:'Every gadget is a pile of old ideas that finally got cheap. I like finding the boring idea underneath.',
-    oddities:'Some facts are just strange, and that’s reason enough. I’ll save this one for when the pub goes quiet.'
+    oddities:'Some facts are just strange, and that’s reason enough. I’ll save this one for when the pub goes quiet.',
+    art:'Somebody looked at a blank wall and saw something else. I want to see how they got there, then have a go myself.',
+    people:'Everyone remarkable started out as someone a bit lost. I like the bits the biography skips.',
+    language:'Words are tiny machines that nobody designed on purpose. I’m starting a collection.',
+    popculture:'Plenty of what people love is daft, and that’s exactly why it’s worth taking seriously.'
   };
   if (effect) state.view=effect.flavor;
   else if (hasEvidence && (surprise || (session?.findings.length ?? 0)>1)) {

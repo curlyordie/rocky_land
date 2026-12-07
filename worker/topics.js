@@ -12,6 +12,10 @@ export const pools = {
   places: ['Reykjavík','Kyoto','Marrakesh','Venice','Petra','Svalbard','Atacama_Desert','Lake_Baikal','Edinburgh','Istanbul','Singapore','Havana','Cappadocia','Isle_of_Skye','Dubai','Abu_Dhabi','Antarctica','Mount_Everest','Galápagos_Islands','Hong_Kong','Cusco','Tokyo','Salar_de_Uyuni','Faroe_Islands','Santorini','Lisbon','Amsterdam','Cairo','Zanzibar','Madagascar','Patagonia','Bhutan'],
   sport: ['Association_football','Curling','Cricket','Rugby_union','Tennis','Formula_One','Marathon','Judo','Sumo','Parkour','Rock_climbing','Surfing','Skateboarding','Snooker','Darts','Highland_games','Caber_toss','Olympic_Games','FIFA_World_Cup','Tour_de_France','Basketball','Ice_hockey','Golf','Fencing','Archery','Kabaddi','Table_tennis','Esports','Chess','Sepak_takraw','Hurling','Pétanque'],
   tech: ['Transistor','Integrated_circuit','Lithium-ion_battery','3D_printing','Semiconductor','Machine_learning','Quantum_computing','Robotics','Lidar','Electronic_paper','Touchscreen','Solar_cell','Wind_turbine','Fuel_cell','Unmanned_aerial_vehicle','Laser','Maglev','Nuclear_fusion','Compiler','Linux','Hard_disk_drive','Floppy_disk','Abacus','Difference_engine','Raspberry_Pi','Arduino','Algorithm','Cloud_computing','Vacuum_tube','Analog_computer'],
+  art: ['Impressionism','Banksy','Cubism','Street_art','Origami','Ukiyo-e','Mona_Lisa','Calligraphy','Stained_glass','Bauhaus','Surrealism','Graffiti','Mosaic','Comic_book','Anime','Typography','Art_Deco','Pixel_art','Tattoo','Fresco','Woodblock_printing','Sand_art_and_play','Kintsugi','Ice_sculpture','Papier-mâché','Murals','Animation','Tapestry','Glassblowing','Collage'],
+  people: ['Ada_Lovelace','Nikola_Tesla','Marie_Curie','Leonardo_da_Vinci','Hedy_Lamarr','Alan_Turing','Ibn_Battuta','Frida_Kahlo','Mary_Anning','Katherine_Johnson','Jane_Goodall','Bruce_Lee','Dolly_Parton','Freddie_Mercury','Cleopatra','Grace_Hopper','Robert_Burns','Mary_Shelley','Terry_Pratchett','Douglas_Adams','Bob_Ross','Lionel_Messi','Serena_Williams','Muhammad_Ali','Amelia_Earhart','Ernest_Shackleton','Florence_Nightingale','Jacques_Cousteau','Hildegard_of_Bingen','Charles_Babbage'],
+  language: ['Esperanto','Emoji','Sign_language','Klingon_language','Basque_language','Scots_language','Scottish_Gaelic','Braille','Etymology','Palindrome','Tonal_language','Whistled_language','Pidgin','Cockney_rhyming_slang','Egyptian_hieroglyphs','Latin','Slang','Proverb','Pun','Onomatopoeia','Alphabet','Linguistics','Lingua_franca','Sanskrit','Arabic_language','Japanese_writing_system','Cuneiform','Dialect','Tolkien\'s_legendarium','Constructed_language'],
+  popculture: ['Star_Wars','Doctor_Who','Tetris','Super_Mario','Minecraft','Pokémon','The_Simpsons','Harry_Potter','Lego','Dungeons_&_Dragons','Studio_Ghibli','Marvel_Cinematic_Universe','Eurovision_Song_Contest','Pac-Man','Taylor_Swift','The_Beatles','Tamagotchi','Rubik\'s_Cube','Monopoly_(game)','Sherlock_Holmes','Dracula','Godzilla','Tomb_Raider','The_Lord_of_the_Rings','Nintendo','Meme','Karaoke','Cosplay','Podcast','Netflix'],
   oddities: ['Baader–Meinhof_phenomenon','Mandela_effect','Tulip_mania','Dancing_plague_of_1518','Great_Emu_War','Voynich_manuscript','Pareidolia','Bouba/kiki_effect','Kardashev_scale','Fermi_paradox','Wow!_signal','Cargo_cult','Ship_of_Theseus','Monty_Hall_problem','Birthday_problem','Zipf\'s_law','Benford\'s_law','Kessler_syndrome','Tunguska_event','Mpemba_effect','Pitch_drop_experiment','Roanoke_Colony','Dunbar\'s_number','Cicada_3301','Streisand_effect','Semantic_satiation','Rubber_duck_debugging','Coincidence','Untranslatable_word','Phantom_limb']
 };
 
@@ -23,9 +27,6 @@ const lines = [
   title => `Looking into ${title}`, title => `Following a hunch about ${title}`
 ];
 
-// Roughly one study visit in four goes to a random Featured or Good Wikipedia article instead of the curated list.
-export const randomShare = 0.26;
-
 // seen: slugs already studied, most recent first. Never repeats while anything unseen is left;
 // when a pool runs out it falls back to the topic studied longest ago.
 export function chooseTopic(interest, slot, seen = []) {
@@ -36,14 +37,29 @@ export function chooseTopic(interest, slot, seen = []) {
   const slug = options[Math.floor(mix(slot, 7) * options.length)];
   const title = pretty(slug);
   return { title, slug, interest, activity: lines[Math.floor(mix(slot, 11) * lines.length)](title),
-    note: `Reading up on ${title}.`, passage: Math.floor(mix(slot, 13) * 3), random: false };
+    note: `Reading up on ${title}.`, passage: Math.floor(mix(slot, 13) * 3), random: false, kind: 'curated' };
 }
 
-export const wantsRandom = slot => mix(slot, 5) < randomShare;
-export const randomTopic = interest => ({ title: 'a random article', slug: null, interest, random: true,
-  activity: 'Opening a completely random article', note: 'Opened a random article.', passage: 0 });
+// Rocky is not limited to the lists above. Each visit he picks HOW to find something to read:
+//   curated   one of the subject areas above (about 1 in 4)
+//   follow    something related to an article he already liked: the rabbit hole (about 1 in 5)
+//   random    any random Wikipedia article, from any corner of it (about 1 in 4)
+//   search    a keyword from one of his hobbies, from a random page of results (about 1 in 8)
+//   trending  what the world is reading today: current events, pop culture, anniversaries (about 1 in 10)
+// Whatever he reads is tagged afterwards, so his interests follow his curiosity rather than the other way round.
+export const modeWeights = { curated: 26, follow: 20, random: 28, search: 14, trending: 12 };
+export function pickMode(slot, available = {}) {
+  const weights = Object.entries(modeWeights).filter(([mode]) => mode === 'curated' || mode === 'random' || mode === 'trending' || available[mode]);
+  const total = weights.reduce((sum, [, weight]) => sum + weight, 0);
+  let point = mix(slot, 5) * total;
+  for (const [mode, weight] of weights) { if ((point -= weight) < 0) return mode; }
+  return 'curated';
+}
+export const dynamicTopic = (kind, interest, extra = {}) => ({ title: 'something new', slug: null, interest, kind, random: kind === 'random',
+  activity: { random: 'Opening a completely random article', follow: 'Following a thread', search: 'Digging into a hobby', trending: 'Catching up on what the world is reading' }[kind] ?? 'Reading',
+  note: 'Read something new.', passage: 0, ...extra });
 
-const blocked = /\b(sex|sexual|porn|nude|nudity|genital|erotic|rape|suicide|murder|massacre|genocide|nazi|terror|incest|abuse|torture|self-harm)/i;
+const blocked = /\b(sex|sexual|sexuality|porn\w*|nude|nudity|genital\w*|erotic\w*|fetish\w*|bdsm|escort|hentai|onlyfans|rape\w*|suicide|murder\w*|massacre\w*|genocide|nazi\w*|terror\w*|incest|abuse\w*|torture\w*|self-harm|gore|gory|mutilat\w+|dismember\w+|beheading\w*|lynching\w*|snuff|hate speech|white supremac\w+|racial slur\w*|slur|school shooting|mass shooting|serial killer|assassinat\w+|bombing\w*|killings?)\b/i;
 // Random pages are mostly stubs about villages, footballers and titles. Skip those so random means interesting.
 const dull = /\b(village|hamlet|civil parish|municipality|commune|township|census-designated|peerage|baronetcy|footballer|cricketer|politician|railway station|football club|album by|single by|song by|studio album|episode of|television series|(?:\d{4}(?:[–-]\d{2,4})?) (?:season|election)|disambiguation|genus of|species of (?:moth|beetle|fly|snail|wasp))\b/i;
 export const safeToRead = (title, extract) => !blocked.test(title) && !blocked.test(extract.slice(0, 400)) && !dull.test(extract.slice(0, 260));

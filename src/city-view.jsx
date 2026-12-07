@@ -150,6 +150,22 @@ function RockyProfile({ state,onClose }) {
   </dialog>;
 }
 
+export // A visit covers several articles in a row. Spread them across the slot so the dock shows him moving from one to the next.
+function useReading(world,research) {
+  const findings=research?.session?.findings;
+  const [now,setNow]=useState(Date.now());
+  const many=(findings?.length ?? 0)>1;
+  useEffect(()=>{
+    if(!many) return;
+    const timer=setInterval(()=>setNow(Date.now()),4000);
+    return ()=>clearInterval(timer);
+  },[many]);
+  if(!many) return { item:research ?? {}, index:0, total:1 };
+  const elapsed=Math.max(0,now-Date.parse(world.created_at));
+  const index=Math.min(findings.length-1,Math.floor(elapsed/(450000/findings.length)));
+  return { item:findings[index], index, total:findings.length };
+}
+
 export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
   const world=snapshot?.world;
   const surface=useRef(null);
@@ -197,6 +213,7 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
   const location=cityLocation(world?.location);
   const place=location ? landmarks[location] : null;
   const research=snapshot?.research.find(note=>note.slot===world?.slot);
+  const reading=useReading(world,research);
   const residentState=snapshot?.resident;
   const roomPlace=room ? landmarks[room] : null;
   useEffect(()=>{
@@ -285,8 +302,9 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
           <div className="resident-title">{rocky.name}<span>{walking ? 'On the move' : asleep ? `Asleep · ${place?.name ?? 'home'}` : place?.name ?? 'Awaiting first tick'}</span></div>
           <p>{activity}</p>
           {!walking && research && <>
-            <small>{research.observation}</small>
-            <a className="dock-source" href={research.url} target="_blank" rel="noopener noreferrer">{research.fixture ? 'Local note' : 'Retrieved source'}: {research.source}</a>
+            {reading.total>1 && <span className="reading-step" key={reading.index}><b>Reading {reading.index+1} of {reading.total}</b>{reading.item.why && ' · '+reading.item.why}</span>}
+            <small key={'t'+reading.index}>{reading.item.observation}</small>
+            <a className="dock-source" href={reading.item.url} target="_blank" rel="noopener noreferrer">{reading.item.fixture ? 'Local note' : 'Retrieved source'}: {reading.item.source}</a>
           </>}
         </div>
       </div>

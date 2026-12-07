@@ -12,7 +12,7 @@ import { operator } from '../worker/operator.js';
 import { beginning, disposition, planResident, publicResident, remember } from '../worker/resident.js';
 import { isNight, landmarks as places } from '../src/world-config.js';
 
-const names = ['RICKY', 'TICKS', 'BUDGET', 'FAIL', 'MISSING', 'ROUTES', 'SUCCESS', 'CHAT', 'BOOT', 'WEB', 'WEB2', 'WEB3', 'RANDOM', 'LEARN'];
+const names = ['RICKY', 'TICKS', 'BUDGET', 'FAIL', 'MISSING', 'ROUTES', 'SUCCESS', 'CHAT', 'BOOT', 'WEB', 'WEB2', 'WEB3', 'RANDOM', 'LEARN', 'INTEREST', 'BUDGETAPI'];
 const runtime = new Miniflare({
   cf: false,
   enableDevRegistry: false,
@@ -84,18 +84,24 @@ test('reservation is atomic, fails closed at the cap and UTC cutoff, and resets 
   await tick(10);
   assert.deepEqual((await Promise.all([reserve(first, 10, day), reserve(first, 10, day)])).sort(), [false, true]);
   await tick(11);
-  assert.equal(await reserve(first, 11, day), false, 'outstanding reservation pauses same day');
-  await settle(10);
-  assert.equal(await reserve(first, 10, day), false, 'stale tick');
-  const smaller = { ...operator, dailyNeurons: 2 * operator.reservation };
-  assert.equal(await reserve(first, 11, day, smaller), true);
-  await settle(11);
+  assert.equal(await reserve(first, 11, day), true, 'one unfinished call does not stop the day');
   await tick(12);
-  assert.equal(await reserve(first, 12, day, smaller), false, 'daily cap');
-  assert.equal(await reserve(withDatabaseClock(db, '2026-12-07 23:45:00'), 12, day), false);
+  assert.equal(await reserve(first, 12, day), true);
+  await tick(13);
+  assert.equal(await reserve(first, 13, day), false, 'three unfinished calls pause AI until midnight');
+  for (const slot of [10, 11, 12]) await settle(slot);
+  assert.equal(await reserve(first, 10, day), false, 'stale tick');
+  const smaller = { ...operator, dailyNeurons: 4 * operator.reservation };
+  assert.equal(await reserve(first, 13, day, smaller), true);
+  await settle(13);
+  await tick(14);
+  assert.equal(await reserve(first, 14, day, smaller), false, 'daily cap');
+  const scheduled = { ...operator, dailyNeurons: 8000, scheduledNeurons: 4 * operator.reservation };
+  assert.equal(await reserve(first, 14, day, scheduled), false, 'scheduled reflections stop before the chat reserve');
+  assert.equal(await reserve(withDatabaseClock(db, '2026-12-07 23:45:00'), 14, day), false);
   const tomorrow = withDatabaseClock(db, '2026-12-08 00:01:00');
-  assert.equal(await reserve(tomorrow, 12, day), false);
-  assert.equal(await reserve(tomorrow, 12, '2026-12-08', smaller), true);
+  assert.equal(await reserve(tomorrow, 14, day), false);
+  assert.equal(await reserve(tomorrow, 14, '2026-12-08', smaller), true);
 });
 
 test('provider failure is charged, pauses additional calls, and preserves research activity', async t => {
@@ -115,7 +121,7 @@ test('provider failure is charged, pauses additional calls, and preserves resear
   assert.deepEqual(ledger, { status: 'uncertain', reserved: operator.reservation });
   t.mock.method(Date, 'now', () => now + 7200000);
   assert.equal(await runTick(env, now + 7200000), true);
-  assert.equal(calls, 1);
+  assert.equal(calls, 2, 'one failed call does not stop the day, it only counts against the budget');
   assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM resident_memory').first('n'), 2);
 });
 
@@ -256,11 +262,17 @@ test('chat can use Workers AI and scheduled inference shares its reservation cei
   assert.equal(await db.prepare('SELECT status FROM chat_usage WHERE utc_day=?').bind(day).first('status'),'complete');
   const slot=Math.floor(now/SLOT_MS);
   await db.prepare('INSERT INTO ticks VALUES (?,?,?)').bind(slot,'relay',day).run();
-  const one={...operator,dailyNeurons:720};
+  const one={...operator,dailyNeurons:operator.reservation};
   assert.equal(await reserve(DB,slot,day,one),false);
   assert.equal(await reserveChat(DB,'would-exceed-ceiling',day,'another',one),false);
   assert.equal(await reserveChat(DB,'second-reservation',day,'another'),true);
-  assert.equal(await reserve(DB,slot,day),false,'pending chat pauses scheduled inference');
+  assert.equal(await reserve(DB,slot,day),true,'one pending chat shares the ceiling but does not pause scheduled inference');
+  await DB.prepare("UPDATE ai_usage SET status='complete'").run();
+  await reserveChat(DB,'third',day,'v3'); await reserveChat(DB,'fourth',day,'v4');
+  assert.equal(await DB.prepare("SELECT COUNT(*) AS n FROM chat_usage WHERE status='pending'").first('n'),3);
+  const next=slot+1;
+  await db.prepare('INSERT INTO ticks VALUES (?,?,?)').bind(next,'relay',day).run();
+  assert.equal(await reserve(DB,next,day),false,'three unfinished calls pause the day');
 });
 
 test('café research follows a finding into new topics and charges bounded provider usage', async () => {
@@ -271,16 +283,18 @@ test('café research follows a finding into new topics and charges bounded provi
   const plan={location:'relay',interest:'networks',state:{slot:20}};
   const chain=await studyVisit(env,network,plan,async (url)=>{
     const request=new URL(url);
-    seen.push(request.searchParams.get('titles'));
+    if (request.searchParams.get('titles')) seen.push(request.searchParams.get('titles'));
     return Response.json({query:{pages:[{extract:'Local networks route traffic on different links and can recover when a signal is interrupted.'}]}});
   });
   assert.equal(chain.location,'relay');
-  assert.equal(chain.findings.length,3);
-  assert.equal(new Set(seen).size,3, 'no topic is read twice in one visit');
+  assert.ok(chain.findings.length>=5 && chain.findings.length<=7,'a chain of 4 to 6 articles at the café plus a fresh pick: '+chain.findings.length);
+  assert.equal(new Set(seen).size,seen.length,'no topic is read twice in one visit');
+  assert.match(chain.findings.at(-1).why,/^Changed tack/,'the visit ends on a fresh curiosity pick');
+  assert.ok(chain.findings.slice(1,-1).every(item=>/^Followed a thread|^Kept going/.test(item.why)));
   assert.ok(chain.findings.every(item=>item.fixture===0));
   assert.equal(await reserveLookup(DB,'web'),false,'Brave is no longer part of scheduled research');
   const wiki=await DB.prepare("SELECT used FROM research_budget WHERE provider='wiki'").first('used');
-  assert.equal(wiki,3);
+  assert.ok(wiki>chain.findings.length && wiki<=34,'article reads plus related searches stay under the per-visit cap: '+wiki);
 });
 
 test('experiences change needs, temperament, and a skeptical starting interest', () => {
@@ -485,7 +499,7 @@ test('research covers many subjects, never repeats, and never drifts into self-h
 test('random articles are filtered and fall back to a curated topic when Wikipedia is down', async () => {
   const DB=databases.RANDOM;
   const env={DB,RESEARCH_MODE:'live'};
-  const plan={location:'relay',interest:'oddities',state:{slot:50}};
+  const plan={location:'relay',interest:'oddities',state:{slot:50},depth:1};
   const topic={ title:'a random article', slug:null, interest:'oddities', random:true, activity:'Opening a random article', note:'x', passage:0 };
   const good='The quokka is a small marsupial found on islands off Western Australia, known for its friendly appearance and its habit of looking permanently pleased. It is a herbivore that lives mostly on leaves, grasses and bark, and it has become a famous selfie subject for visitors to Rottnest Island.';
   const pages=[
@@ -624,4 +638,139 @@ test('visitors feed Ricky from the same stock Rocky buys, and the next tick appl
   assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM ricky_feeds WHERE slot IS NULL').first('n'), 0);
   const after = (await (await worker.fetch(new Request('https://local.test/api/snapshot'), { DB })).json()).resident;
   assert.ok(after.pantry.treats <= before.pantry.treats - 1 || after.experience.action === 'shop');
+
+});
+
+test('interests decay, hobbies form from enough different sources, persist, and no subject takes over', async () => {
+  const { tagsFor, noteLearning, interestProfile, scores, affinity, hobbyFormScore, resetProfileCache } = await import('../worker/interests.js');
+  const { ensureKnowledge } = await import('../worker/memory.js');
+  resetProfileCache();
+  const DB = databases.INTEREST;
+  await ensureKnowledge(DB);
+  assert.deepEqual(tagsFor({ title: 'Black hole', observation: 'A black hole is a region of spacetime where gravity is so strong that even a star or light cannot escape.', interest: 'science' }),
+    [{ tag: 'science', kind: 'interest' }, { tag: 'stargazing', kind: 'hobby' }]);
+  assert.deepEqual(tagsFor({ title: 'Shopping', observation: 'Plain text with nothing in it.' }), []);
+  const now = Date.parse((await DB.prepare("SELECT datetime('now') AS n").first('n')).replace(' ', 'T') + 'Z');
+  const read = (n, title, extra) => ({ url: `https://en.wikipedia.org/wiki/${title}_${n}`, title: `${title} ${n}`,
+    observation: `${extra} A long enough sentence so that it is a real note about the subject.`, interest: 'science' });
+  // Three sources are not enough for a hobby; a fourth forms it.
+  for (let n = 0; n < 3; n++) await noteLearning(DB, [read(n, 'Planet', 'The planet orbits a star and astronomers study it with a telescope.')], 'research', now);
+  assert.equal((await interestProfile(DB, now)).hobbies.length, 0);
+  const formed = await noteLearning(DB, [read(3, 'Planet', 'This planet and its moon orbit a star, seen through a telescope.')], 'research', now);
+  assert.deepEqual(formed.formed, ['stargazing']);
+  // Re-reading the same page does not inflate anything.
+  const again = await noteLearning(DB, [read(3, 'Planet', 'This planet and its moon orbit a star, seen through a telescope.')], 'research', now);
+  assert.equal(again.tags, 0);
+  let profile = await interestProfile(DB, now);
+  assert.equal(profile.hobbies[0].id, 'stargazing');
+  assert.equal(profile.hobbies[0].status, 'active');
+  assert.ok(profile.hobbies[0].strength >= hobbyFormScore - .05);
+  assert.ok(profile.hobbies[0].drawIdeas.length >= 3);
+  assert.equal(profile.interests[0].id, 'science');
+  // Visitors count double.
+  await noteLearning(DB, [{ url: 'https://en.wikipedia.org/wiki/Jazz', title: 'Jazz', observation: 'Jazz is a music genre with swing, blue notes and improvisation.' }], 'chat', now);
+  const visited = (await scores(DB, now)).interests.get('music');
+  assert.equal(visited.score, 2);
+  assert.equal(visited.visitors, 1);
+  // Two months later the interest has faded to a fraction but the hobby is still his, now lapsed.
+  const later = now + 60 * 86400000;
+  profile = await interestProfile(DB, later);
+  assert.ok(profile.interests.find(item => item.id === 'science').score < 0.3);
+  assert.equal(profile.hobbies[0].id, 'stargazing');
+  assert.equal(profile.hobbies[0].status, 'lapsed');
+  assert.ok(profile.hobbies[0].peak >= hobbyFormScore - .05, 'what he once reached is remembered');
+  // A subject that already dominates is held back, a modest one is not.
+  const bonus = affinity({ interests: [{ id: 'science', score: 20, share: .6, trend: 'rising' }, { id: 'music', score: 4, share: .1, trend: 'steady' }] });
+  assert.ok(bonus.science < 0 && bonus.music > 0);
+  assert.equal(profile.stats.knowledge, 0, 'tags never write to knowledge by themselves');
+});
+
+test('the interests and budget APIs have a stable shape and chat uses hobbies', async t => {
+  const { resetProfileCache } = await import('../worker/interests.js');
+  resetProfileCache();
+  const real = databases.INTEREST;
+  t.mock.method(Date, 'now', () => Date.parse('2026-12-12T12:00:00Z') );
+  const DB = { ...withDatabaseClock(real, '2026-12-12 12:00:00'), batch: real.batch.bind(real) };
+  const get = path => worker.fetch(new Request('https://local.test' + path), { DB, AI_MODE: 'off' });
+  const response = await get('/api/rocky/interests');
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('access-control-allow-origin'), '*');
+  const body = await response.json();
+  assert.deepEqual(Object.keys(body).sort(), ['activity', 'emerging', 'feed', 'hobbies', 'interests', 'now', 'recentTopics', 'rules', 'stats', 'updatedAt']);
+  assert.deepEqual(Object.keys(body.hobbies[0]).sort(), ['activity', 'drawIdeas', 'evidence', 'formedAt', 'id', 'interest', 'label', 'lastActiveAt', 'peak', 'sources', 'status', 'strength']);
+  assert.deepEqual(Object.keys(body.interests[0]).sort(), ['example', 'fromVisitors', 'id', 'label', 'lastLearnedAt', 'score', 'share', 'sources', 'studies24h', 'studies7d', 'trend']);
+  const { ensureInterests, logStatements } = await import('../worker/interests.js');
+  assert.ok(await ensureInterests(real));
+  await real.batch(logStatements(real, 9001, [{ title: 'Tardigrade', url: 'https://en.wikipedia.org/wiki/Tardigrade', why: 'Followed a link from “Aperture”', mode: 'follow',
+    observation: 'Tardigrades are microscopic animals.' }, { title: 'Built-in', url: 'https://example.com/x', fixture: 1 }], null));
+  resetProfileCache();
+  const withFeed = await (await get('/api/rocky/interests')).json();
+  assert.equal(withFeed.feed.length, 1, 'fallback notes are not logged as decisions');
+  assert.equal(withFeed.feed[0].reason, 'Followed a link from “Aperture”');
+  assert.equal(withFeed.feed[0].mode, 'follow');
+  assert.ok(withFeed.interests.some(item => item.studies7d >= 0 && item.studies24h >= 0));
+  assert.equal(typeof withFeed.activity.studies7d, 'number');
+  assert.equal((await worker.fetch(new Request('https://local.test/api/rocky/interests', { method: 'POST' }), { DB })).status, 405);
+  const reply = await worker.fetch(new Request('https://local.test/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ message: 'What are your hobbies?', context: '' }) }), { DB, AI_MODE: 'off' }).then(r => r.json());
+  assert.match(reply.reply, /stargazing/i);
+  assert.equal(reply.mode, 'notebook');
+
+  let prompt = '';
+  const AI = { run: async (_, { messages }) => { prompt = messages[0].content; return { response: { reply: 'Mostly stargazing, if you must know.' }, usage: { prompt_tokens: 350, completion_tokens: 30 } }; } };
+  const live = await worker.fetch(new Request('https://local.test/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ message: 'Rocky, tell me how you spend a quiet night', context: 'earlier we spoke about the pub quiz and the weather today' }) }),
+    { DB, AI, AI_MODE: 'cloudflare', AI_ACCOUNT_POLICY: 'dedicated-free-ledger-only' }).then(r => r.json());
+  assert.equal(live.mode, 'live');
+  assert.match(prompt, /"hobbies":\["stargazing"\]/);
+  assert.ok(Buffer.byteLength(prompt) <= operator.maxPromptBytes, 'prompt fits the policy: ' + Buffer.byteLength(prompt));
+
+  const budget = await (await worker.fetch(new Request('https://local.test/api/rocky/budget'), { DB, AI_MODE: 'off' })).json();
+  assert.equal(budget.dailyCap, 8000);
+  assert.equal(budget.freeNeuronsPerDay, 10000);
+  assert.ok(budget.dailyCap <= budget.freeNeuronsPerDay - 2000);
+});
+
+test('neuron accounting uses the published prices and settles to measured use', async t => {
+  const { neuronsFor, worstCaseNeurons, validPolicy } = await import('../worker/ai.js');
+  assert.equal(neuronsFor({ prompt_tokens: 2976, completion_tokens: 932 }), 271, 'matches the 270.2 neurons Cloudflare reported for 11 live calls');
+  assert.equal(neuronsFor({ prompt_tokens: 'x', completion_tokens: 3 }), null);
+  assert.equal(worstCaseNeurons(operator), 69);
+  assert.ok(operator.reservation >= worstCaseNeurons(operator) && validPolicy(operator));
+  assert.equal(validPolicy({ ...operator, reservation: 10 }), false);
+  assert.ok(operator.scheduledNeurons <= operator.dailyNeurons && operator.dailyNeurons <= 8000);
+  const now = Date.parse('2026-12-11T12:00:00Z');
+  t.mock.method(Date, 'now', () => now);
+  const db = databases.BUDGETAPI;
+  const DB = { ...withDatabaseClock(db, '2026-12-11 12:00:00'), batch: db.batch.bind(db) };
+  const AI = { run: async () => ({ response: { reply: 'Quick one.' }, usage: { prompt_tokens: 300, completion_tokens: 40 } }) };
+  const env = { DB, AI, AI_MODE: 'cloudflare', AI_ACCOUNT_POLICY: 'dedicated-free-ledger-only' };
+  const answer = await worker.fetch(new Request('https://local.test/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ message: 'Hi Rocky' }) }), env).then(r => r.json());
+  assert.equal(answer.mode, 'live');
+  assert.equal(await db.prepare("SELECT reserved FROM chat_usage WHERE utc_day='2026-12-11'").first('reserved'), neuronsFor({ prompt_tokens: 300, completion_tokens: 40 }));
+  const status = await (await worker.fetch(new Request('https://local.test/api/rocky/budget'), env)).json();
+  assert.equal(status.chatCalls, 1);
+  assert.ok(status.neuronsUsed > 0 && status.neuronsUsed < 30);
+});
+
+test('follow-ups follow Wikipedia\'s related articles, falling back to unread topics', async () => {
+  const DB = databases.RANDOM;
+  const env = { DB, RESEARCH_MODE: 'live' };
+  const long = 'is a thing that is described at some length so that the note is long enough to count as a proper excerpt for Rocky, who needs at least two hundred characters before he will treat a stub as something worth reading about.';
+  const calls = [];
+  const result = await studyVisit(env, { title: 'Aperture', slug: 'Aperture', interest: 'science', activity: 'x', note: 'n', passage: 0 },
+    { location: 'university', interest: 'science', state: { slot: 77 }, depth: 3 }, async url => {
+      const query = new URL(url).searchParams;
+      calls.push(query.get('gsrsearch') ?? query.get('titles'));
+      if (query.get('gsrsearch')?.startsWith('morelike:')) {
+        const base = query.get('gsrsearch').slice(9);
+        return Response.json({ query: { pages: [{ title: base + ' II', index: 1, extract: base + ' II ' + long }] } });
+      }
+      return Response.json({ query: { pages: [{ extract: 'Aperture ' + long }] } });
+    });
+  assert.equal(result.findings.length, 3);
+  assert.deepEqual(result.findings.map(item => item.title), ['Aperture', 'Aperture II', 'Aperture II II']);
+  assert.ok(calls.includes('morelike:Aperture'));
+  assert.ok(result.findings.every(item => item.fixture === 0));
 });

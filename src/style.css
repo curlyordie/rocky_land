@@ -323,3 +323,47 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 21px; 
 @media (max-width:760px) { .wall-card { bottom:226px; width:min(400px,calc(100% - 24px)); padding:9px 12px } .wall-card p small { display:none } }
 @media (max-width:650px) { .wall-card { bottom:236px } }
 @media (max-height:570px) and (orientation:landscape) { .wall-card { bottom:auto; top:70px; left:auto; right:16px; transform:none; width:260px } .wall-card p small { display:none } }
+/* Interests tab */
+.interests-page { display:flex;flex-direction:column;gap:12px }
+.mind-heading { display:flex;align-items:center;gap:8px;margin-top:14px;font:500 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--cyan) }
+.mind-now { display:grid;grid-template-columns:1.5fr 1fr;gap:12px;padding:16px;background:#1e1b2e;border:1px solid #395360;border-radius:8px }
+.mind-now h2 { font-size:21px;line-height:1.2;margin:5px 0 4px }
+.mind-now a { color:var(--light);text-decoration:none }
+.mind-now p { color:#d1c8e1;font-size:14px;line-height:1.5 }
+.mind-now small,.interest-meta,.mind-note,.mind-links small,.bar-row small { color:var(--muted);font:400 11px var(--mono) }
+.mind-now .research-step { display:flex;align-items:center;gap:5px;color:var(--cyan);font:500 10px var(--mono);text-transform:uppercase }
+.mind-stats { grid-column:1/-1;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 }
+.mind-stats div { padding:9px;background:#27223a;border:1px solid #423954;border-radius:4px }
+.mind-stats dt { color:var(--muted);font:400 10px var(--mono);text-transform:uppercase }
+.mind-stats dd { margin:2px 0 0;font-size:22px;font-weight:650 }
+.mind-grid { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start }
+.hobby.lapsed { opacity:.6 }
+.mind-links { list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px }
+.mind-links a,.interest-row a,.decision-feed a { color:var(--cyan);font-size:12px;text-decoration:none }
+.mind-links.findings li { display:flex;flex-direction:column;gap:2px;padding:9px 12px;background:#1e1b2e;border:1px solid var(--border);border-radius:8px }
+.bar { height:7px;background:#2b2740;border-radius:4px;overflow:hidden }
+.bar i { display:block;height:100%;background:linear-gradient(90deg,var(--cyan),#b1aeff);border-radius:4px }
+.bar-row { display:grid;grid-template-columns:120px 1fr auto;align-items:center;gap:10px;padding:5px 0;font-size:13px }
+.emerging { padding:12px 14px;background:#1e1b2e;border:1px solid var(--border);border-radius:8px }
+.interest-list { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px }
+.interest-row { display:flex;flex-direction:column;gap:6px;padding:12px 14px;background:#1e1b2e;border:1px solid var(--border);border-radius:8px }
+.interest-top { display:flex;justify-content:space-between;align-items:center;gap:8px }
+.interest-top h3 { font-size:16px }
+.trend { display:inline-flex;align-items:center;gap:4px;font:500 10px var(--mono);text-transform:uppercase;color:var(--muted) }
+.trend.rising { color:#70ffc8 } .trend.fading { color:var(--orange) }
+.decision-feed { list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px }
+.decision-feed li { display:flex;flex-direction:column;gap:4px;padding:11px 14px;background:#1e1b2e;border:1px solid var(--border);border-radius:8px }
+.decision-feed .why { color:#d1c8e1;font-size:14px;line-height:1.45 }
+@media (max-width:760px) {
+  .mind-now { grid-template-columns:1fr }
+  .mind-stats { grid-template-columns:repeat(2,1fr) }
+  .mind-grid,.interest-list { grid-template-columns:1fr }
+  .bar-row { grid-template-columns:90px 1fr }
+  .bar-row small { grid-column:1/-1 }
+}
+.reading-step { display:block;margin:2px 0 3px;color:var(--cyan);font:500 10px var(--mono);letter-spacing:.04em;animation:reading-in .5s ease }
+.reading-step b { text-transform:uppercase }
+.resident-copy small { animation:reading-in .5s ease }
+@keyframes reading-in { from { opacity:0;transform:translateY(3px) } to { opacity:1;transform:none } }
+@media (prefers-reduced-motion: reduce) { .reading-step,.resident-copy small { animation:none } }
+.research-why { color:var(--orange)!important;font:400 11px var(--mono)!important }
