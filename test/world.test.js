@@ -135,6 +135,7 @@ test('research fetches a bounded, source-linked venue topic and falls back on fa
     assert.equal(source.origin, 'https://en.wikipedia.org');
     assert.equal(source.pathname, '/w/api.php');
     assert.equal(source.searchParams.get('titles'), 'Domain_Name_System');
+    assert.equal(source.searchParams.get('exchars'), '1200');
     assert.equal(options.redirect, 'error');
     assert.ok(options.signal);
     return Response.json({ query: { pages: [{

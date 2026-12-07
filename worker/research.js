@@ -74,7 +74,7 @@ export async function collectVisitResearch(topic, live, request = fetch, searchK
   }
   try {
     const query = new URLSearchParams({
-      action: 'query', prop: 'extracts', exintro: '1', explaintext: '1', exchars: '1800',
+      action: 'query', prop: 'extracts', exintro: '1', explaintext: '1', exchars: '1200',
       format: 'json', formatversion: '2', redirects: '1', titles: topic.slug
     });
     const endpoint = new URL('/w/api.php',origin);
@@ -91,7 +91,7 @@ export async function collectVisitResearch(topic, live, request = fetch, searchK
     const data = JSON.parse(await readLimited(response.body, maxBytes));
     const page = data.query?.pages?.[0];
     if (page?.missing || typeof page?.extract !== 'string' || page.extract.trim().length < 30) return fallback;
-    const text = page.extract.slice(0,1800).replace(/\s+/g, ' ').trim();
+    const text = page.extract.slice(0,1200).replace(/\s+/g, ' ').trim();
     const sentences = new Intl.Segmenter('en', { granularity: 'sentence' }).segment(text)[Symbol.iterator]();
     let segment = sentences.next().value?.segment ?? text;
     for (let i=0; i<topic.passage; i++) segment = sentences.next().value?.segment ?? segment;
