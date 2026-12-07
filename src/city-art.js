@@ -774,7 +774,7 @@ export function makeArt() {
   }
   // Rocky and Ricky are little robots now; see robot-art.js.
   const characters = characterKit({ customGeo, useTexture, glowTexture: softDot, own: m => { materials.set(Symbol(), m); return m; } });
-  const character = player => characters.eridian(player);
+  const character = player => characters.villager(player);
   const dog = () => characters.dachshund();
   function dogBowl() {
     const group = new THREE.Group();

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { pet, rocky } from './world-config.js';
+import { pet, rocky, rockyStyle } from './world-config.js';
 
 // Rocky is a cute, low-poly Eridian: a rounded pentagonal carapace, five stubby
 // jointed legs that also work as hands, and no face. Expressiveness comes from
@@ -104,157 +104,268 @@ export function characterKit({ customGeo, own, useTexture, glowTexture }) {
     }
   }
 
-  // Five stubby legs around a rounded pentagonal shell. One slightly lead-facing pair
-  // gives him a front, even though the body itself has no face.
-  function eridian(player = false) {
-    const shell = stone(player ? '#9aaec0' : rocky.stone);
-    const dark = stone(rocky.shade);
-    const trim = band(player ? '#64ecf5' : rocky.scarf);
-    const ventColor = player ? '#b9fbff' : rocky.vent;
-    const ventMat = glowing(ventColor);
+  // ---- Rocky, the cozy villager -------------------------------------------------------------
+  // A chibi Animal Crossing-style character: big rounded head, small round body, stubby limbs,
+  // dot eyes with a highlight, a tiny mouth and rosy cheeks. Two looks share one rig:
+  //   'cozy-villager'  - an original honey-coloured bear cub in his orange scarf.
+  //   'cozy-hailmary'  - a sandy pebble-skinned villager in an orange hoodie, with a pentagon shell
+  //                      backpack and a little glowing sprout on his head (a nod to Rocky the Eridian).
+  const RIM = '#a9c8ff';
+  function soft(color, glow = .1, rim = .3) {
+    const key = `soft${color}${glow}${rim}`;
+    if (!shared.has(key)) {
+      const m = new THREE.MeshStandardMaterial({ color, roughness: .82, metalness: 0, flatShading: true, emissive: color, emissiveIntensity: glow });
+      // A soft cool rim light so he never goes murky against the dark street.
+      m.onBeforeCompile = shader => {
+        shader.uniforms.rimColor = { value: new THREE.Color(RIM) };
+        shader.uniforms.rimPower = { value: rim };
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform vec3 rimColor;\nuniform float rimPower;')
+          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += rimColor * rimPower * pow(1.0 - saturate(dot(normalize(normal), normalize(vViewPosition))), 2.4);');
+      };
+      m.customProgramCacheKey = () => 'soft-rim';
+      shared.set(key, own(m));
+    }
+    return shared.get(key);
+  }
+  const flat = color => own(new THREE.MeshBasicMaterial({ color, toneMapped: false }));
+  const blob = (r, d = 2) => ball(r, d);
+  const box = (w, h, d) => cached(`bx${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d));
+  const arcGeo = (r, t, arc = Math.PI) => cached(`ar${r},${t},${arc}`, () => new THREE.TorusGeometry(r, t, 4, 10, arc));
+  const ringGeo = (r, t) => cached(`rg${r},${t}`, () => new THREE.TorusGeometry(r, t, 5, 12));
+
+  function villager(player = false) {
+    const A = rockyStyle === 'cozy-hailmary';
+    const orange = rocky.scarf;
+    const skinMat = soft(A ? '#cdb994' : '#eab67d');
+    const specks = soft('#b8a587');
+    const topMat = soft(A ? '#ff8a5c' : '#eab67d');
+    const topDark = soft(A ? '#e9693f' : orange);
+    const pantsMat = soft(A ? '#4a5594' : '#eab67d');
+    const shoeMat = soft(A ? '#f6ead6' : '#bb7b4c');
+    const creamMat = soft('#fff0d8', .3);
+    const pinkMat = soft('#ff9fb0', .5, .2);
+    const ink = flat('#2a1b26');
+    const white = flat('#ffffff');
+    const tint = player ? '#64ecf5' : orange;
+
     const group = new THREE.Group();
     const body = new THREE.Group();
     group.add(body);
     group.scale.setScalar(rocky.scale);
-    softShadow(group, 1.15, 1.15, .58);
+    softShadow(group, .85, .75, .55);
 
-    // Main shell, a slightly rounded pentagon, with a smaller cap and a glowing voice vent.
-    part(body, pent(.5, .56, .34), shell, [0, .6, 0]);
-    part(body, pent(.56, .58, .1), shell, [0, .42, 0]);
-    part(body, pent(.36, .44, .16), shell, [0, .82, 0]);
-    part(body, pent(.22, .3, .08), dark, [0, .92, 0]);
-    part(body, pent(.58, .6, .14), trim, [0, .56, 0]);
-    // A little scarf tail hanging off the band, so he still feels like Rocky.
-    part(body, tube(.035, .18, .022, 5), trim, [.2, .48, -.5], [.95, .35, 0]);
-    part(body, ball(.05, 1), trim, [.22, .4, -.58]);
-    // Craggy knobs on the pentagon's corners.
-    for (let i = 0; i < 5; i++) {
-      const a = -Math.PI / 2 + i * Math.PI * 2 / 5;
-      part(body, ball(.055, 0), dark, [Math.sin(a) * .5, .74, Math.cos(a) * .5]);
-    }
-    const head = new THREE.Group();
-    head.position.set(0, .98, 0);
-    body.add(head);
-    part(head, pent(.14, .2, .06), dark, [0, 0, 0]);
-    const vent = part(head, tube(.08, .06, .055, 5), ventMat, [0, .04, 0]);
-    vent.userData.keep = true;
-    const glow = halo(head, ventColor, [0, .1, 0], .55, .7);
-
-    // Legs sit between the pentagon's faces, two slightly forward so he has a facing.
-    const feet = [];
-    const hands = [];
-    const legAngles = [-36, 36, 108, 180, -108].map(d => d * Math.PI / 180);
-    for (const [i, angle] of legAngles.entries()) {
+    // Stubby legs, pivoting at the hip, with round little shoes.
+    const legs = [-1, 1].map(side => {
       const leg = new THREE.Group();
-      leg.position.set(Math.sin(angle) * .4, .46, Math.cos(angle) * .4);
-      leg.rotation.y = angle;
+      leg.position.set(side * .11, .22, 0);
       body.add(leg);
-      part(leg, ball(.1, 1), dark, [0, 0, 0]);
-      part(leg, tube(.07, .28, .09, 6), shell, [0, -.14, .01], [.25, 0, 0]);
-      const elbow = new THREE.Group();
-      elbow.position.set(0, -.28, .05);
-      elbow.rotation.x = .35;
-      leg.add(elbow);
-      part(elbow, ball(.08, 1), dark, [0, 0, 0]);
-      part(elbow, tube(.06, .26, .07, 6), shell, [0, -.14, 0]);
-      const hand = new THREE.Group();
-      hand.position.set(0, -.28, 0);
-      elbow.add(hand);
-      part(hand, ball(.055, 1), dark, [0, 0, 0]);
-      for (const spread of [-.45, 0, .45]) {
-        const finger = part(hand, cone(.028, .11, 3), dark, [Math.sin(spread) * .05, -.08, Math.cos(spread) * .02], [Math.PI, 0, spread]);
-        finger.userData.keep = true;
-      }
-      feet.push(leg);
-      hands.push(hand);
-      fuse(leg);
+      part(leg, cap(.075, .05, 3, 8), pantsMat, [0, -.07, 0]);
+      part(leg, blob(.105), shoeMat, [0, -.16, .035], null, [1, .62, 1.38]);
+      return leg;
+    });
+
+    // Small round body.
+    part(body, blob(.27), topMat, [0, .43, 0], null, [1.02, 1, .9]);
+    if (A) {
+      part(body, blob(.12), topDark, [0, .3, .2], null, [1.5, .6, .45]);                       // hoodie pocket
+      part(body, ringGeo(.2, .065), topDark, [0, .66, 0], [Math.PI / 2, 0, 0]);               // hood ring
+      part(body, blob(.2), topDark, [0, .6, -.17], null, [1.2, .85, .6]);                      // hood resting behind
+      for (const x of [-.045, .045]) part(body, tube(.012, .1, .012, 5), creamMat, [x, .54, .245]);
+    } else {
+      part(body, ball(.2, 2), creamMat, [0, .38, .1], null, [1.0, 1.08, .78]);                    // cream belly
+      part(body, blob(.075), skinMat, [0, .26, -.26], null, [1, 1, 1]);                        // tail
     }
 
-    const drink = part(body, tube(.09, .26, .11, 8), band('#bc8769'), [.42, .42, .42], [0, 0, -.19]);
-    const food = part(body, tube(.16, .11, .17, 8), band('#cd965c'), [.4, .38, .4]);
+    // Scarf: his trademark orange, now a chunky cosy one (the bear wears it; the hoodie villager has a tail of it).
+    if (!A) {
+      part(body, ringGeo(.225, .095), topDark, [0, .66, 0], [Math.PI / 2, 0, 0]);
+      part(body, cap(.065, .17, 3, 8), topDark, [.17, .5, .17], [-.2, 0, -.18], [1, 1, .65]);
+      part(body, tube(.07, .04, .045, 8), creamMat, [.19, .37, .18], [-.2, 0, -.18]);
+    } else {
+      part(body, ringGeo(.215, .04), soft(orange), [0, .7, 0], [Math.PI / 2, 0, 0]);
+    }
+
+    // Arms: sleeves swing from the shoulder, with a hand group at the end for carrying things.
+    const arms = [];
+    const hands = [];
+    for (const side of [-1, 1]) {
+      const arm = new THREE.Group();
+      arm.position.set(side * .27, .59, 0);
+      body.add(arm);
+      part(arm, cap(.07, .1, 3, 8), A ? topMat : skinMat, [0, -.11, 0]);
+      const hand = new THREE.Group();
+      hand.position.set(0, -.235, 0);
+      arm.add(hand);
+      part(hand, blob(.075, 1), A ? skinMat : creamMat, [0, 0, 0]);
+      arms.push(arm);
+      hands.push(hand);
+    }
+
+    // Head: big, round and gently faceted.
+    const head = new THREE.Group();
+    head.position.set(0, .91, 0);
+    body.add(head);
+    const HX = .36 * 1.1, HY = .36 * .96, HZ = .36;
+    part(head, blob(.36), skinMat, [0, 0, 0], null, [1.1, .96, 1]);
+    // Face: dot eyes with a highlight, a small smile, rosy cheeks.
+    const eyes = new THREE.Group();
+    eyes.position.set(0, A ? -.03 : .03, .345);
+    head.add(eyes);
+    for (const x of [-.15, .15]) {
+      part(eyes, blob(.05, 1), ink, [x, 0, 0], null, [.85, 1.25, .45]);
+      part(eyes, blob(.017, 0), white, [x + .014, .025, .02]);
+    }
+    const lids = new THREE.Group();
+    lids.position.set(0, A ? -.03 : .03, .35);
+    head.add(lids);
+    for (const x of [-.15, .15]) part(lids, arcGeo(.04, .011), ink, [x, .0, 0], [0, 0, Math.PI]);
+    lids.visible = false;
+    for (const x of [-1, 1]) {
+      const cheek = part(head, blob(.065, 1), pinkMat, [x * .235, A ? -.11 : -.08, .265], [0, x * .55, 0], [1.1, .68, .4]);
+      cheek.userData.keep = false;
+    }
+    if (A) {
+      part(head, arcGeo(.045, .011), ink, [0, -.155, .33], [0, 0, Math.PI]);
+    } else {
+      // Bear: round ears with pink insides, cream muzzle and a button nose.
+      for (const x of [-1, 1]) {
+        part(head, blob(.125), skinMat, [x * .27, .3, -.03], null, [1, 1, .6]);
+        part(head, blob(.075), soft('#f6a0a8', .4), [x * .27, .3, .03], null, [1, 1, .5]);
+      }
+      part(head, blob(.13), creamMat, [0, -.1, .3], null, [1.25, .85, .8]);
+      part(head, blob(.036, 1), soft('#4a3040', .1, .2), [0, -.045, .395], null, [1.3, .9, .9]);
+      part(head, arcGeo(.04, .01), ink, [0, -.122, .402], [0, 0, Math.PI]);
+    }
+
+    // Sprout vent + shell backpack: the hail-mary nods.
+    let ventGlow = null;
+    const ventMat = flat(rocky.vent);
+    const sprout = new THREE.Group();
+    sprout.position.set(0, .3, 0);
+    head.add(sprout);
+    if (A) {
+      let seed = 11;
+      const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      for (let i = 0; i < 24; i++) {
+        const th = rnd() * Math.PI * 2, ph = Math.acos(1 - rnd() * 1.5);
+        const d = new THREE.Vector3(Math.sin(ph) * Math.sin(th), Math.cos(ph), Math.sin(ph) * Math.cos(th));
+        if (d.z > .25 && d.y < .6) continue;
+        part(head, blob(.026 + rnd() * .014, 0), specks, [d.x * HX * .985, d.y * HY * .985, d.z * HZ * .985], null, [1, .7, 1]);
+      }
+      part(sprout, tube(.014, .13, .018, 5), skinMat, [0, .06, 0]);
+      for (const x of [-1, 1]) part(sprout, blob(.032, 0), soft('#cdbb9d'), [x * .035, .12, 0], [0, 0, x * .6], [1.4, .7, .8]);
+      const bulb = part(sprout, blob(.045, 1), ventMat, [0, .165, 0]);
+      bulb.userData.keep = true;
+      ventGlow = halo(sprout, rocky.vent, [0, .165, 0], .3, .6);
+      // Pentagon carapace backpack.
+      const shell = new THREE.Group();
+      shell.position.set(0, .45, -.3);
+      shell.rotation.x = -Math.PI / 2;
+      body.add(shell);
+      part(shell, pent(.11, .19, .15), soft('#b3a68e'), [0, 0, 0]);
+      part(shell, pent(.125, .15, .045), soft(orange), [0, .09, 0]);
+      part(shell, pent(.055, .075, .05), soft('#fff0d8', .3), [0, .125, 0]);
+      for (const x of [-1, 1]) part(body, cap(.035, .09, 3, 6), soft('#a89c86'), [x * .16, .5, -.2], [.3, 0, x * .5]);   // shoulder straps
+    } else {
+      sprout.visible = false;
+    }
+
+    // Things he carries: the shopping bag (one hand), chalk / cup / bowl (the other) and a guitar across his front.
     const bag = new THREE.Group();
-    hands[4].add(bag);
-    bag.position.set(0, -.08, .06);
-    bag.rotation.set(.2, 0, .15);
-    part(bag, tube(.09, .2, .1, 6), band('#9dff6a'), [0, 0, 0]);
-    part(bag, tube(.02, .04, .02, 6), band('#2d3c3a'), [0, .12, 0]);
-    part(bag, ball(.05, 1), fur('kibble', pet.tan, .6), [.03, .12, .02]);
+    hands[0].add(bag);
+    bag.position.set(0, -.04, .02);
+    part(bag, blob(.13, 1), soft('#9dff6a', .35), [0, -.14, 0], null, [.85, 1, .62]);
+    part(bag, box(.17, .035, .09), soft('#2d3c3a'), [0, -.01, 0]);
+    part(bag, blob(.055, 1), soft(pet.tan, .3), [.03, -.03, .02]);
     const chalk = new THREE.Group();
     hands[1].add(chalk);
-    chalk.position.set(0, -.08, .05);
-    part(chalk, tube(.02, .16, .016, 6), glowing('#fff6cf'), [0, 0, 0], [Math.PI / 2, 0, 0]);
+    chalk.position.set(0, -.01, .07);
+    part(chalk, cap(.014, .1, 2, 6), flat('#fff6cf'), [0, 0, 0], [Math.PI / 2, 0, 0]);
+    const drink = new THREE.Group();
+    hands[1].add(drink);
+    drink.position.set(0, .0, .06);
+    part(drink, tube(.05, .13, .06, 8), soft('#bc8769', .3), [0, 0, 0]);
+    part(drink, tube(.052, .02, .052, 8), soft('#fff0d8', .3), [0, .07, 0]);
+    const food = new THREE.Group();
+    hands[1].add(food);
+    food.position.set(0, -.01, .08);
+    part(food, tube(.1, .05, .075, 8), soft('#cd965c', .3), [0, 0, 0]);
+    part(food, tube(.08, .02, .08, 8), soft('#f1d3a1', .3), [0, .03, 0]);
     const guitar = new THREE.Group();
-    hands[1].add(guitar);
-    guitar.position.set(.04, -.08, .14);
-    guitar.rotation.set(1.0, .35, .15);
-    const wood = band('#c9783f');
-    part(guitar, tube(.13, .08, .13, 6), wood, [0, 0, 0], [Math.PI / 2, 0, 0], [1, .55, 1.15]);
-    part(guitar, tube(.09, .06, .09, 6), wood, [0, .18, 0], [Math.PI / 2, 0, 0], [1, .5, 1]);
-    part(guitar, tube(.02, .42, .02, 5), band('#4a3426'), [0, .46, 0]);
-    part(guitar, tube(.04, .06, .04, 5), band('#4a3426'), [0, .7, 0]);
+    guitar.position.set(.02, .36, .3);
+    guitar.rotation.z = .55;
+    body.add(guitar);
+    const wood = soft('#d98a4c', .3);
+    part(guitar, tube(.13, .06, .13, 8), wood, [0, 0, 0], [Math.PI / 2, 0, 0]);
+    part(guitar, tube(.09, .06, .09, 8), wood, [0, .17, 0], [Math.PI / 2, 0, 0]);
+    part(guitar, tube(.035, .02, .035, 8), soft('#2b2238', .1), [0, .06, .032], [Math.PI / 2, 0, 0]);
+    part(guitar, box(.045, .36, .035), soft('#5a3d2c', .2), [0, .43, 0]);
+    part(guitar, box(.085, .1, .04), soft('#5a3d2c', .2), [0, .66, 0]);
+    const quilt = { visible: false };
     drink.visible = food.visible = bag.visible = chalk.visible = guitar.visible = false;
-    for (const mesh of [drink, food]) mesh.userData.keep = true;
     fuse(body);
 
-    const restLift = 0;
-    const restTilt = .35;
-    function setLeg(leg, lift, reach = 0) {
-      leg.rotation.x = lift;
-      leg.children.forEach(child => { if (child.isGroup) child.rotation.x = restTilt + reach; });
-    }
-
+    const seed2 = Math.random() * 10;
+    const setArm = (arm, side, fwd, out = .12) => arm.rotation.set(-fwd, 0, side * out);
     function animate({ moving = false, pace = 9, elapsed = 0, still = false, hold = null, asleep = false, scribble = 0 } = {}) {
+      const t = elapsed + seed2;
+      quilt.visible = asleep;
       if (asleep) {
-        body.position.y = -.16;
-        body.rotation.set(.15, 0, .04);
-        head.rotation.set(.18, 0, 0);
-        for (const [i, leg] of feet.entries()) {
-          setLeg(leg, 1.35, .55);
-          leg.rotation.z = (i === 0 || i === 4 ? -1 : i === 1 || i === 2 ? 1 : 0) * .35;
-        }
+        // Tucked up on his back, hands on his tummy, eyes closed.
+        body.rotation.set(-Math.PI / 2, 0, 0);
+        body.position.set(0, still ? 0 : Math.sin(elapsed * 1.3) * .008, 0);
+        body.scale.set(1, 1, 1);
+        head.rotation.set(0, 0, .1);
+        for (const leg of legs) leg.rotation.set(0, 0, 0);
+        setArm(arms[0], -1, .75, -.3);
+        setArm(arms[1], 1, .75, -.3);
+        eyes.visible = false;
+        lids.visible = true;
+        sprout.rotation.z = 0;
         return;
       }
-      body.rotation.z = 0;
-      const swing = moving && !still ? Math.sin(elapsed * pace) : 0;
-      const bob = still ? 0 : moving ? Math.abs(swing) * .05 : Math.sin(elapsed * 1.7) * .02;
-      body.position.y = restLift + bob;
-      body.rotation.x = still ? 0 : moving ? swing * .05 : Math.sin(elapsed * .8) * .04;
-      body.rotation.y = still ? 0 : Math.sin(elapsed * .5) * .05;
-      head.rotation.set(still ? 0 : Math.sin(elapsed * .9) * .06, 0, 0);
-      for (const [i, leg] of feet.entries()) {
-        const phase = elapsed * pace + i * Math.PI * 2 / 2.5;
-        const step = moving && !still ? Math.sin(phase) : 0;
-        let lift = (moving ? .15 : 0) + step * (moving ? .45 : 0) + (still || !moving ? Math.sin(elapsed * 1.4 + i) * .025 : 0);
-        let reach = step * .2;
-        const isBag = hold === 'bag' && i === 4;
-        const isRight = (hold === 'chalk' || hold === 'guitar' || hold === 'drink' || hold === 'food') && i === 1;
-        if (isBag) { lift = .85; reach = .15; }
-        if (isRight) {
-          lift = hold === 'chalk' ? 1.05 + scribble * .2 : hold === 'guitar' ? .9 : .95;
-          reach = hold === 'chalk' ? scribble * .35 : .2;
-        }
-        if (hold === 'drink' && i === 1) {
-          const sip = elapsed % 8;
-          lift += sip < 1.8 && !still ? Math.sin(sip / 1.8 * Math.PI) * .35 : 0;
-        }
-        setLeg(leg, lift, reach);
-        leg.rotation.z = 0;
+      body.rotation.set(0, 0, 0);
+      eyes.visible = true;
+      lids.visible = false;
+      const sway = moving && !still ? Math.sin(elapsed * pace) : 0;
+      const bounce = still ? 0 : moving ? Math.abs(Math.cos(elapsed * pace)) * .07 : 0;
+      body.position.set(0, bounce, 0);
+      const breathe = still ? 0 : Math.sin(t * 1.9) * .014;
+      body.scale.set(1 - breathe * .5, 1 + breathe, 1 - breathe * .5);
+      body.rotation.z = moving ? sway * .06 : (still ? 0 : Math.sin(t * .7) * .015);
+      head.rotation.set(still ? 0 : Math.sin(t * .8) * .03, 0, moving ? -sway * .08 : (still ? 0 : Math.sin(t * .6) * .06));
+      legs[0].rotation.x = sway * .65;
+      legs[1].rotation.x = -sway * .65;
+      let l = [sway * .55 + .04, .12], r = [-sway * .55 + .04, .12];
+      if (!moving && !still) { l = [Math.sin(t * 1.1) * .05 + .03, .12]; r = [Math.sin(t * 1.1 + 1) * .05 + .03, .12]; }
+      setArm(arms[0], -1, l[0], l[1]);
+      setArm(arms[1], 1, r[0], r[1]);
+      if (hold === 'bag') setArm(arms[0], -1, .2 + (moving ? sway * .06 : 0), .08);
+      if (hold === 'chalk') setArm(arms[1], 1, 1.3 + scribble * .14, -.05 + scribble * .06);
+      if (hold === 'drink' || hold === 'food') {
+        const sip = elapsed % 8;
+        setArm(arms[1], 1, sip < 1.8 && !still ? 1.15 + Math.sin(sip / 1.8 * Math.PI) * .6 : 1.0, -.1);
+      }
+      if (hold === 'guitar') {
+        const strum = still ? 0 : Math.sin(elapsed * 9) * .1;
+        setArm(arms[0], -1, 1.0, .3);
+        setArm(arms[1], 1, 1.05 + strum, -.3);
+        body.rotation.z = still ? 0 : Math.sin(elapsed * 4) * .035;
+        head.rotation.z = still ? 0 : Math.sin(elapsed * 4 + 1) * .08;
+      }
+      // Blink every few seconds.
+      eyes.scale.y = !still && (t % 4.3) < .13 ? .12 : 1;
+      if (A) {
+        sprout.rotation.z = still ? 0 : (moving ? sway * .2 : Math.sin(t * 1.4) * .08);
+        ventGlow.material.opacity = (.55 + (still ? 0 : Math.sin(t * 2.2) * .15)) * (hold === 'guitar' ? 1.15 : 1);
       }
     }
-
-    const ventBright = new THREE.Color(ventColor);
-    const ventDim = ventBright.clone().multiplyScalar(.22);
     function rest(asleep) {
-      ventMat.color.copy(asleep ? ventDim : ventBright);
-      glow.material.opacity = asleep ? .1 : glow.userData.opacity;
+      if (A) ventGlow.material.opacity = asleep ? .15 : .6;
     }
 
-    // Dummy hooks so older pose code can be swapped gradually: two "arms" are
-    // just the front legs, "antenna" is the vent, "feet" are all five legs.
-    return {
-      group, body, head, feet, arms: [feet[4], feet[1]], antenna: head,
-      drink, food, bag, chalk, guitar, animate, rest
-    };
+    return { group, body, head, arms, legs, hands, drink, food, bag, chalk, guitar, animate, rest };
   }
 
   // A smoother black and tan miniature dachshund. Same rig as before (body, head,
@@ -339,5 +450,5 @@ export function characterKit({ customGeo, own, useTexture, glowTexture }) {
     return { group, body, head, ears, legs, tail, tongue, pickables, rest };
   }
 
-  return { eridian, dachshund };
+  return { villager, dachshund };
 }

@@ -418,20 +418,20 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
       const [bx,bz]=homeInterior.bed;
       indoorRocky.group.visible=true;
       // Flat on his back on top of the covers, head on the pillow, eyes dimmed to sleepy slits.
-      // Tucked up on the covers, legs folded under the carapace, vent dimmed.
-      indoorRocky.group.position.set(bx,.48,bz);
+      // Tucked up in bed on his back hands on his tummy, eyes closed.
+      indoorRocky.group.position.set(bx+.12,.8,bz);
       indoorRocky.group.rotation.set(0,Math.PI/2,0);
       indoorRocky.chalk.visible=false;
       indoorRocky.bag.visible=false;
       indoorRocky.drink.visible=false;
       indoorRocky.food.visible=false;
       indoorRocky.guitar.visible=false;
-      indoorRocky.animate({ asleep: true, elapsed, still: true });
+      indoorRocky.animate({ asleep: true, elapsed, still: reduced.matches });
       indoorRocky.rest(true);
       for(const [i,z] of bedZ.entries()) {
         const t=(sleepClock*.35+i/bedZ.length)%1;
         z.visible=true;
-        z.position.set(bx+t*.35,1.15+t*.7,bz+.2);
+        z.position.set(bx-.75+t*.3,1.45+t*.7,bz+.1);
         z.material.opacity=reduced.matches ? .85 : Math.sin(t*Math.PI);
         z.scale.setScalar(.2+t*.16);
       }

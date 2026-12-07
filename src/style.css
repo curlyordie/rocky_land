@@ -67,7 +67,7 @@ nav a.selected { background: #252c3b; border-color: #395360; color: var(--cyan) 
 .resident-main { display: flex; align-items: flex-start; gap: 11px; padding: 12px 12px 10px }
 .resident-portrait { width: 46px; height: 47px; flex: none; position: relative; overflow: hidden; border: 1px solid #76545d; border-radius: 6px; background: radial-gradient(ellipse at 48% 62%,#674162,#2d243a) }
 .portrait-robot { width: 100%; height: 100%; display: block; }
-.portrait-robot rect[fill="#7ef3ff"] { filter: drop-shadow(0 0 2px #7ef3ff); }
+.portrait-robot .glow { filter: drop-shadow(0 0 2px #7ef3ff); }
 .resident-copy { min-width: 0 }
 .resident-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 8px; color: #fff0e9; font-weight: 720; font-size: 15px }
 .resident-title span { font: 500 9px var(--mono); letter-spacing: .045em; color: var(--orange); text-transform: uppercase }
