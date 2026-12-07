@@ -121,7 +121,7 @@ This attempts a remote GitHub write. The command validates the exact generated b
 
 ## How Rocky learns
 
-- **What he studies.** Every 10 minutes he may take a research visit. The subject is picked from 11 areas (science, food, drinks, music, networks, history, nature, places, sport, tech, odd facts) with no theme favoured, and he never studies the same article twice while there is something new (`worker/topics.js`). About one visit in four opens a random Featured or Good Wikipedia article instead of a curated one.
+- **What he studies.** Every 10 minutes he may take a research visit, and a visit is a rabbit hole: a chain of 3 to 6 related Wikipedia articles (each found with "more like this" from the last; longer at the café or on a growing interest), then a change of tack to a fresh curiosity pick from an unrelated area. The first article is chosen one of five ways (`worker/topics.js`): from 16 curated subject areas, by following a link from something he liked, a random Featured/Good/any article, a keyword from one of his hobbies, or what the world is reading today. He never reads the same article twice while there is something new, and every pick records why (`rocky_research_log`). A visit makes at most 34 outside requests (the free plan allows 50) and Wikipedia lookups are capped at 3,500/day.
 - **Where it is saved.** The visit's headline note goes in `research`; every finding (including follow-ups) is also kept once per source URL in `knowledge`, along with how often he has recalled it. Fallback notes (when Wikipedia can't be reached) are never stored as knowledge.
 - **How it is used.** Chat searches all of `knowledge`, not just recent visits, and cites the source. Wikipedia lookups made for visitors are saved too. Brave results are never stored (their terms forbid it); research uses only free keyless Wikipedia.
 - Cloudflare Workers rejects `fetch(..., {redirect: 'error'})`, so use `'manual'` or `'follow'`.
@@ -137,29 +137,37 @@ Workers AI's free allocation is 10,000 neurons/day, reset 00:00 UTC ([pricing](h
 
 ## Interests and hobbies
 
-Every source Rocky saves gets tags (`rocky_tags`): one interest (a subject area) and up to two hobby tags (found by keywords in the title and text). A tag weighs 1 when he read it himself and 2 when a visitor's question led him there (including questions about things he already knew). Scores are the sum of weights with exponential decay (interests: 10-day half-life, hobbies: 21 days), so new curiosity overtakes old. A subject above 30% of his recent interest is held back when he picks what to study next; one that is growing gets a small boost and a deeper rabbit hole (3 related articles instead of 2, found with Wikipedia's "more like this" search).
+Every source Rocky saves gets tags (`rocky_tags`): one interest (a subject area) and up to two hobby tags (found by keywords in the title and text). A tag weighs 1 when he read it himself and 2 when a visitor's question led him there (including questions about things he already knew). Scores are the sum of weights with exponential decay (interests: 10-day half-life, hobbies: 21 days), so new curiosity overtakes old. A subject above 30% of his recent interest is held back when he picks what to study next; one that is growing gets a small boost and a longer rabbit hole.
 
-A **hobby** forms (and is then stored for good in `rocky_hobbies`) when a pastime reaches decayed weight 4 from at least 3 different sources. Hobbies fade to `lapsed` below 1.2 but are never deleted, and at most 5 are `active` at once. Hobbies: stargazing, birdwatching, cooking, brewing and tasting, listening to music, poking around history, hiking and exploring, tinkering with electronics, watching the ocean, gardening, watching sport, puzzles and paradoxes, armchair travel, light-spotting.
+A **hobby** forms (and is then stored for good in `rocky_hobbies`) when a pastime reaches decayed weight 4 from at least 3 different sources. Hobbies fade to `lapsed` below 1.2 but are never deleted, and at most 5 are `active` at once. Hobby ids: stargazing, birdwatching, cooking, brewing, music, history, hiking, tinkering, oceanwatching, gardening, watchingsport, puzzles, armchairtravel, sketching, wordplay, gaming, lightspotting.
 
-### `GET /api/rocky/interests` (public, CORS `*`, cached 30 s)
+The **Interests** tab (`/interests`, in the header) shows all of this live and refreshes every 30 seconds: what he is reading now and what he leans towards next, hobbies and how close each pastime is to becoming one, interests with trend and reads per day/week, and a feed of every article he chose and why.
+
+### `GET /api/rocky/interests` (public, CORS `*`, cached 30 s) — stable, additive changes only
 
 ```jsonc
 {
   "updatedAt": "2026-12-07T16:10:00.000Z",
-  "interests": [            // top 8, highest score first
+  "interests": [            // top 12, highest score first
     { "id": "science", "label": "science", "score": 7.4, "share": 0.31,   // share of total interest 0..1
       "sources": 9, "fromVisitors": 2, "trend": "rising",                  // rising | steady | fading
+      "studies24h": 4, "studies7d": 19,                                   // articles he read himself
       "lastLearnedAt": "…Z", "example": { "title": "Black hole", "url": "https://en.wikipedia.org/wiki/Black_hole" } } ],
   "hobbies": [              // formed hobbies, active first, strongest first
     { "id": "stargazing", "label": "stargazing", "activity": "lying on the roof looking for planets and stars",
-      "interest": "science", "strength": 5.2, "peak": 5.9, "status": "active",   // active | lapsed
+      "interest": "science", "strength": 5.2, "peak": 5.9, "sources": 7, "status": "active",   // active | lapsed
       "formedAt": "…Z", "lastActiveAt": "…Z",
       "drawIdeas": ["a ringed planet over the skyline", "…", "…"],               // good prompts for a drawing wall
       "evidence": [ { "title": "Pulsar", "url": "https://en.wikipedia.org/wiki/Pulsar" } ] } ],
+  "emerging": [ { "id": "puzzles", "label": "puzzles and paradoxes", "score": 3, "sources": 3, "needScore": 4, "needSources": 3, "progress": 0.75 } ],  // pastimes on the way to becoming hobbies
+  "now": { "reading": { "at": "…Z", "mode": "follow", "reason": "Followed a thread from “Pulsar”", "title": "…", "url": "…", "interest": "science", "interestLabel": "science" } /* or null */,
+           "next": { "id": "tech", "label": "how gadgets work" } /* or null */, "want": "…", "view": "…" },
+  "activity": { "studies24h": 37, "studies7d": 120, "lastStudiedAt": "…Z", "recentModes": { "follow": 20, "random": 3, "curated": 4, "search": 1, "trending": 2 } },
+  "feed": [ { "at": "…Z", "mode": "follow", "reason": "Followed a thread from “Pulsar”", "title": "Neutron star", "url": "…", "interest": "science", "interestLabel": "science" } ],  // newest 30 decisions; mode curated | follow | random | search | trending
   "recentTopics": [ { "title": "Pulsar", "url": "…", "interest": "science", "origin": "research", "learnedAt": "…Z" } ],  // newest 10; origin research | chat
   "stats": { "knowledge": 120, "research": 110, "chat": 10, "recalled": 4 },
-  "rules": { "interestHalfLifeDays": 10, "hobbyHalfLifeDays": 21, "hobbyFormScore": 4, "hobbyFormSources": 3, "maxActiveHobbies": 5 }
+  "rules": { "interestHalfLifeDays": 10, "hobbyHalfLifeDays": 21, "hobbyFormScore": 4, "hobbyFormSources": 3, "hobbyLapseScore": 1.2, "maxActiveHobbies": 5 }
 }
 ```
 
-Interest ids: science, cooking, coffee, music, networks, history, nature, places, sport, tech, oddities. Hobby ids are the keys of `hobbies` in `worker/interests.js`. Chat reads the same data: his active hobbies and top interests go into the prompt, and "what are your hobbies?" is answered from them.
+Interest ids: science, cooking, coffee, music, networks, history, nature, places, sport, tech, oddities, art, people, language, popculture, news (ids and labels are in `interestLabels`; new ones may be added). Hobby ids are the keys of `hobbies` in `worker/interests.js`. Chat reads the same data: his active hobbies and top interests go into the prompt, and "what are your hobbies?" is answered from them.
