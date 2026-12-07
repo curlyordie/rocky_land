@@ -120,7 +120,7 @@ test('provider failure is charged, pauses additional calls, and preserves resear
 });
 
 test('missing budget table prevents real AI and permits routine activity', async t => {
-  const now = Date.parse('2026-12-07T12:00:00Z');
+  const now = Date.parse('2026-12-07T12:10:00Z');
   t.mock.method(Date, 'now', () => now);
   const DB = databases.MISSING;
   let calls = 0;

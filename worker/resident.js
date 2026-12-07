@@ -50,6 +50,7 @@ const actions = {
   soup: { location:'kitchen', name:'Eating noodle soup', change:{fullness:48,hydration:15,energy:-3}, flavor:'Hot broth turns out to be a decent plan when I feel wrecked.' },
   burger: { location:'diner', name:'Eating a double burger and fries', change:{fullness:65,hydration:-8,energy:-17}, flavor:'The burger was great. The food coma is less impressive.' },
   beer: { location:'pub', name:'Having a beer', change:{hydration:-10,fullness:7,energy:-13,buzz:38}, flavor:'One beer in and everyone’s stories sound a little better, including mine.' },
+  draw: { location:'wall', name:'Drawing at Rocky’s Chalk Wall', change:{energy:-3}, flavor:'Chalk on my hands, a picture on the wall. Best way I know to think something through.' },
   coffee: { location:'diner', name:'Drinking a coffee', change:{hydration:4,fullness:3,energy:18}, flavor:'Good coffee. Still no substitute for an actual rest.' },
 };
 const limits = { dogFood: 12, treats: 8 };
@@ -110,6 +111,8 @@ export function planResident(previous, slot, { night = false, feeds } = {}) {
   } else if (pantry.dogFood <= 1 || (pantry.treats <= 0 && chosen>.5)) action='shop';
   else if (state.energy < 58 && chosen>.68) action='coffee';
   else if (state.buzz < 21 && state.energy>48 && state.hydration>53 && chosen>.78-Math.min(.16,state.interests.music*.008)) action='beer';
+  // Between needs and reading he likes to draw: roughly one free visit in four ends up at the chalk wall.
+  else if (state.energy > 42 && random(slot,71) > .74) action='draw';
   else action='study';
 
   const experience=actions[action];
@@ -117,7 +120,7 @@ export function planResident(previous, slot, { night = false, feeds } = {}) {
   const cafe=!experience && (random(slot,64)<.73 || base.experience?.action!=='study');
   const location=experience?.location ?? (cafe ? 'relay' : venues[interest]);
   if (action==='study' && interest===base.nextFocus) state.nextFocus=null;
-  if (experience) interest=({water:'networks',shop:'cooking',feed:'nature',sleep:'networks',soup:'cooking',burger:'cooking',beer:'music',coffee:'coffee'})[action];
+  if (experience) interest=({water:'networks',shop:'cooking',feed:'nature',sleep:'networks',soup:'cooking',burger:'cooking',beer:'music',coffee:'coffee',draw:'oddities'})[action];
   else state.recentInterests=[interest,...recent].slice(0,5);
   const want=experience?.name ?? `Look into ${names[interest]}`;
   return { state, location, interest, action, want, activity:experience?.name ?? `Looking into ${names[interest]}` };

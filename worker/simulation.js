@@ -3,6 +3,7 @@ import { artifactFor } from './artifacts.js';
 import { operator } from './operator.js';
 import { pickTopic, studyVisit } from './research.js';
 import { ensureKnowledge, researchStatements } from './memory.js';
+import { chooseSubject, drawingStatements, ensureDrawings, makeDrawing, recentDrawings, recentReading } from './drawings.js';
 import { selectable } from './topics.js';
 import { availability, paused, prepareChatLedger, runModel, structuredValue, totalUsed, validPolicy } from './ai.js';
 import { claimFeeds, disposition, interestsLabel, pendingFeeds, planResident, remember, residentMemory } from './resident.js';
@@ -132,6 +133,15 @@ export async function runTick(env, timestamp) {
   const fact = session?.findings[0] ?? null;
   const evidence = session?.findings.find(item=>!item.fixture) ?? fact;
   const resident = remember(plan,evidence,session);
+  // Drawing costs nothing: the picture is procedural line art picked from what he has been reading about.
+  let drawing = null;
+  if (plan.action==='draw' && await ensureDrawings(db)) {
+    const [reading, drawn] = await Promise.all([recentReading(db), recentDrawings(db)]);
+    drawing = makeDrawing(chooseSubject({ slot:tick.slot, reading, drawn,
+      interests:Object.entries(resident.interests).filter(([key])=>selectable.includes(key)).sort((a,b)=>b[1]-a[1]).map(([key])=>interestsLabel(key)) }),tick.slot);
+    resident.view = drawing.caption;
+    resident.experience = { ...resident.experience, activity:`Drawing ${drawing.topic} on the Chalk Wall`, drawing:{ topic:drawing.topic, motif:drawing.motif } };
+  }
   const decision = await decide(env,tick,resident,session);
   if (decision?.reflection) {
     resident.view=decision.reflection;
@@ -155,7 +165,7 @@ export async function runTick(env, timestamp) {
     choice: Math.floor(resident.interests[plan.interest]+30)%3
   } : null;
   // Nobody paints or composes in their sleep.
-  const output = plan.action==='sleep' ? null : decision ?? localProject;
+  const output = plan.action==='sleep' || drawing ? null : decision ?? localProject;
   if (output?.kind==='diary') {
     const entry = env.AI_MODE==='mock' ? diaryLines[output.choice] : resident.view;
     add('INSERT INTO diary VALUES (?, ?)',entry);
@@ -170,6 +180,10 @@ export async function runTick(env, timestamp) {
       kind=output.kind;
       sentence=rocky.name + ' made “' + artifact.title + '.” ' + resident.view;
     }
+  }
+  if (drawing) {
+    changes.push(...drawingStatements(db,tick.slot,drawing));
+    sentence = `Drawing ${drawing.topic} at the Chalk Wall. ${drawing.caption}`;
   }
   if (session && await ensureKnowledge(db)) changes.push(...researchStatements(db,session.findings,plan.interest,tick.slot));
   if (feeds.last) changes.push(claimFeeds(db,tick.slot,feeds.last));
