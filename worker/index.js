@@ -9,6 +9,7 @@ import { readLimited } from './limits.js';
 import { GALLERY_LIMIT } from '../src/drawings.js';
 import { listDrawings } from './drawings.js';
 import { visitorKey } from './chat.js';
+import { MEDIA_CRON, mediaRoutes, mediaUpkeep } from './media.js';
 
 const safety = {
   'X-Content-Type-Options': 'nosniff',
@@ -49,6 +50,8 @@ async function cityReport(db) {
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
+    const media = await mediaRoutes(request, env);
+    if (media) return media;
     if (!pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
     if (pathname === '/api/chat') {
       try {
@@ -130,6 +133,7 @@ export default {
   },
   scheduled(event, env, ctx) {
     event.noRetry();
-    ctx.waitUntil(runTick(env, event.scheduledTime));
+    // The second cron files Rocky's drawings as PNGs on its own CPU budget; the first runs his world.
+    ctx.waitUntil(event.cron === MEDIA_CRON ? mediaUpkeep(env) : runTick(env, event.scheduledTime));
   }
 };

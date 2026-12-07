@@ -17,6 +17,7 @@
     "publish": "node scripts/publish.js"
   },
   "dependencies": {
+    "@breezystack/lamejs": "1.2.7",
     "@fontsource-variable/space-grotesk": "5.2.10",
     "@fontsource/ibm-plex-mono": "5.2.7",
     "lucide-react": "0.555.0",

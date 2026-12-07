@@ -37,7 +37,7 @@ export const hobbies = {
   brewing: { label: 'brewing and tasting', activity: 'comparing coffees and teas like a very small expert', interest: 'coffee',
     words: /\b(coffee|espresso|brew\w*|roast\w*|tea|whisk\w+|wine|beer|cocktails?|distill\w*|caffeine|drinks?)\b/gi,
     draws: ['a cup of coffee with a tiny storm in it', 'a row of mismatched mugs', 'steam curling into a question mark'] },
-  music: { label: 'listening to music', activity: 'working out what makes a groove land', interest: 'music',
+  music: { label: 'making and listening to music', activity: 'working out what makes a groove land, and writing short tunes about whatever he has been reading', interest: 'music',
     words: /\b(music\w*|songs?|melod\w+|rhythms?|jazz|blues|instruments?|guitars?|drums?|orchestra\w*|synthesi\w+|bands?|chords?|concerts?|vinyl|singers?)\b/gi,
     draws: ['a sound wave shaped like a skyline', 'a drum kit in the rain', 'a band under one streetlight'] },
   history: { label: 'poking around history', activity: 'collecting odd details from the past', interest: 'history',

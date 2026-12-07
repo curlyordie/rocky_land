@@ -810,8 +810,18 @@ export function makeArt() {
     chalk.position.set(.44,.74,.2);
     body.add(chalk);
     block(chalk,'#fff6cf',0,0,.08,.05,.05,.24,true);
-    drink.visible=food.visible=bag.visible=chalk.visible=false;
-    return { group, body, feet, drink, food, bag, chalk };
+    // A little guitar, only shown while he is composing.
+    const guitar=new THREE.Group();
+    guitar.position.set(.4,.62,.3);
+    guitar.rotation.z=-.7;
+    body.add(guitar);
+    block(guitar,'#c9783f',0,0,0,.26,.3,.07);
+    block(guitar,'#c9783f',0,.24,0,.18,.2,.07);
+    block(guitar,'#2b2238',0,.1,.04,.07,.07,.02);
+    block(guitar,'#4a3426',0,.62,0,.05,.5,.05);
+    block(guitar,'#4a3426',0,.92,0,.09,.12,.05);
+    drink.visible=food.visible=bag.visible=chalk.visible=guitar.visible=false;
+    return { group, body, feet, drink, food, bag, chalk, guitar };
   }
   // Rocky's black and tan dachshund. Long, low and built from the same flat-shaded blocks as the city.
   function dog() {
@@ -897,7 +907,7 @@ export function makeArt() {
     if (!spriteTextures[kind]) {
       const canvas = Object.assign(document.createElement('canvas'), { width: 64, height: 64 });
       const ctx = canvas.getContext('2d');
-      ctx.shadowColor = kind === 'heart' ? '#ff5c8a' : '#ffe28a';
+      ctx.shadowColor = kind === 'heart' ? '#ff5c8a' : kind === 'note' ? '#8ffcd0' : '#ffe28a';
       ctx.shadowBlur = 8;
       ctx.fillStyle = kind === 'heart' ? '#ff6f98' : '#ffe28a';
       ctx.beginPath();
@@ -908,6 +918,12 @@ export function makeArt() {
         ctx.fillStyle = '#cfe3ff';
         ctx.shadowColor = '#8fb8ff';
         ctx.fillText('Z',32,34);
+      } else if (kind === 'note') {
+        ctx.font = '900 50px system-ui';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#b8ffe2';
+        ctx.fillText('\u266a',32,34);
       } else if (kind === 'heart') {
         ctx.moveTo(32,52);
         ctx.bezierCurveTo(6,34,8,12,24,12);

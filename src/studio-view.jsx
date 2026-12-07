@@ -1,0 +1,90 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowDownToLine, Music2, Palette } from 'lucide-react';
+import { masterPendingTunes } from './mastering.js';
+
+const when = value => {
+  const date = new Date(String(value).replace(' ', 'T') + (String(value).endsWith('Z') ? '' : 'Z'));
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+};
+const length = seconds => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
+
+export function useGallery() {
+  const [state, setState] = useState({ data: null, error: false });
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer;
+    async function refresh() {
+      try {
+        const response = await fetch('/api/rocky/gallery', { signal: controller.signal });
+        if (!response.ok) throw new Error('Studio request failed');
+        const data = await response.json();
+        if (controller.signal.aborted) return;
+        setState({ data, error: false });
+        // Tunes still waiting for their MP3 are finished here too, then the list refreshes.
+        if (data.tunes.some(tune => !tune.ready)) masterPendingTunes();
+      } catch (error) {
+        if (!controller.signal.aborted) setState(previous => ({ ...previous, error: true }));
+      } finally {
+        if (!controller.signal.aborted) timer = setTimeout(refresh, 20000);
+      }
+    }
+    const onReady = () => { clearTimeout(timer); refresh(); };
+    window.addEventListener('rocky:tune-ready', onReady);
+    refresh();
+    return () => { controller.abort(); clearTimeout(timer); window.removeEventListener('rocky:tune-ready', onReady); };
+  }, []);
+  return state;
+}
+
+function Tune({ tune }) {
+  const audio = useRef(null);
+  return <article className="tune-card">
+    <div className="tune-head"><span className="tune-icon"><Music2 size={18}/></span>
+      <div><h3>{tune.title}</h3>
+        <p className="tune-meta">{tune.mood} · {tune.musicalKey} · {tune.tempo} bpm · {length(tune.seconds)} · {when(tune.createdAt)}</p></div></div>
+    <p className="tune-why">{tune.why}</p>
+    {tune.ready
+      ? <div className="tune-play">
+          <audio ref={audio} controls preload="none" src={tune.mp3} aria-label={`Play ${tune.title}`}
+            onPlay={event => document.querySelectorAll('.tune-card audio').forEach(other => { if (other !== event.currentTarget) other.pause(); })}/>
+          <a className="download" href={tune.download} download aria-label={`Download ${tune.title} as MP3`} title="Download MP3"><ArrowDownToLine size={19}/></a>
+        </div>
+      : <p className="tune-wait">Recording the MP3… this page will finish it in a moment.</p>}
+  </article>;
+}
+
+export function StudioView() {
+  const { data, error } = useGallery();
+  const tunes = data?.tunes ?? [], drawings = data?.drawings ?? [];
+  return <>
+    <header className="page-intro inner"><div className="ui-label"><Palette size={15}/> Rocky’s studio</div>
+      <h1>Studio</h1>
+      <p>Everything he makes is kept as a file: chalk drawings as PNG, tunes as MP3. Play them or save them.</p></header>
+    {error && !data && <div className="empty">The studio won’t load right now. Try again in a moment.</div>}
+    {!data && !error && <div className="empty">Opening the studio…</div>}
+    {data && <>
+      <h2 className="mind-heading"><Music2 size={15}/> Tunes <small className="count">{data.totals.tunes} so far · up to {data.limits.tunesPerDay} a day</small></h2>
+      {tunes.length ? <div className="tune-list">{tunes.map(tune => <Tune key={tune.id} tune={tune}/>)}</div>
+        : <div className="empty">He hasn’t composed anything yet. Every few hours, on a free visit, he might.</div>}
+      <h2 className="mind-heading"><Palette size={15}/> Drawings <small className="count">{data.totals.drawings} saved as PNG</small></h2>
+      {drawings.length ? <div className="drawing-grid">{drawings.map(item => <article className="drawing-card" key={item.id}>
+        <a href={item.png} target="_blank" rel="noopener noreferrer" aria-label={`Open the drawing of ${item.topic}`}>
+          <img src={item.png} width="500" height="320" loading="lazy" decoding="async" alt={`Rocky’s chalk drawing of ${item.topic}`}/></a>
+        <div className="drawing-info"><div><h3>{item.topic}</h3><p>{item.why ?? item.caption}</p><small>{when(item.createdAt)}</small></div>
+          <a className="download" href={item.download} download aria-label={`Download the drawing of ${item.topic} as PNG`} title="Download PNG"><ArrowDownToLine size={19}/></a></div>
+      </article>)}</div> : <div className="empty">Nothing on the wall yet.</div>}
+    </>}
+  </>;
+}
+
+// A small card for the Interests tab: how much he has made, and a way into the studio.
+export function StudioTeaser({ Link }) {
+  const { data } = useGallery();
+  if (!data) return null;
+  const latest = data.tunes[0];
+  return <section className="studio-teaser" aria-label="What he has made">
+    <div><span className="ui-label"><Music2 size={13}/> What he makes</span>
+      <p>{data.totals.drawings} chalk drawings (PNG) and {data.totals.tunes} tunes (MP3){latest && <> · latest tune “{latest.title}”</>}</p></div>
+    <Link to="studio" className="download-link">Open the studio</Link>
+  </section>;
+}

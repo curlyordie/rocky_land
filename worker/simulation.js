@@ -9,6 +9,7 @@ import { selectable } from './topics.js';
 import { affinity, cachedProfile, classifyArea, ensureInterests, logStatements, noteLearning } from './interests.js';
 import { availability, neuronsFor, paused, prepareChatLedger, runModel, structuredValue, totalUsed, validPolicy } from './ai.js';
 import { claimFeeds, disposition, interestsLabel, pendingFeeds, planResident, remember, residentMemory } from './resident.js';
+import { planTune } from './music.js';
 import { cityStep, loadBuildings, placeName, visitable } from './city.js';
 
 export const SLOT_MS = 600000;
@@ -162,6 +163,13 @@ export async function runTick(env, timestamp) {
     resident.view = drawing.caption;
     resident.experience = { ...resident.experience, activity:`Drawing ${drawing.topic} on the Chalk Wall`, drawing:{ topic:drawing.topic, motif:drawing.motif } };
   }
+  // Now and then, on an awake study or drawing visit, he writes a short tune about what he is into. Costs no neurons and is
+  // limited to a few a day (worker/music.js). The score is stored here; a browser masters it to MP3 afterwards.
+  let tune = null;
+  if (['study','draw'].includes(plan.action)) {
+    tune = await planTune(db,{ slot:tick.slot, now:tick.slot*SLOT_MS, profile }).catch(error=>{ console.warn('Tune skipped',error?.message); return null; });
+    if (tune) resident.experience = { ...resident.experience, composing:{ title:tune.title, interest:tune.interest, mood:tune.mood } };
+  }
   const decision = plan.action==='sleep' ? null : await decide(env,tick,resident,session);
   if (decision?.reflection) {
     resident.view=decision.reflection;
@@ -205,6 +213,10 @@ export async function runTick(env, timestamp) {
   if (drawing) {
     changes.push(...drawingStatements(db,tick.slot,drawing));
     sentence = `Drawing ${drawing.topic} at the Chalk Wall. ${drawing.caption}`;
+  }
+  if (tune) {
+    changes.push(tune.statement);
+    sentence += ` He also wrote a tune, “${tune.title}”.`;
   }
   if (session && await ensureKnowledge(db)) changes.push(...researchStatements(db,session.findings,topicKind==='curated' ? plan.interest : null,tick.slot));
   if (session && await ensureInterests(db)) changes.push(...logStatements(db,tick.slot,session.findings,topicKind==='curated' ? plan.interest : null));

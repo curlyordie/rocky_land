@@ -58,6 +58,9 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   const houseZ=Array.from({length:3},()=>art.reactionSprite('z'));
   const bedZ=Array.from({length:3},()=>art.reactionSprite('z'));
   city.add(...houseZ);
+  // While he composes, a little guitar and a few music notes drift up from Rocky.
+  const noteSprites=Array.from({length:3},()=>art.reactionSprite('note'));
+  resident.group.add(...noteSprites);
   let bedtime='awake';
   let boot=true;
   let tuckWait=0;
@@ -378,11 +381,25 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     }
     return true;
   }
+  // Composing: a tune from this visit's score is in the Studio. He strums while he is awake and the visit's tune is his latest.
+  function updateComposing() {
+    const playing=!!residentState?.experience?.composing && bedtime==='awake';
+    resident.guitar.visible=playing;
+    for(const [i,note] of noteSprites.entries()) {
+      note.visible=playing;
+      if(!playing) continue;
+      const t=reduced.matches ? (i+1)/4 : (elapsed*.35+i/noteSprites.length)%1;
+      note.position.set(.3+Math.sin(t*6+i*2)*.28,1.75+t*.9,.25);
+      note.material.opacity=Math.sin(t*Math.PI);
+      note.scale.setScalar(.28+t*.12);
+    }
+  }
   function updateResident(dt) {
     const moving=advance(resident,npcRoute,dt*(changing ? 2.4 : 1.63),.10);
     updateBedtime(dt);
     updateFeeding(dt,moving);
     const drawing=updateDrawing(dt,moving);
+    updateComposing();
     if(!npcRoute.length && bedtime==='awake' && !drawing && !(action()==='feed' && location==='home')) {
       if(changing) {
         changing=false;
