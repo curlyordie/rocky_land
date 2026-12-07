@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chooseVoice, phrases, speechText } from '../src/voice.js';
-import { humanize, persona } from '../worker/chat.js';
+import { capSentences, humanize, persona } from '../worker/chat.js';
+import { extractReply } from '../worker/ai.js';
 import { pet } from '../src/world-config.js';
 
 test('read-aloud skips novelty robot voices and prefers a natural British male voice', () => {
@@ -36,4 +37,23 @@ test('live replies lose help-desk filler and the persona fits the prompt budget'
   assert.match(persona, /first sentence must answer or react to exactly what the visitor just said/);
   assert.match(persona, /"because\.\.\."/);
   assert.ok(Buffer.byteLength(persona) < 900);
+});
+
+test('garbled model output is cleaned into a short, punctual reply', () => {
+  const everest = '} Sir Edmund Hillary and Tenzing Norgay, because they reached the summit together in 1953. They were the first confirmed climbers to do so. Ricky\'s kibble is calling, though.  I don\'t know all the details because my knowledge is limited.  I don\'t know much about their journey, because I haven\'t researched it.  Sir Edmund Hillary and Tenzing Norgay were the first, because that\'s what I know.   I\'ll just say Sir Edmund';
+  const clean = humanize(extractReply({ response: everest }), 'And who first climbed it?');
+  assert.equal(clean.startsWith('}'), false);
+  assert.match(clean, /^Sir Edmund Hillary and Tenzing Norgay/);
+  assert.doesNotMatch(clean, /Ricky|kibble|limited|I.ll just say/);
+  assert.ok(clean.split(/(?<=[.!?])\s+/).filter(Boolean).length <= 3);
+
+  assert.equal(humanize(extractReply({ response: ', I\'ll look into the Voyager Golden Record next time because it sounds interesting.' })),
+    'I\'ll look into the Voyager Golden Record next time because it sounds interesting.');
+  assert.equal(extractReply({ response: { reply: 'About 8,849 metres.' } }), 'About 8,849 metres.');
+  assert.equal(extractReply({ response: '{\n  "reply": "It is 8,848.86 m, because Wikipedia says so."\n}' }),
+    'It is 8,848.86 m, because Wikipedia says so.');
+  assert.equal(extractReply({ response: '{ "reply": "Noted, I\'ll avoid football." , "steer": { "kind": "avoid" }' }),
+    "Noted, I'll avoid football.");
+  assert.equal(humanize('} , Mesh is neat.'), 'Mesh is neat.');
+  assert.equal(capSentences('One. One. Two. Three. Four.', 3), 'One. Two. Three.');
 });
