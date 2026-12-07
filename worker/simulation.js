@@ -1,7 +1,9 @@
 import { landmarks, lessonAt, rocky } from '../src/world-config.js';
 import { artifactFor } from './artifacts.js';
 import { operator } from './operator.js';
-import { studyVisit, topicAt } from './research.js';
+import { pickTopic, studyVisit } from './research.js';
+import { ensureKnowledge, researchStatements } from './memory.js';
+import { selectable } from './topics.js';
 import { availability, paused, prepareChatLedger, runModel, structuredValue, totalUsed, validPolicy } from './ai.js';
 import { disposition, interestsLabel, planResident, remember, residentMemory } from './resident.js';
 
@@ -120,9 +122,12 @@ export async function runTick(env, timestamp) {
   ).bind(tick.slot,tick.location,tick.time,tick.slot).first();
   if (!claim) return false;
 
-  const topic = topicAt(tick.location,tick.slot,undefined,plan.interest);
   const studies = plan.action==='study' || env.AI_MODE==='mock';
-  const session = studies ? await studyVisit(env,topic,plan) : null;
+  let session = null;
+  if (studies) {
+    const { topic, seen } = await pickTopic(db,tick.slot,plan);
+    session = await studyVisit(env,topic,plan,fetch,seen);
+  }
   const fact = session?.findings[0] ?? null;
   const evidence = session?.findings.find(item=>!item.fixture) ?? fact;
   const resident = remember(plan,evidence,session);
@@ -135,7 +140,7 @@ export async function runTick(env, timestamp) {
     }
   }
   if (decision?.kind==='research') {
-    const alternatives=Object.keys(resident.interests).filter(interest=>interest!==plan.interest);
+    const alternatives=selectable.filter(interest=>interest!==plan.interest);
     resident.nextFocus=decision.choice===0 ? plan.interest : alternatives[tick.slot%alternatives.length];
     resident.want=`Look further into ${interestsLabel(resident.nextFocus)}.`;
   }
@@ -164,6 +169,7 @@ export async function runTick(env, timestamp) {
       sentence=rocky.name + ' made “' + artifact.title + '.” ' + resident.view;
     }
   }
+  if (session && await ensureKnowledge(db)) changes.push(...researchStatements(db,session.findings,plan.interest,tick.slot));
   add('INSERT INTO resident_memory VALUES (?, ?)',JSON.stringify(resident));
   add('INSERT INTO activity VALUES (?, ?, ?)',kind,sentence);
   await db.batch(changes);

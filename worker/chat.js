@@ -2,6 +2,7 @@ import { cityLocation, landmarks, pet } from '../src/world-config.js';
 import { availability, paused, prepareChatLedger, runModel, structuredValue, totalUsed, validPolicy } from './ai.js';
 import { readLimited } from './limits.js';
 import { operator } from './operator.js';
+import { learnFromChat, markRecalled, recallKnowledge } from './memory.js';
 import { publicResident, recentSessions, residentMemory } from './resident.js';
 import { searchWeb, wantsWeb } from './websearch.js';
 
@@ -59,10 +60,14 @@ async function knowledge(db, question, context) {
   const resident = publicResident(await residentMemory(db));
   const query = [...new Set(words(question + ' ' + context))];
   const sessions = await recentSessions(db,recent.results.map(note=>note.slot));
-  const notes = recent.results.flatMap(note=>{
+  const latest = recent.results.flatMap(note=>{
     const session = sessions.get(note.slot);
     return session ? session.findings.map(finding=>({...finding,location:note.location,session})) : [note];
   });
+  // Everything he has ever learned is searchable, not just the last few hours of visits.
+  const remembered = await recallKnowledge(db, query);
+  const known = new Set(latest.map(note=>note.url));
+  const notes = [...latest, ...remembered.filter(note=>!known.has(note.url))];
   const scores = notes.map(note => {
     const related = landmarks[cityLocation(note.location)];
     const title = (note.source + ' ' + (related ? related.name + ' ' + related.subject : '')).toLowerCase();
@@ -72,7 +77,9 @@ async function knowledge(db, question, context) {
   const best = scores.indexOf(Math.max(0, ...scores));
   const explicit = best !== -1 && scores[best] > 0;
   const general = /^(hi|hey|hello)\b|\blearn(?:ed|t|ing)?\b|research|thinking|working on|what are you doing|latest|notes|what did you find|tell me something|what.*study/i.test(question);
-  return { place, resident, note: explicit ? notes[best] : general ? notes[0] : null, general, explicit };
+  const note = explicit ? notes[best] : general ? notes[0] : null;
+  if (explicit) await markRecalled(db, note.url);
+  return { place, resident, note, general, explicit };
 }
 
 const citation = note => note ? { title: note.source, url: note.url, fromWeb: !note.fixture } : null;
@@ -175,7 +182,10 @@ export async function answerChat(request, env) {
   let fallback = notebookReply(info,question);
   const day0 = new Date(Date.now()).toISOString().slice(0,10);
   const web = !aboutDog(question) && wantsWeb(question, info) ? await searchWeb(env, question, { visitor: await visitorKey(request, day0) }) : { results: [] };
-  if (web.results.length) fallback = webReply(web.results);
+  if (web.results.length) {
+    fallback = webReply(web.results);
+    await learnFromChat(env.DB, web.results);
+  }
   if (availability(env) !== 'ready') return fallback;
 
   const now = new Date(Date.now());

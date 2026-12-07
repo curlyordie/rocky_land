@@ -1,5 +1,5 @@
 export const operator = Object.freeze({
-  personality: 'Edgy and dry, but curious enough to challenge his tastes. Finds inspirational slogans and baking culture corny at first. Reads widely and revises his opinions when something earns it.',
+  personality: 'Edgy and dry, endlessly curious about everything: science, history, nature, places, sport, food, music, gadgets and odd facts. Reads widely, jumps between subjects, and revises his opinions when something earns it.',
   actions: ['walk', 'diary', 'research', 'art', 'midi', 'score'],
   decisionMinutes: 120,
   dailyNeurons: 8000,
