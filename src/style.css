@@ -375,4 +375,4 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 21px; 
 .rocky-plaque p { margin:0 0 6px; font-size:13px; line-height:1.45 }
 .rocky-plaque small { opacity:.75; font-size:12px }
 .place-rocky .destination-icon { color:var(--place) }
-@media (max-width: 700px) { .rocky-plaque { left:10px; right:10px; top:auto; bottom:210px; max-width:none } }
+@media (max-width: 700px) { .rocky-plaque { left:10px; right:10px; top:250px; bottom:auto; max-width:none; padding:9px 11px } .rocky-plaque h3 { font-size:15px } .rocky-plaque p { font-size:12px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden } }
