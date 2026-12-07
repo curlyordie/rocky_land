@@ -33,5 +33,6 @@ test('live replies lose help-desk filler and the persona fits the prompt budget'
   assert.equal(humanize('Great question! Mesh is neat. Let me know if you want more.'), 'Mesh is neat.');
   assert.equal(humanize('As an AI, I don’t eat. Burgers look fun though.'), 'I don’t eat. Burgers look fun though.');
   assert.match(persona, new RegExp(pet.name));
-  assert.ok(Buffer.byteLength(persona) < 450);
+  assert.match(persona, /First answer the visitor's actual question/);
+  assert.ok(Buffer.byteLength(persona) < 440);
 });
