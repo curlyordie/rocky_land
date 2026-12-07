@@ -147,11 +147,11 @@ const budgetSchema = `CREATE TABLE IF NOT EXISTS research_budget (
   PRIMARY KEY(utc_day,provider)
 )`;
 
-export async function reserveLookup(db, provider) {
-  const cap=provider==='web' ? 8 : provider==='wiki' ? 36 : 0;
-  if (!cap) return false;
+export async function reserveBudget(db, provider, cap, period = 'day') {
+  if (!provider || !Number.isSafeInteger(cap) || cap < 1) return false;
+  const key = period === 'month' ? "strftime('%Y-%m','now')" : "date('now')";
   const statement=()=>db.prepare(`
-    INSERT INTO research_budget (utc_day,provider,used) VALUES (date('now'),?,1)
+    INSERT INTO research_budget (utc_day,provider,used) VALUES (${key},?,1)
     ON CONFLICT(utc_day,provider) DO UPDATE SET used=used+1 WHERE used < ?
     RETURNING used
   `).bind(provider,cap).first();
@@ -166,6 +166,10 @@ export async function reserveLookup(db, provider) {
       return false;
     }
   }
+}
+
+export function reserveLookup(db, provider) {
+  return reserveBudget(db, provider, provider==='web' ? 8 : provider==='wiki' ? 36 : 0);
 }
 
 export async function studyVisit(env, topic, plan, request = fetch) {
