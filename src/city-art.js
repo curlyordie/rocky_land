@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { district, kennel as kennelSpot, landmarks, pet, rocky } from './world-config.js';
+import { district, kennel as kennelSpot, landmarks, pet, rocky, wallLayout } from './world-config.js';
 
 const unit = new THREE.BoxGeometry();
 const circle = new THREE.CircleGeometry(1, 32);
@@ -252,8 +252,55 @@ export function makeArt() {
     sign(group,pet.name.toUpperCase(),'',pet.tan,0,.553,d/2+.03,.4,.085);
     glow(parent,'#ffc36b',x,z+kennelSpot.facing*.55,2.2,.22);
   }
+  // A drawable surface: a canvas that the scene repaints, shown on a flat lit plane.
+  function screen(width, height) {
+    const canvas = Object.assign(document.createElement('canvas'), { width, height });
+    const texture = useTexture(canvas);
+    const material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false });
+    materials.set(Symbol(), material);
+    return { canvas, texture, material };
+  }
+  // Rocky's Chalk Wall: a long slate wall at the end of the avenue. The big board shows what he is drawing, the framed
+  // panel beside it holds his older pictures, and both are canvases repainted by the scene.
+  let wallScreens = null;
+  function chalkWall(parent, place) {
+    const [x,z] = place.center;
+    const [w,d,h] = place.size;
+    const group = new THREE.Group();
+    group.position.set(x,0,z);
+    group.rotation.y = place.front[1] < 0 ? Math.PI : 0;
+    parent.add(group);
+    const front = d/2;
+    block(group,'#1d1a31',0,.12,0,w+.5,.24,d+.6);
+    block(group,place.walls,0,h/2+.12,0,w,h,d);
+    block(group,'#3b3560',0,h+.14,0,w+.24,.2,d+.24);
+    block(group,place.color,0,h+.26,front+.1,w+.2,.06,.07,true);
+    for (const side of [-1,1]) {
+      block(group,'#26223f',side*(w/2+.08),h/2+.12,0,.34,h+.1,d+.3);
+      block(group,place.color,side*(w/2+.08),h/2+.12,front+.16,.07,h-.1,.05,true);
+    }
+    // Local x is mirrored on a wall that faces -z, so layouts given in world offsets flip here.
+    const flip = place.front[1] < 0 ? -1 : 1;
+    const hang = (layout, resolution) => {
+      const lx = layout.x * flip;
+      const surface = screen(resolution[0], resolution[1]);
+      block(group,'#7a5a43',lx,layout.y+.12,front+.03,layout.w+.28,layout.h+.28,.09);
+      block(group,'#4f3a2e',lx,layout.y+.12,front+.065,layout.w+.12,layout.h+.12,.05);
+      model(group,plane,surface.material,[lx,layout.y+.12,front+.095],[layout.w,layout.h,1]);
+      // The ledge underneath, with a few sticks of chalk.
+      block(group,'#7a5a43',lx,layout.y+.12-layout.h/2-.18,front+.2,layout.w+.28,.07,.36);
+      ['#f4f1ea','#ff754d','#55edff','#ffd166'].forEach((color,i) => block(group,color,lx-.36+i*.24,layout.y+.12-layout.h/2-.125,front+.24,.16,.05,.05));
+      return surface;
+    };
+    const board = hang(wallLayout.board,[1024,724]);
+    const gallery = hang(wallLayout.gallery,[1024,768]);
+    block(group,'#241f3a',0,h+.78,0,3.6,1.1,.3);
+    sign(group,'ROCKY’S','CHALK WALL · GALLERY',place.color,0,h+.78,.16,3.4,1.0);
+    wallScreens = { board, gallery };
+  }
   function building(parent, id, place, seed) {
     if (place.theme === 'home') return hut(parent, place);
+    if (place.theme === 'wall') return void chalkWall(parent, place);
     const [x,z] = place.center;
     const [w,d,h] = place.size;
     const group = new THREE.Group();
@@ -545,6 +592,7 @@ export function makeArt() {
     Object.entries(landmarks).forEach(([id,place],i) => { home = building(set,id,place,i+3) ?? home; });
     kennel(set);
     scene.userData.home = home;
+    scene.userData.wall = wallScreens;
     lampLight(scene,-9.7,2.3,-3.0,'#64e8fc',13,13);
     lampLight(scene,9.5,2.4,2.7,'#f697aa',12,14);
     lampLight(scene,0,5.2,-4,'#88b8ec',7.0,12);
@@ -666,8 +714,13 @@ export function makeArt() {
     block(bag,'#9dff6a',0,0,0,.2,.24,.14);
     block(bag,'#2d3c3a',0,.15,0,.14,.04,.02);
     block(bag,pet.tan,.03,.16,.02,.1,.1,.06);
-    drink.visible=food.visible=bag.visible=false;
-    return { group, body, feet, drink, food, bag };
+    // A stick of chalk in his right hand, only shown while he draws at the wall.
+    const chalk=new THREE.Group();
+    chalk.position.set(.44,.74,.2);
+    body.add(chalk);
+    block(chalk,'#fff6cf',0,0,.08,.05,.05,.24,true);
+    drink.visible=food.visible=bag.visible=chalk.visible=false;
+    return { group, body, feet, drink, food, bag, chalk };
   }
   // Rocky's black and tan dachshund. Long, low and built from the same flat-shaded blocks as the city.
   function dog() {

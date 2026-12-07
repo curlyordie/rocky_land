@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bone, ChevronRight, Cookie, HandHeart, Coffee, Compass, Crosshair,
-  DoorOpen, GraduationCap, House, Map, MapPin, ShoppingCart, MessageSquare, Monitor, UserRound, Mouse, Music2, Utensils, X
+  DoorOpen, GraduationCap, House, Images, Map, MapPin, Palette, ShoppingCart, MessageSquare, Monitor, UserRound, Mouse, Music2, Utensils, X
 } from 'lucide-react';
 import { cityLocation, district, landmarks, pet, rocky } from './world-config.js';
 import { RockyChat } from './rocky-chat.jsx';
+import { strokesToSvg } from './drawings.js';
 
-const placeIcons = { relay: Monitor, university: GraduationCap, kitchen: Utensils, pub: Music2, diner: Coffee, market: ShoppingCart, home: House };
+const placeIcons = { relay: Monitor, university: GraduationCap, kitchen: Utensils, pub: Music2, diner: Coffee, market: ShoppingCart, home: House, wall: Palette };
 const placeClass = id => `place-${id}`;
 const arrows = { up: ArrowUp, left: ArrowLeft, down: ArrowDown, right: ArrowRight };
 
@@ -34,6 +35,58 @@ function DistrictMap({ onClose, onWaypoint }) {
       })}
     </ul>
   </dialog>;
+}
+
+
+// A picture from the wall, drawn as inline SVG straight from the stored strokes.
+function Chalk({ drawing }) {
+  return <div className="chalk-art" role="img" aria-label={`Rocky’s drawing of ${drawing.topic}`}
+    dangerouslySetInnerHTML={{ __html: strokesToSvg(drawing.strokes, { width: '100%' }) }}/>;
+}
+
+function WallGallery({ onClose }) {
+  const ref = useRef(null);
+  const [state, setState] = useState({ items: null, error: false });
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog.showModal();
+    return () => { if (dialog.open) dialog.close(); };
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/rocky/drawings', { signal: controller.signal })
+      .then(response => response.ok ? response.json() : Promise.reject(new Error('Gallery request failed')))
+      .then(data => setState({ items: data.drawings ?? [], error: false }))
+      .catch(error => { if (!controller.signal.aborted) { console.warn('Could not load the gallery', error?.message); setState({ items: null, error: true }); } });
+    return () => controller.abort();
+  }, []);
+  const when = value => new Date(value.replace(' ', 'T') + (value.endsWith('Z') ? '' : 'Z')).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return <dialog ref={ref} className="map-dialog wall-gallery" onCancel={event => { event.preventDefault(); onClose(); }} aria-labelledby="wall-title">
+    <div className="map-head">
+      <div><span className="ui-label"><Palette size={14}/> Chalk wall</span><h2 id="wall-title">Rocky’s drawings</h2></div>
+      <button className="icon-button" type="button" aria-label="Close gallery" onClick={onClose}><X size={20}/></button>
+    </div>
+    {state.error && <p>The gallery won’t load right now. Try again in a moment.</p>}
+    {!state.items && !state.error && <p>Fetching the wall…</p>}
+    {state.items && !state.items.length && <p>Rocky hasn’t drawn anything yet. Give him a bit.</p>}
+    {state.items && state.items.length > 0 && <ul className="wall-grid">{state.items.map(item => <li key={item.id}>
+      <Chalk drawing={item}/>
+      <strong>{item.topic}</strong>
+      <small>{item.why ? item.why : item.caption}</small>
+      <span>{when(item.created_at)}{item.url && <> · <a href={item.url} target="_blank" rel="noopener noreferrer">Source</a></>}</span>
+    </li>)}</ul>}
+  </dialog>;
+}
+
+function WallCard({ drawing, live, onOpen }) {
+  return <div className="wall-card" role="status">
+    <span className="ui-label"><Palette size={13}/> {live ? 'Rocky’s drawing now' : 'Rocky’s latest drawing'}</span>
+    {drawing ? <>
+      <strong>{drawing.topic}</strong>
+      <p>{drawing.caption}{drawing.why && <small>{drawing.why}</small>}</p>
+    </> : <p>The wall’s blank. Rocky hasn’t picked up the chalk yet.</p>}
+    <button className="interact-prompt" type="button" onClick={onOpen}><Images size={16}/>See all his drawings</button>
+  </div>;
 }
 
 function DirectionPad({ scene }) {
@@ -108,8 +161,10 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
   const [profileOpen,setProfileOpen]=useState(false);
   const [ready,setReady]=useState(false);
   const [unavailable,setUnavailable]=useState(false);
-  const [context,setContext]=useState({ room:null, near:null, walking:false, follow:false, canTalk:false, nearDog:false });
-  const { room,near,walking,follow,canTalk,nearDog }=context;
+  const [context,setContext]=useState({ room:null, near:null, walking:false, follow:false, canTalk:false, nearDog:false, nearWall:false });
+  const { room,near,walking,follow,canTalk,nearDog,nearWall }=context;
+  const [galleryOpen,setGalleryOpen]=useState(false);
+  const [drawings,setDrawings]=useState([]);
   const [dogNote,setDogNote]=useState(null);
   const dogTimer=useRef(0);
   const showDogNote=text=>{
@@ -177,13 +232,23 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
       scene.current=null;
     };
   },[]);
+  // Rocky's pictures: the latest few hang on the wall, and a new one arrives each time he finishes a visit.
+  useEffect(()=>{
+    const controller=new AbortController();
+    fetch('/api/rocky/drawings?limit=5',{signal:controller.signal})
+      .then(response=>response.ok ? response.json() : null)
+      .then(data=>{ if(data?.drawings) setDrawings(data.drawings); })
+      .catch(error=>{ if(!controller.signal.aborted) console.warn('Could not load the wall',error?.message); });
+    return ()=>controller.abort();
+  },[world?.slot]);
+  useEffect(()=>{ scene.current?.drawings(drawings); },[drawings,ready]);
   useEffect(()=>{
     latest.current={world,resident:residentState};
     scene.current?.update(world,residentState);
   },[world,residentState]);
   useEffect(()=>{
-    if(mapOpen || chatOpen || profileOpen) scene.current?.pause();
-  },[mapOpen,chatOpen,profileOpen]);
+    if(mapOpen || chatOpen || profileOpen || galleryOpen) scene.current?.pause();
+  },[mapOpen,chatOpen,profileOpen,galleryOpen]);
 
   const subtitle=roomPlace?.description || 'Walk the streets at eye level. Find Rocky or choose a stop on the map.';
   const visit=world?.kind==='learn' && research && world.sentence?.endsWith(research.observation)
@@ -236,6 +301,7 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
     </aside>
     {ready && <>
       {dogNote && <p className="dog-note" key={dogNote.key} role="status">{dogNote.text}</p>}
+      {nearWall && !room && <WallCard drawing={drawings[0]} live={residentState?.experience?.action==='draw' && drawings[0]?.slot===world?.slot} onOpen={()=>setGalleryOpen(true)}/>}
       {(prompt || canTalk || nearDog) && <div className="nearby-actions">
         {canTalk && <button className="interact-prompt" type="button" onClick={()=>scene.current?.talk()}><kbd>E</kbd><MessageSquare size={17}/>Talk to Rocky here</button>}
         {prompt && <button className="interact-prompt" type="button" onClick={()=>scene.current?.enterNearest()}>
@@ -255,6 +321,7 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
       </div>
       <DirectionPad scene={scene}/>
     </>}
+    {galleryOpen && <WallGallery onClose={()=>{setGalleryOpen(false); requestAnimationFrame(()=>surface.current?.focus({preventScroll:true}));}}/>}
     {profileOpen && <RockyProfile state={residentState} onClose={()=>setProfileOpen(false)}/>}
     <RockyChat open={chatOpen} onClose={()=>{setChatOpen(false); requestAnimationFrame(()=>surface.current?.focus({preventScroll:true}));}}/>
     {mapOpen && <DistrictMap onClose={()=>setMapOpen(false)} onWaypoint={id=>{

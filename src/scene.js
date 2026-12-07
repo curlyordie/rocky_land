@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { makeArt } from './city-art.js';
 import { createDog } from './dog.js';
-import { cityLocation, district, kennel, landmarks } from './world-config.js';
+import { cityLocation, district, kennel, landmarks, wallLayout } from './world-config.js';
+import { drawingProgress, paintBoard, paintGallery, revealStrokes } from './wall.js';
 import { cityBlocks, footprint, pathBetween, walkable } from './navigation.js';
 
 const dogKeys = { f: 'pet', g: 'feed', t: 'treat' };
@@ -18,7 +19,8 @@ const patrol = {
   kitchen: [[14.7,5.6],[13.9,2.8],[9.4,2.22],[5,3.25],[14,4.9]],
   pub: [[-4.3,5.3],[-4.0,1.65],[-8.4,1.42],[-13.8,3.34],[-4.36,3.62]],
   market: [[15.3,-4.45],[17.9,-4.6],[16.6,-3.9]],
-  home: [[-16.4,5.5],[-18.4,5.6]]
+  home: [[-16.4,5.5],[-18.4,5.6]],
+  wall: [[.9,10.3],[-1.9,10.2],[3.1,10.4]]
 };
 const homeDoor = [landmarks.home.center[0], landmarks.home.center[1]+landmarks.home.front[1]*(landmarks.home.size[1]/2+.25)];
 const point = group => [group.position.x, group.position.z];
@@ -56,6 +58,12 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   const houseZ=Array.from({length:3},()=>art.reactionSprite('z'));
   city.add(...houseZ);
   let bedtime='awake';
+  // Rocky's Chalk Wall: the board repaints as he draws, and the gallery beside it shows his earlier pictures.
+  const wall=city.userData.wall;
+  let drawings=[];
+  let wallDirty=true;
+  let wallPainted=-1;
+  let wallLive={progress:1,tip:null};
   let sleepClock=0;
   let feedTime=2;
   let nearDog=false;
@@ -82,6 +90,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   let pitch=.055;
   let near=null;
   let canTalk=false;
+  let nearWall=false;
   let reported='';
   let width=1;
   let height=1;
@@ -109,10 +118,10 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   const map=minimap?.getContext('2d');
 
   function report() {
-    const key=[activeRoom,near,changing,follow,canTalk,nearDog].join('|');
+    const key=[activeRoom,near,changing,follow,canTalk,nearDog,nearWall].join('|');
     if(key===reported) return;
     reported=key;
-    onContext({room:activeRoom,near,walking:changing,follow,canTalk,nearDog});
+    onContext({room:activeRoom,near,walking:changing,follow,canTalk,nearDog,nearWall});
   }
   function resize() {
     width=element.clientWidth || 1;
@@ -274,11 +283,51 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     feedTime=28;
     dog.fed(point(resident.group),{quiet:distance(point(visitor.group),point(resident.group))>9 || !!activeRoom});
   }
+  const drawingNow=()=>action()==='draw' && location==='wall' && bedtime==='awake';
+  // Keeps the board in step with the clock of the visit it belongs to, so every visitor sees the same stroke at the same moment.
+  function updateWall() {
+    if(!wall) return;
+    const current=drawings[0];
+    const live=!!current && action()==='draw' && current.slot===worldSlot;
+    const progress=live ? drawingProgress(current.slot) : 1;
+    wallLive.progress=progress;
+    const [vx,vz]=point(visitor.group);
+    const close=!activeRoom && Math.abs(vx)<24 && vz>-2;
+    if(!wallDirty && !(live && progress<1 && close && elapsed-wallPainted>.14)) return;
+    wallPainted=elapsed;
+    if(wallDirty) paintGallery(wall.gallery.canvas,drawings.slice(1,5));
+    paintBoard(wall.board.canvas,current,progress,{time:elapsed});
+    wallLive.tip=current && progress<1 ? revealStrokes(current.strokes,progress).tip : null;
+    wall.board.texture.needsUpdate=true;
+    if(wallDirty) wall.gallery.texture.needsUpdate=true;
+    wallDirty=false;
+  }
+  // While he draws, Rocky stands at the board with chalk in hand and slides along beside the pen as the picture grows.
+  function updateDrawing(dt,moving) {
+    const working=drawingNow() && !changing && wallLive.progress<1;
+    resident.chalk.visible=working && !reduced.matches;
+    if(!working) { resident.body.rotation.x=0; return false; }
+    const [from,to]=wallLayout.rockyRange;
+    const along=wallLive.tip ? wallLive.tip[0]/100 : wallLive.progress;
+    const goal=from+(to-from)*Math.min(1,Math.max(0,along));
+    if(!npcRoute.length && Math.abs(resident.group.position.x-goal)>.45 && !reduced.matches) {
+      npcRoute=pathBetween(point(resident.group),[goal,wallLayout.rockyZ]);
+    }
+    if(!moving) {
+      // Turn square to the wall and scribble.
+      resident.group.rotation.y+=angleDifference(resident.group.rotation.y,0)*Math.min(1,dt*6);
+      const stroke=reduced.matches ? 0 : Math.sin(elapsed*7);
+      resident.chalk.position.set(.44+stroke*.07,.78+Math.sin(elapsed*5.3)*.06,.2);
+      resident.body.rotation.x=Math.abs(stroke)*.035;
+    }
+    return true;
+  }
   function updateResident(dt) {
     const moving=advance(resident,npcRoute,dt*(changing ? 2.4 : 1.63),.10);
     updateBedtime(dt);
     updateFeeding(dt,moving);
-    if(!npcRoute.length && bedtime==='awake' && !(action()==='feed' && location==='home')) {
+    const drawing=updateDrawing(dt,moving);
+    if(!npcRoute.length && bedtime==='awake' && !drawing && !(action()==='feed' && location==='home')) {
       if(changing) {
         changing=false;
         roamTime=12;
@@ -424,6 +473,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     last=time;
     elapsed+=dt;
     movePlayer(dt);
+    updateWall();
     updateResident(dt);
     framing();
     updateDog(dt);
@@ -431,6 +481,10 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     canTalk=!!actor && distance(point(visitor.group),point(actor.group))<2.5 && Math.abs(ndc.x)<.45;
     near=activeRoom ? (distance(point(visitor.group),[0,3.7])<1.30 ? 'exit' : null)
       : Object.keys(landmarks).find(id=>landmarks[id].enter!==false && distance(point(visitor.group),landmarks[id].stop)<1.46) ?? null;
+    {
+      const [vx,vz]=point(visitor.group);
+      nearWall=!activeRoom && Math.abs(vx)<6.2 && vz>7.3 && vz<11.1;
+    }
     report();
     renderer.render(scene,camera);
     if(pin) {
@@ -471,7 +525,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     }
     if(selected) {
       if(selected===near) enter(selected);
-      else if(selected!=='kennel') moveTo(landmarks[selected].stop,landmarks[selected].center);
+      else if(selected!=='kennel') moveTo(landmarks[selected].visit ?? landmarks[selected].stop,landmarks[selected].center);
       else moveTo(kennel.visit,kennel.center);
     } else {
       const hit=ray.ray.intersectPlane(ground,new THREE.Vector3());
@@ -612,8 +666,13 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     waypoint(id) {
       if(!landmarks[id]) return;
       exit();
-      moveTo(landmarks[id].stop,landmarks[id].center);
+      moveTo(landmarks[id].visit ?? landmarks[id].stop,landmarks[id].center);
       element.focus({preventScroll:true});
+    },
+    // Rocky's drawings, newest first. The first one is on the big board, the next few hang beside it.
+    drawings(list) {
+      drawings=Array.isArray(list) ? list : [];
+      wallDirty=true;
     },
     enterNearest() { if(near==='exit') exit(); else if(near) enter(near); },
     talk, pause, exit,

@@ -3,6 +3,8 @@ import { runTick } from './simulation.js';
 import { answerChat, chatStatus } from './chat.js';
 import { liveRicky, pendingFeeds, publicResident, recentSessions, residentMemory, visitorFeed } from './resident.js';
 import { readLimited } from './limits.js';
+import { GALLERY_LIMIT } from '../src/drawings.js';
+import { listDrawings } from './drawings.js';
 import { visitorKey } from './chat.js';
 
 const safety = {
@@ -59,6 +61,17 @@ export default {
         if (error instanceof SyntaxError) return json({ error: 'Unknown action' }, 400);
         console.error('Feeding Ricky failed', error?.name);
         return json({ error: 'Ricky is temporarily unavailable' }, 503);
+      }
+    }
+    if (pathname === '/api/rocky/drawings') {
+      if (!['GET', 'HEAD'].includes(request.method)) return json({ error: 'Method not allowed' }, 405, { Allow: 'GET, HEAD' });
+      try {
+        const limit = new URL(request.url).searchParams.get('limit');
+        const response = json({ limit: GALLERY_LIMIT, drawings: await listDrawings(env.DB, limit) }, 200, { 'Cache-Control': 'public, max-age=20' });
+        return request.method === 'HEAD' ? new Response(null, response) : response;
+      } catch (error) {
+        console.error('Drawings read failed', error?.name);
+        return json({ error: 'Drawings temporarily unavailable' }, 503);
       }
     }
     const match = pathname.match(/^\/api\/artifacts\/(\d{1,12})(\/preview)?$/);

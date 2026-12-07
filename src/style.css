@@ -302,3 +302,24 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 21px; 
 .nearby-actions:has(.dog-actions) { bottom:64px }
 .game-view:has(.dog-actions) .dog-note { bottom:116px }
 @media (max-width: 760px) { .game-view:has(.dog-actions) .dog-note { bottom:auto } }
+
+/* Rocky's chalk wall */
+.wall-card { position:absolute; z-index:2; left:50%; bottom:84px; transform:translateX(-50%); width:min(430px,calc(100% - 32px)); display:grid; gap:5px; padding:11px 14px; border:1px solid #8a5a79; border-radius:8px; background:#1d1a2cf2; box-shadow:0 10px 30px #09081566 }
+.wall-card .ui-label { color:#ff9bd2 }
+.wall-card strong { font-size:15px }
+.wall-card p { margin:0; font-size:12.5px; line-height:1.4; color:#e4dcef }
+.wall-card p small { display:block; margin-top:4px; color:#b9aecb; font-size:11.5px }
+.wall-card .interact-prompt { position:static; transform:none; justify-self:start; margin-top:3px; color:#ffb6dc; border-color:#8a5a79; background:#2d2338 }
+.wall-card .interact-prompt:hover { background:#43304f }
+.wall-gallery { width:min(760px,calc(100% - 24px)); max-height:calc(100% - 40px); overflow:auto }
+.wall-grid { list-style:none; margin:12px 0 0; padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:12px }
+.wall-grid li { display:grid; gap:4px; align-content:start; padding:8px; border:1px solid #41364f; border-radius:7px; background:#232036 }
+.wall-grid strong { font-size:13px }
+.wall-grid small { color:#b7aec8; font-size:11px; line-height:1.35 }
+.wall-grid span { color:#8f86a3; font:400 10px var(--mono) }
+.wall-grid a { color:#ffb6dc }
+.chalk-art { border-radius:5px; overflow:hidden; line-height:0; border:1px solid #2e2b42 }
+.chalk-art svg { width:100%; height:auto; display:block }
+@media (max-width:760px) { .wall-card { bottom:226px; width:min(400px,calc(100% - 24px)); padding:9px 12px } .wall-card p small { display:none } }
+@media (max-width:650px) { .wall-card { bottom:236px } }
+@media (max-height:570px) and (orientation:landscape) { .wall-card { bottom:auto; top:70px; left:auto; right:16px; transform:none; width:260px } .wall-card p small { display:none } }

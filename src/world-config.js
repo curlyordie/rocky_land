@@ -80,6 +80,18 @@ export const landmarks = {
       ['Counting Ricky’s snores', 'Dogs dream during REM sleep, just like people.'],
       ['Setting the alarm for the morning', 'Light in the morning helps reset the body clock.']
     ]
+  },
+  // The big chalk wall at the south end of the avenue. Rocky draws what he has been reading about; the gallery of older pictures sits beside it.
+  wall: {
+    name: 'Rocky’s Chalk Wall', short: 'Wall', sign: 'CHALK WALL', suffix: 'GALLERY', theme: 'wall', everyday: true, enter: false,
+    center: [0, 11.9], size: [9.6, .8, 3.9], stop: [2.9, 10.45], visit: [-1.9, 9.6], front: [0, -1],
+    color: '#ff9bd2', walls: '#2f2a4d', subject: 'Rocky’s drawings · the gallery',
+    description: 'A huge slate wall where Rocky chalks up whatever he has been reading about, with his older pictures hung beside it.',
+    lessons: [
+      ['Looking over the chalk wall', 'Chalk is mostly calcium carbonate, the compressed shells of tiny sea creatures.'],
+      ['Wiping down a corner of the slate', 'Slate splits into flat sheets because its minerals line up under pressure.'],
+      ['Picking out a fresh stick of chalk', 'Blackboard chalk is usually gypsum these days, which makes less dust than limestone.']
+    ]
   }
 };
 
@@ -94,6 +106,9 @@ export const isNight = time => {
   const hour = new Date(time).getUTCHours();
   return night.startUtc > night.endUtc ? hour >= night.startUtc || hour < night.endUtc : hour >= night.startUtc && hour < night.endUtc;
 };
+
+// Where the picture and the gallery hang, as world x offsets from the middle of the wall. A visitor facing the wall (looking south) sees the main picture on the left, the gallery on the right.
+export const wallLayout = { board: { x: 2.15, y: 2.0, w: 4.6, h: 3.23 }, gallery: { x: -2.35, y: 2.05, w: 3.2, h: 2.4 }, rockyRange: [.5, 3.9], rockyZ: 10.5 };
 
 export const district = { name: 'Neon Ward', bounds: [19.5, 12.8], spawn: [1.25, 3.92] };
 const formerLocations = { cabin: 'relay', garden: 'kitchen', pond: 'pub', lookout: 'university' };
