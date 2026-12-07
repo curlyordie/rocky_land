@@ -287,12 +287,14 @@ test('café research follows a finding into new topics and charges bounded provi
     return Response.json({query:{pages:[{extract:'Local networks route traffic on different links and can recover when a signal is interrupted.'}]}});
   });
   assert.equal(chain.location,'relay');
-  assert.equal(chain.findings.length,3);
-  assert.equal(new Set(seen).size,3, 'no topic is read twice in one visit');
+  assert.ok(chain.findings.length>=5 && chain.findings.length<=7,'a chain of 4 to 6 articles at the café plus a fresh pick: '+chain.findings.length);
+  assert.equal(new Set(seen).size,seen.length,'no topic is read twice in one visit');
+  assert.match(chain.findings.at(-1).why,/^Changed tack/,'the visit ends on a fresh curiosity pick');
+  assert.ok(chain.findings.slice(1,-1).every(item=>/^Followed a thread|^Kept going/.test(item.why)));
   assert.ok(chain.findings.every(item=>item.fixture===0));
   assert.equal(await reserveLookup(DB,'web'),false,'Brave is no longer part of scheduled research');
   const wiki=await DB.prepare("SELECT used FROM research_budget WHERE provider='wiki'").first('used');
-  assert.equal(wiki,5,'3 articles plus 2 related-article searches');
+  assert.ok(wiki>chain.findings.length && wiki<=34,'article reads plus related searches stay under the per-visit cap: '+wiki);
 });
 
 test('experiences change needs, temperament, and a skeptical starting interest', () => {
@@ -637,6 +639,7 @@ test('visitors feed Ricky from the same stock Rocky buys, and the next tick appl
   const after = (await (await worker.fetch(new Request('https://local.test/api/snapshot'), { DB })).json()).resident;
   assert.ok(after.pantry.treats <= before.pantry.treats - 1 || after.experience.action === 'shop');
 
+});
 
 test('interests decay, hobbies form from enough different sources, persist, and no subject takes over', async () => {
   const { tagsFor, noteLearning, interestProfile, scores, affinity, hobbyFormScore, resetProfileCache } = await import('../worker/interests.js');
@@ -693,9 +696,20 @@ test('the interests and budget APIs have a stable shape and chat uses hobbies', 
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('access-control-allow-origin'), '*');
   const body = await response.json();
-  assert.deepEqual(Object.keys(body).sort(), ['hobbies', 'interests', 'recentTopics', 'rules', 'stats', 'updatedAt']);
-  assert.deepEqual(Object.keys(body.hobbies[0]).sort(), ['activity', 'drawIdeas', 'evidence', 'formedAt', 'id', 'interest', 'label', 'lastActiveAt', 'peak', 'status', 'strength']);
-  assert.deepEqual(Object.keys(body.interests[0]).sort(), ['example', 'fromVisitors', 'id', 'label', 'lastLearnedAt', 'score', 'share', 'sources', 'trend']);
+  assert.deepEqual(Object.keys(body).sort(), ['activity', 'emerging', 'feed', 'hobbies', 'interests', 'now', 'recentTopics', 'rules', 'stats', 'updatedAt']);
+  assert.deepEqual(Object.keys(body.hobbies[0]).sort(), ['activity', 'drawIdeas', 'evidence', 'formedAt', 'id', 'interest', 'label', 'lastActiveAt', 'peak', 'sources', 'status', 'strength']);
+  assert.deepEqual(Object.keys(body.interests[0]).sort(), ['example', 'fromVisitors', 'id', 'label', 'lastLearnedAt', 'score', 'share', 'sources', 'studies24h', 'studies7d', 'trend']);
+  const { ensureInterests, logStatements } = await import('../worker/interests.js');
+  assert.ok(await ensureInterests(real));
+  await real.batch(logStatements(real, 9001, [{ title: 'Tardigrade', url: 'https://en.wikipedia.org/wiki/Tardigrade', why: 'Followed a link from “Aperture”', mode: 'follow',
+    observation: 'Tardigrades are microscopic animals.' }, { title: 'Built-in', url: 'https://example.com/x', fixture: 1 }], null));
+  resetProfileCache();
+  const withFeed = await (await get('/api/rocky/interests')).json();
+  assert.equal(withFeed.feed.length, 1, 'fallback notes are not logged as decisions');
+  assert.equal(withFeed.feed[0].reason, 'Followed a link from “Aperture”');
+  assert.equal(withFeed.feed[0].mode, 'follow');
+  assert.ok(withFeed.interests.some(item => item.studies7d >= 0 && item.studies24h >= 0));
+  assert.equal(typeof withFeed.activity.studies7d, 'number');
   assert.equal((await worker.fetch(new Request('https://local.test/api/rocky/interests', { method: 'POST' }), { DB })).status, 405);
   const reply = await worker.fetch(new Request('https://local.test/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ message: 'What are your hobbies?', context: '' }) }), { DB, AI_MODE: 'off' }).then(r => r.json());

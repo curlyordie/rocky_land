@@ -1,7 +1,7 @@
 import { landmarks, studyVenues } from '../src/world-config.js';
 import { readLimited } from './limits.js';
 import { chooseTopic, dynamicTopic, pickMode, safeToRead, selectable } from './topics.js';
-import { seekWords } from './interests.js';
+import { interestLabels, seekWords } from './interests.js';
 
 const articles = {
   relay: [['Wireless mesh network','Wireless_mesh_network'], ['Bulletin board system','Bulletin_board_system'], ['Domain Name System','Domain_Name_System']],
@@ -177,7 +177,7 @@ export async function reserveBudget(db, provider, cap, period = 'day') {
 }
 
 export function reserveLookup(db, provider) {
-  return reserveBudget(db, provider, provider==='wiki' ? 900 : 0);
+  return reserveBudget(db, provider, provider==='wiki' ? 3500 : 0);
 }
 
 const slugOf = url => {
@@ -187,15 +187,21 @@ const slugOf = url => {
 
 // seen: slugs Rocky has already studied, newest first, so he never repeats a topic while there is something new.
 export async function studyVisit(env, topic, plan, request = fetch, seen = []) {
-  // A visit is a small rabbit hole: 3 articles at the café or when the subject is a growing interest, otherwise 2.
-  const depth = plan.depth ?? (plan.location==='relay' || plan.deep ? 3 : 2);
+  // A visit is a proper rabbit hole: a chain of 3 to 6 related articles (longer at the café or on a growing interest),
+  // then a change of tack to something fresh. plan.depth fixes the chain length and turns the fresh pick off.
+  const chain = plan.depth ?? Math.min(6, 3 + Math.floor(mixOf(plan.state?.slot ?? plan.slot ?? 0, 41) * 3) + (plan.location==='relay' || plan.deep ? 1 : 0));
+  const depth = chain + (plan.depth === undefined ? 1 : 0);
   const findings = [];
   const explored = new Set([topic.slug, ...seen]);
   const history = [...seen];
   const slot = plan.state?.slot ?? plan.slot ?? 0;
   const live = env.RESEARCH_MODE==='live';
+  let requests = 0;
+  const maxRequests = 34;
   const guarded = async (url, options) => {
     if (new URL(url).hostname !== 'en.wikipedia.org' || !await reserveLookup(env.DB, 'wiki')) throw new Error('Research allowance reached');
+    // The free plan allows 50 outside requests per run; stay well inside it.
+    if (++requests > maxRequests) throw new Error('Research request cap reached');
     return request(url, options);
   };
   const dynamic = async (kind, found) => {
@@ -210,21 +216,49 @@ export async function studyVisit(env, topic, plan, request = fetch, seen = []) {
   for (let step=0; step<depth; step++) {
     const kind = current.kind ?? (current.random ? 'random' : 'curated');
     let result = current.related ?? null;
+    let fellBack = false;
+    const wanted = current;
     if (!result && kind !== 'curated') {
       result = await dynamic(kind, current);
-      if (!result) current = chooseTopic(plan.interest, slot + step * 31, history);
+      if (!result) { fellBack = true; current = chooseTopic(plan.interest, slot + step * 31, history); }
     }
-    result ??= await collectVisitResearch(current, live, guarded);
-    findings.push({ question: current.activity, mode: kind, ...result });
+    const prior = findings.at(-1)?.title ?? null;
+    try {
+      result ??= await collectVisitResearch(current, live, guarded);
+    } catch (error) {
+      if (findings.length && /cap reached|allowance/.test(error?.message ?? '')) break;
+      throw error;
+    }
+    findings.push({ question: current.activity, mode: fellBack ? 'curated' : kind, why: whyText(step, kind, wanted, fellBack, prior, current), ...result });
     const slug = result.url ? slugOf(result.url) : current.slug;
     explored.add(current.slug ?? slug); explored.add(slug); history.unshift(slug);
     if (step+1===depth) break;
+    if (plan.depth === undefined && step+2===depth) {
+      // Last article of the visit: change tack to something unrelated, from an area he is not already deep in.
+      const area = selectable[Math.floor(mixOf(slot, 43) * selectable.length)];
+      const roll = mixOf(slot, 44);
+      current = live && roll < .45 ? dynamicTopic('random', area, { fresh: true }) : live && roll < .6 ? dynamicTopic('trending', area, { fresh: true })
+        : { ...chooseTopic(area, slot + 91, history), fresh: true };
+      continue;
+    }
     // The follow-up is something genuinely related to what he just read, falling back to an unread topic in the same subject.
     const related = live ? await relatedArticle(guarded, result.title ?? current.title, explored, slot + step) : null;
     if (related) current = { title: related.title, slug: related.slug, activity: 'Following a thread from ' + (result.title ?? current.title), note: '', passage: 0, related, kind: 'follow' };
     else current = chooseTopic(plan.interest, slot + step + 1, history);
   }
   return { location:plan.location, interest:plan.interest, findings };
+}
+
+const label = id => interestLabels[id] ?? id;
+function whyText(step, kind, topic, fellBack, prior, actual = topic) {
+  if (topic.fresh && step > 0) return `Changed tack for a fresh curiosity pick: ${kind === 'random' ? 'any random article' : kind === 'trending' ? 'what the world is reading' : label(topic.interest)}`;
+  if (step > 0 && kind === 'follow') return `Followed a thread from “${prior}”`;
+  if (step > 0) return `Kept going in ${label(topic.interest)}, nothing there he had read yet`;
+  const base = { follow: `Followed a link from “${topic.from}”, something he liked earlier`,
+    search: `Digging into his ${topic.hobby ?? 'favourite'} hobby: searched “${topic.query}”`,
+    trending: 'Catching up on what the world is reading today', random: 'Random pick: opened any article to see what turns up',
+    curated: `Curiosity pick in ${label(topic.interest)}, something he had never read` }[kind];
+  return fellBack ? `${base} (nothing turned up, so he picked from ${label(actual.interest)} instead)` : base;
 }
 
 const mixOf = (slot, salt) => (Math.imul((slot ^ (salt * 104729)) >>> 0, 2654435761) >>> 0) / 4294967296;
@@ -243,7 +277,7 @@ export async function pickTopic(db, slot, plan, profile = null) {
   if (mode === 'follow') topic = dynamicTopic('follow', interest, { from: oneOf(liked, slot, 21) });
   else if (mode === 'search') {
     const id = oneOf(active, slot, 22);
-    topic = dynamicTopic('search', interest, { query: oneOf(seekWords(id), slot, 23) });
+    topic = dynamicTopic('search', interest, { query: oneOf(seekWords(id), slot, 23), hobby: (profile.hobbies.find(item => item.id === id) ?? {}).label });
   } else if (mode === 'random' || mode === 'trending') topic = dynamicTopic(mode, interest);
   else topic = chooseTopic(interest, slot, seen);
   return { topic, seen };

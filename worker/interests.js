@@ -5,6 +5,7 @@
 // there. Scores are the sum of weights with exponential decay, so old curiosity fades and new curiosity can overtake it.
 // Hobbies form when a pastime has enough weight from enough different sources, and are then stored for good (rocky_hobbies).
 import { pools } from './topics.js';
+import { residentMemory } from './resident.js';
 
 const DAY_MS = 86400000;
 export const interestHalfLifeDays = 10;
@@ -136,8 +137,17 @@ const schema = [
   'CREATE INDEX IF NOT EXISTS rocky_tags_time ON rocky_tags(created_at)',
   `CREATE TABLE IF NOT EXISTS rocky_hobbies (
     id TEXT PRIMARY KEY, label TEXT NOT NULL, activity TEXT NOT NULL,
-    formed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, last_active_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, peak REAL NOT NULL DEFAULT 0)`
+    formed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, last_active_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, peak REAL NOT NULL DEFAULT 0)`,
+  // What he decided to read, and why, one row per article.
+  `CREATE TABLE IF NOT EXISTS rocky_research_log (
+    slot INTEGER NOT NULL, step INTEGER NOT NULL, mode TEXT NOT NULL, reason TEXT NOT NULL, title TEXT NOT NULL, url TEXT NOT NULL,
+    interest TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (slot, step))`
 ];
+
+export const logStatements = (db, slot, findings, fallbackInterest) => findings.map((item, step) => item.fixture ? null :
+  db.prepare('INSERT OR IGNORE INTO rocky_research_log (slot, step, mode, reason, title, url, interest) VALUES (?,?,?,?,?,?,?)')
+    .bind(slot, step, item.mode ?? 'curated', String(item.why ?? 'Curiosity pick').slice(0, 200), String(item.title ?? item.source).slice(0, 120), item.url,
+      (step === 0 ? fallbackInterest : null) ?? classifyArea(item))).filter(Boolean);
 
 export async function ensureInterests(db) {
   try {
@@ -163,10 +173,11 @@ export async function scores(db, now = Date.now()) {
       const age = (now - utc(row.created_at)) / DAY_MS;
       const table = row.kind === 'interest' ? interests : pastimes;
       const half = row.kind === 'interest' ? interestHalfLifeDays : hobbyHalfLifeDays;
-      const entry = table.get(row.tag) ?? { score: 0, recent: 0, sources: new Set(), last: 0, visitors: 0 };
+      const entry = table.get(row.tag) ?? { score: 0, recent: 0, sources: new Set(), last: 0, visitors: 0, studies24h: 0, studies7d: 0 };
       const value = decay(row.weight, age, half);
       entry.score += value;
       if (age <= 1) entry.recent += value;
+      if (row.origin === 'research') { if (age <= 1) entry.studies24h++; if (age <= 7) entry.studies7d++; }
       entry.sources.add(row.url);
       if (row.origin === 'chat') entry.visitors++;
       entry.last = Math.max(entry.last, utc(row.created_at));
@@ -225,17 +236,19 @@ export async function interestProfile(db, now = Date.now()) {
   const total = [...interests.values()].reduce((sum, entry) => sum + entry.score, 0);
   const examples = new Map();
   let recent = [], stats = { knowledge: 0, research: 0, chat: 0, recalled: 0 };
-  let formedRows = [];
+  let formedRows = [], logRows = [];
   try {
     const rows = await db.batch([
       db.prepare('SELECT title, url, interest, origin, learned_at, recalled FROM knowledge ORDER BY learned_at DESC LIMIT 200'),
       db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(origin='research'),0) AS research, COALESCE(SUM(origin='chat'),0) AS chat, COALESCE(SUM(recalled),0) AS recalled FROM knowledge"),
-      db.prepare('SELECT id, label, activity, formed_at, last_active_at, peak FROM rocky_hobbies ORDER BY formed_at')
+      db.prepare('SELECT id, label, activity, formed_at, last_active_at, peak FROM rocky_hobbies ORDER BY formed_at'),
+      db.prepare('SELECT slot, step, mode, reason, title, url, interest, created_at FROM rocky_research_log ORDER BY slot DESC, step DESC LIMIT 30')
     ]);
     recent = rows[0].results ?? [];
     const row = rows[1].results?.[0];
     if (row) stats = { knowledge: row.n, research: row.research, chat: row.chat, recalled: row.recalled };
     formedRows = rows[2].results ?? [];
+    logRows = rows[3].results ?? [];
     for (const item of recent) if (item.interest && !examples.has(item.interest)) examples.set(item.interest, { title: item.title, url: item.url });
   } catch { /* tables are created on first learning */ }
   const interestList = [...interests.entries()].filter(([name]) => interestLabels[name]).sort((a, b) => b[1].score - a[1].score).map(([name, entry]) => {
@@ -244,7 +257,7 @@ export async function interestProfile(db, now = Date.now()) {
     const recentShare = dayShare ? entry.recent / dayShare : 0;
     return { id: name, label: interestLabels[name], score: round(entry.score), share: round(share), sources: entry.sources.size,
       fromVisitors: entry.visitors, trend: recentShare > share * 1.3 + 0.02 ? 'rising' : recentShare < share * 0.6 ? 'fading' : 'steady',
-      lastLearnedAt: iso(entry.last), example: examples.get(name) ?? null };
+      lastLearnedAt: iso(entry.last), studies24h: entry.studies24h, studies7d: entry.studies7d, example: examples.get(name) ?? null };
   });
   const hobbyList = formedRows.filter(row => hobbies[row.id]).map(row => {
     const entry = pastimes.get(row.id);
@@ -252,15 +265,35 @@ export async function interestProfile(db, now = Date.now()) {
     const def = hobbies[row.id];
     const evidence = recent.filter(item => item.url && entry?.sources.has(item.url)).slice(0, 3).map(item => ({ title: item.title, url: item.url }));
     return { id: row.id, label: row.label, activity: row.activity, interest: def.interest, strength: round(strength), peak: round(row.peak),
-      status: strength >= hobbyLapseScore ? 'active' : 'lapsed', formedAt: iso(utc(row.formed_at)), lastActiveAt: iso(utc(row.last_active_at)),
+      sources: entry?.sources.size ?? 0, status: strength >= hobbyLapseScore ? 'active' : 'lapsed', formedAt: iso(utc(row.formed_at)), lastActiveAt: iso(utc(row.last_active_at)),
       drawIdeas: def.draws, evidence };
   }).sort((a, b) => (a.status === 'active' ? 0 : 1) - (b.status === 'active' ? 0 : 1) || b.strength - a.strength);
   let shown = 0;
   for (const hobby of hobbyList) if (hobby.status === 'active' && ++shown > maxActiveHobbies) hobby.status = 'lapsed';
+  // Pastimes that are building up but have not become hobbies yet, so the climb is visible.
+  const formedIds = new Set(formedRows.map(row => row.id));
+  const emerging = [...pastimes.entries()].filter(([id]) => hobbies[id] && !formedIds.has(id))
+    .map(([id, entry]) => ({ id, label: hobbies[id].label, score: round(entry.score), sources: entry.sources.size,
+      needScore: hobbyFormScore, needSources: hobbyFormSources, progress: round(Math.min(1, Math.min(entry.score / hobbyFormScore, entry.sources.size / hobbyFormSources))) }))
+    .sort((a, b) => b.progress - a.progress || b.score - a.score).slice(0, 5);
+  const feed = logRows.map(row => ({ at: iso(utc(row.created_at)), mode: row.mode, reason: row.reason, title: row.title, url: row.url,
+    interest: row.interest, interestLabel: interestLabels[row.interest] ?? null }));
+  const modes7d = {};
+  const weekAgo = now - 7 * DAY_MS;
+  for (const row of logRows) if (utc(row.created_at) >= weekAgo) modes7d[row.mode] = (modes7d[row.mode] ?? 0) + 1;
+  let resident = null;
+  try { resident = await residentMemory(db); } catch { /* not created yet */ }
+  const nextFocus = resident?.nextFocus && interestLabels[resident.nextFocus] ? { id: resident.nextFocus, label: interestLabels[resident.nextFocus] } : null;
+  const reading = feed[0] && now - Date.parse(feed[0].at) < 15 * 60000 ? feed[0] : null;
+  const all = [...interests.values()];
   return {
-    updatedAt: iso(now), interests: interestList.slice(0, 8), hobbies: hobbyList,
+    updatedAt: iso(now), interests: interestList.slice(0, 12), hobbies: hobbyList, emerging,
+    now: { reading, next: nextFocus, want: resident?.want ?? null, view: resident?.view ?? null },
+    activity: { studies24h: all.reduce((n, item) => n + item.studies24h, 0), studies7d: all.reduce((n, item) => n + item.studies7d, 0),
+      lastStudiedAt: feed[0]?.at ?? null, recentModes: modes7d },
+    feed,
     recentTopics: recent.slice(0, 10).map(item => ({ title: item.title, url: item.url, interest: item.interest, origin: item.origin, learnedAt: iso(utc(item.learned_at)) })),
-    stats, rules: { interestHalfLifeDays, hobbyHalfLifeDays, hobbyFormScore, hobbyFormSources, maxActiveHobbies }
+    stats, rules: { interestHalfLifeDays, hobbyHalfLifeDays, hobbyFormScore, hobbyFormSources, hobbyLapseScore, maxActiveHobbies }
   };
 }
 
