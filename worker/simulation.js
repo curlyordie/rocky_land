@@ -5,7 +5,7 @@ import { pickTopic, studyVisit } from './research.js';
 import { ensureKnowledge, researchStatements } from './memory.js';
 import { chooseSubject, drawingStatements, ensureDrawings, makeDrawing, recentDrawings, recentReading } from './drawings.js';
 import { selectable } from './topics.js';
-import { affinity, cachedProfile, noteLearning } from './interests.js';
+import { affinity, cachedProfile, classifyArea, noteLearning } from './interests.js';
 import { availability, neuronsFor, paused, prepareChatLedger, runModel, structuredValue, totalUsed, validPolicy } from './ai.js';
 import { claimFeeds, disposition, interestsLabel, pendingFeeds, planResident, remember, residentMemory } from './resident.js';
 
@@ -129,10 +129,15 @@ export async function runTick(env, timestamp) {
   if (!claim) return false;
 
   const studies = plan.action==='study' || env.AI_MODE==='mock';
-  let session = null;
+  let session = null, topicKind = 'curated';
   if (studies) {
-    const { topic, seen } = await pickTopic(db,tick.slot,plan);
-    session = await studyVisit(env,topic,plan,fetch,seen);
+    const picked = await pickTopic(db,tick.slot,plan,profile);
+    topicKind = picked.topic.kind ?? 'curated';
+    session = await studyVisit(env,picked.topic,plan,fetch,picked.seen);
+    // Outside his curated areas the subject is whatever he actually read about, so his interests follow his curiosity.
+    const first = session.findings[0];
+    const area = topicKind !== 'curated' && first && !first.fixture ? classifyArea({ title:first.title, observation:first.observation }) : null;
+    if (area && selectable.includes(area)) { plan.interest = area; session.interest = area; }
   }
   const fact = session?.findings[0] ?? null;
   const evidence = session?.findings.find(item=>!item.fixture) ?? fact;
@@ -189,12 +194,13 @@ export async function runTick(env, timestamp) {
     changes.push(...drawingStatements(db,tick.slot,drawing));
     sentence = `Drawing ${drawing.topic} at the Chalk Wall. ${drawing.caption}`;
   }
-  if (session && await ensureKnowledge(db)) changes.push(...researchStatements(db,session.findings,plan.interest,tick.slot));
+  if (session && await ensureKnowledge(db)) changes.push(...researchStatements(db,session.findings,topicKind==='curated' ? plan.interest : null,tick.slot));
   if (feeds.last) changes.push(claimFeeds(db,tick.slot,feeds.last));
   add('INSERT INTO resident_memory VALUES (?, ?)',JSON.stringify(resident));
   add('INSERT INTO activity VALUES (?, ?, ?)',kind,sentence);
   await db.batch(changes);
   // Interests and hobbies grow from what was just read. Best effort: it never blocks or fails the visit.
-  if (session) await noteLearning(db,session.findings.filter(item=>!item.fixture).map(item=>({url:item.url,title:item.title ?? item.source,observation:item.observation,interest:plan.interest})),'research');
+  if (session) await noteLearning(db,session.findings.map((item,index)=>({...item,index})).filter(item=>!item.fixture).map(item=>({url:item.url,title:item.title ?? item.source,observation:item.observation,
+    interest:topicKind==='curated' && item.index===0 ? plan.interest : null})),'research');
   return true;
 }

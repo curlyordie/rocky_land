@@ -17,7 +17,8 @@ export const maxActiveHobbies = 5;
 
 export const interestLabels = {
   science: 'science', cooking: 'food and cooking', coffee: 'coffee, tea and drinks', music: 'music', networks: 'networks and comms',
-  history: 'history', nature: 'the natural world', places: 'far-off places', sport: 'sport', tech: 'how gadgets work', oddities: 'strange facts'
+  history: 'history', nature: 'the natural world', places: 'far-off places', sport: 'sport', tech: 'how gadgets work', oddities: 'strange facts',
+  art: 'art and making things', people: 'remarkable people', language: 'words and languages', popculture: 'films, games and pop culture', news: 'what is happening in the world'
 };
 
 // Pastimes. A source counts for a hobby when its title or text hits at least two of the keywords (title hits count double).
@@ -61,6 +62,15 @@ export const hobbies = {
   armchairtravel: { label: 'armchair travel', activity: 'wandering cities on a map and imagining the food', interest: 'places',
     words: /\b(cit(?:y|ies)|capital|travel\w*|harbou?rs?|markets?|streets?|countr(?:y|ies)|bridges?|towns?|passports?|districts?)\b/gi,
     draws: ['a rooftop view of an old city', 'a market at closing time', 'a passport stamped with nonsense'] },
+  sketching: { label: 'sketching', activity: 'filling a notebook with doodles of whatever he read about that day', interest: 'art',
+    words: /\b(art\w*|paint\w*|sculpt\w+|drawing|sketch\w*|illustrat\w+|museum|galler\w+|pottery|calligraphy|mural\w*|origami|cartoon\w*|comic\w*|ink)\b/gi,
+    draws: ['a doodle of the café cat', 'a skyline in six lines', 'a portrait of the person he just read about'] },
+  wordplay: { label: 'wordplay and languages', activity: 'collecting odd words, accents and alphabets', interest: 'language',
+    words: /\b(language\w*|words?|alphabet\w*|dialect\w*|linguist\w*|etymolog\w+|pun|palindrome\w*|translat\w+|accent\w*|slang|vocabular\w+|grammar)\b/gi,
+    draws: ['a word turning into a picture', 'an alphabet from nowhere', 'a speech bubble in three languages'] },
+  gaming: { label: 'games and films', activity: 'arguing about games, films and who really did it first', interest: 'popculture',
+    words: /\b(films?|movies?|video games?|gam(?:e|es|ing)|franchise|television|series|fans?|characters?|animat\w+|directors?|consoles?|cartoons?|anime)\b/gi,
+    draws: ['a pixel hero on the rooftop', 'a film poster for a film that doesn\'t exist', 'a console glowing in the dark'] },
   lightspotting: { label: 'light-spotting', activity: 'photographing the way neon sits on wet pavement', interest: 'science',
     words: /\b(light|photograph\w*|cameras?|aurora|lens\w*|optic\w*|colou?rs?|rainbows?|lasers?|shadows?|reflect\w+|prisms?)\b/gi,
     draws: ['neon on wet pavement', 'a rainbow over the café', 'a shadow with its own plans'] }
@@ -77,7 +87,12 @@ const interestWords = {
   places: /\b(city|capital|island|country|region|mountain|river|village|tourist\w*|located)\b/gi,
   sport: /\b(sport\w*|match|league|championship|olympic\w*|athlete|team|tournament)\b/gi,
   tech: /\b(technolog\w+|device|software|engineer\w*|computer|machine|invent\w+|electronic\w*)\b/gi,
-  oddities: /\b(phenomenon|paradox|mystery|strange|curious|unexplained|effect|hypothesis)\b/gi
+  oddities: /\b(phenomenon|paradox|mystery|strange|curious|unexplained|effect|hypothesis)\b/gi,
+  art: /\b(art\w*|paint\w*|sculpt\w+|drawing|illustrat\w+|design\w*|museum|gallery|craft|movement|exhibition)\b/gi,
+  people: /\b(born|died|biograph\w+|inventor|writer|author|explorer|pioneer|actress|actor|singer|politician|scientist)\b/gi,
+  language: /\b(language\w*|words?|alphabet|dialect|linguist\w*|grammar|writing system|translat\w+|spoken)\b/gi,
+  popculture: /\b(film|movie|series|television|video game|franchise|character|fans?|released|novel|streaming|superhero)\b/gi,
+  news: /\b(election|announced|government|minister|protests?|summit|crisis|policy|war in|president|parliament|court)\b/gi
 };
 
 const count = (text, pattern) => new Set((text.match(pattern) ?? []).map(word => word.toLowerCase())).size;
@@ -96,6 +111,21 @@ export function tagsFor({ title = '', observation = '', interest = null }) {
     .filter(([, hits]) => hits >= 2).sort((a, b) => b[1] - a[1]).slice(0, 2);
   for (const [id] of matches) found.push({ tag: id, kind: 'hobby' });
   return found;
+}
+
+// The subject area best matching a piece of text, or null. Used for anything he reads outside his curated areas.
+export function classifyArea({ title = '', observation = '' }) {
+  const best = Object.entries(interestWords).map(([name, pattern]) => [name, count(title + ' ' + observation, pattern)])
+    .sort((a, b) => b[1] - a[1])[0];
+  return best?.[1] >= 2 ? best[0] : null;
+}
+
+// Plain words from a hobby's keyword list, for searching Wikipedia on that theme.
+export function seekWords(id) {
+  const def = hobbies[id];
+  if (!def) return [];
+  return def.words.source.replace(/^\\b\(|\)\\b$/g, '').split('|').filter(token => !token.includes('\\'))
+    .map(token => token.replace(/[^a-z ]/gi, '').trim()).filter(token => token.length >= 4);
 }
 
 const schema = [
