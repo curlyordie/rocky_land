@@ -238,8 +238,8 @@ export function robotKit({ customGeo, own, useTexture, glowTexture }) {
     const food = part(body, tube(.16, .11, .17, 12), matte('#cd965c'), [.37, .57, .38]);
     const bag = new THREE.Group();
     arms[0].userData.hand.add(bag);
-    bag.position.set(0, -.34, .08);
-    bag.rotation.set(.35, .15, .2);
+    bag.position.set(0, -.3, .04);
+    bag.rotation.set(.25, .1, .15);
     part(bag, box(.2, .24, .14, .02), matte('#9dff6a'), [0, 0, 0]);
     part(bag, box(.14, .04, .02, .008), matte('#2d3c3a'), [0, .15, 0]);
     part(bag, box(.1, .1, .06, .01), matte(pet.tan), [.03, .16, .02]);
@@ -250,8 +250,8 @@ export function robotKit({ customGeo, own, useTexture, glowTexture }) {
     part(chalk, box(.05, .05, .24, .015), glowing('#fff6cf'), [0, 0, .08]);
     const guitar = new THREE.Group();
     arms[1].userData.hand.add(guitar);
-    guitar.position.set(.02, -.16, .16);
-    guitar.rotation.set(1.15, .15, .55);
+    guitar.position.set(.04, -.26, .02);
+    guitar.rotation.set(Math.PI / 2, .35, .2);
     const wood = metal('wood', '#c9783f', 0, .45, { props: { envMapIntensity: .8 } });
     part(guitar, box(.26, .3, .07, .03), wood, [0, 0, 0]);
     part(guitar, box(.18, .2, .07, .03), wood, [0, .24, 0]);

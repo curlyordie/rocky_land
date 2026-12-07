@@ -428,14 +428,15 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
       const [bx,bz]=homeInterior.bed;
       indoorRocky.group.visible=true;
       // Flat on his back on top of the covers, head on the pillow, eyes dimmed to sleepy slits.
-      indoorRocky.group.position.set(bx+.52,.74,bz);
-      indoorRocky.group.rotation.set(-Math.PI/2,0,Math.PI/2);
+      // On his left side, head on the pillow, visor toward the room so you can see him sleeping.
+      indoorRocky.group.position.set(bx+.52,.68,bz);
+      indoorRocky.group.rotation.set(0,0,Math.PI/2);
       indoorRocky.body.position.y=0;
       indoorRocky.body.rotation.x=0;
-      indoorRocky.head.rotation.set(0,0,.12);
+      indoorRocky.head.rotation.set(.08,0,.16);
       indoorRocky.antenna.rotation.z=0;
       for(const foot of indoorRocky.feet) { foot.position.z=.055; foot.rotation.x=0; }
-      for(const arm of indoorRocky.arms) arm.rotation.x=.15;
+      for(const arm of indoorRocky.arms) arm.rotation.x=.85;
       indoorRocky.chalk.visible=false;
       indoorRocky.bag.visible=false;
       indoorRocky.drink.visible=false;
