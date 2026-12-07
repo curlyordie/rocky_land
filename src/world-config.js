@@ -57,7 +57,42 @@ export const landmarks = {
       ['Watching the diner dial in a new roast', 'Water temperature affects how quickly compounds are extracted from coffee.'],
       ['Taking notes on the aroma from the grinder', 'Smell contributes much of what we perceive as flavor.']
     ]
+  },
+  // Everyday places. Rocky shops and sleeps here; he does not study at them.
+  market: {
+    name: 'Night Owl Market', short: 'Shop', sign: 'NIGHT OWL', suffix: 'SUPERMARKET · 24/7', theme: 'market', everyday: true,
+    center: [16.6, -8.45], size: [4.6, 5.0, 3.55], stop: [16.6, -5.05], front: [0, 1],
+    color: '#9dff6a', walls: '#33524a', subject: 'Food, water & Ricky’s kibble',
+    description: 'A bright all-night supermarket. Rocky stocks up on food and water here, and never leaves without Ricky’s kibble.',
+    lessons: [
+      ['Reading the labels in the water aisle', 'Bottled water is often just filtered tap water with minerals added back.'],
+      ['Comparing bags of dog food', 'Dogs need more protein for their size than people do.'],
+      ['Watching the night shift restock the shelves', 'Supermarkets put everyday staples at the back so shoppers walk past everything else.']
+    ]
+  },
+  home: {
+    name: 'Rocky’s House', short: 'Home', sign: 'ROCKY’S', suffix: 'HOUSE', theme: 'home', everyday: true, enter: false,
+    center: [-17.25, 9.0], size: [3.1, 2.9, 2.35], stop: [-17.25, 6.3], front: [0, -1],
+    color: '#ffc36b', walls: '#6a4e5a', subject: 'Where Rocky sleeps · Ricky’s kennel',
+    description: 'A little hut at the quiet end of the ward, with Ricky’s kennel by the door.',
+    lessons: [
+      ['Lying awake listening to the rain on the roof', 'Rain sounds louder on a metal roof because thin sheets vibrate easily.'],
+      ['Counting Ricky’s snores', 'Dogs dream during REM sleep, just like people.'],
+      ['Setting the alarm for the morning', 'Light in the morning helps reset the body clock.']
+    ]
   }
+};
+
+// Places Rocky studies at. Kept separate so adding everyday places never reshuffles his lessons.
+export const studyVenues = Object.keys(landmarks).filter(id => !landmarks[id].everyday);
+// Ricky's kennel sits beside the front door of Rocky's House, facing the street (-z).
+// door is where Ricky walks in from, bed is where he curls up, visit is where a visitor stands to see him.
+export const kennel = { center: [-15.15, 7.0], size: [.9, .95], facing: -1, door: [-15.15, 6.2], bed: [-15.15, 6.72], visit: [-15.15, 5.45] };
+// Rocky sleeps through the small hours in Dubai (1am to 6am, UTC+4), or whenever he runs out of energy.
+export const night = { startUtc: 21, endUtc: 2 };
+export const isNight = time => {
+  const hour = new Date(time).getUTCHours();
+  return night.startUtc > night.endUtc ? hour >= night.startUtc || hour < night.endUtc : hour >= night.startUtc && hour < night.endUtc;
 };
 
 export const district = { name: 'Neon Ward', bounds: [19.5, 12.8], spawn: [1.25, 3.92] };
@@ -71,6 +106,6 @@ export function cityLocation(location) {
 export function lessonAt(location, slot) {
   const place = Object.hasOwn(landmarks, location) && landmarks[location];
   if (!place || !Number.isSafeInteger(slot) || slot < 0) return null;
-  const [activity, note] = place.lessons[Math.floor(slot / Object.keys(landmarks).length) % place.lessons.length];
+  const [activity, note] = place.lessons[Math.floor(slot / studyVenues.length) % place.lessons.length];
   return { activity, note };
 }

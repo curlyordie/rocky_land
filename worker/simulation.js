@@ -1,11 +1,11 @@
-import { landmarks, lessonAt, rocky } from '../src/world-config.js';
+import { isNight, landmarks, lessonAt, rocky } from '../src/world-config.js';
 import { artifactFor } from './artifacts.js';
 import { operator } from './operator.js';
 import { pickTopic, studyVisit } from './research.js';
 import { ensureKnowledge, researchStatements } from './memory.js';
 import { selectable } from './topics.js';
 import { availability, paused, prepareChatLedger, runModel, structuredValue, totalUsed, validPolicy } from './ai.js';
-import { disposition, interestsLabel, planResident, remember, residentMemory } from './resident.js';
+import { claimFeeds, disposition, interestsLabel, pendingFeeds, planResident, remember, residentMemory } from './resident.js';
 
 export const SLOT_MS = 600000;
 const route = ['relay', 'university', 'diner', 'kitchen', 'pub'];
@@ -114,7 +114,8 @@ export async function runTick(env, timestamp) {
   const tick = routine(timestamp);
   const db = env.DB;
   const previous = await residentMemory(db,tick.slot,{initialize:true});
-  const plan = planResident(previous,tick.slot);
+  const feeds = await pendingFeeds(db,{create:true});
+  const plan = planResident(previous,tick.slot,{night:isNight(tick.slot*SLOT_MS),feeds});
   tick.location = plan.location;
   const claim = await db.prepare(
     "INSERT INTO ticks (slot, location, created_at) SELECT ?, ?, ? " +
@@ -153,7 +154,8 @@ export async function runTick(env, timestamp) {
     kind: resident.buzz>=18 || plan.interest==='music' ? 'midi' : plan.interest==='networks' ? 'score' : 'art',
     choice: Math.floor(resident.interests[plan.interest]+30)%3
   } : null;
-  const output = decision ?? localProject;
+  // Nobody paints or composes in their sleep.
+  const output = plan.action==='sleep' ? null : decision ?? localProject;
   if (output?.kind==='diary') {
     const entry = env.AI_MODE==='mock' ? diaryLines[output.choice] : resident.view;
     add('INSERT INTO diary VALUES (?, ?)',entry);
@@ -170,6 +172,7 @@ export async function runTick(env, timestamp) {
     }
   }
   if (session && await ensureKnowledge(db)) changes.push(...researchStatements(db,session.findings,plan.interest,tick.slot));
+  if (feeds.last) changes.push(claimFeeds(db,tick.slot,feeds.last));
   add('INSERT INTO resident_memory VALUES (?, ?)',JSON.stringify(resident));
   add('INSERT INTO activity VALUES (?, ?, ?)',kind,sentence);
   await db.batch(changes);

@@ -9,9 +9,10 @@ import { reserveChat } from '../worker/chat.js';
 import { normalizeResults, resetWebSearch, searchWeb, topicQuery, wantsWeb, webLimits } from '../worker/websearch.js';
 import { reserve, routine, runTick, SLOT_MS, validateDecision } from '../worker/simulation.js';
 import { operator } from '../worker/operator.js';
-import { beginning, disposition, planResident, remember } from '../worker/resident.js';
+import { beginning, disposition, planResident, publicResident, remember } from '../worker/resident.js';
+import { isNight, landmarks as places } from '../src/world-config.js';
 
-const names = ['TICKS', 'BUDGET', 'FAIL', 'MISSING', 'ROUTES', 'SUCCESS', 'CHAT', 'BOOT', 'WEB', 'WEB2', 'WEB3', 'RANDOM', 'LEARN'];
+const names = ['RICKY', 'TICKS', 'BUDGET', 'FAIL', 'MISSING', 'ROUTES', 'SUCCESS', 'CHAT', 'BOOT', 'WEB', 'WEB2', 'WEB3', 'RANDOM', 'LEARN'];
 const runtime = new Miniflare({
   cf: false,
   enableDevRegistry: false,
@@ -557,4 +558,70 @@ test('web lookups made for visitors are saved when from Wikipedia, never when fr
   assert.equal(await learnFromChat(DB,[{provider:'Wikipedia',title:'Mars rover',url:'https://en.wikipedia.org/wiki/Mars_rover',snippet:'Again.'}]),0,'duplicates are ignored');
   const rows=await DB.prepare('SELECT url, origin FROM knowledge').all();
   assert.deepEqual(rows.results,[{url:'https://en.wikipedia.org/wiki/Mars_rover',origin:'chat'}]);
+});
+
+test('Rocky shops for himself and Ricky, feeds Ricky at home, and sleeps at night or when worn out', () => {
+  const fresh = slot => ({ ...beginning, slot: slot - 1, interests: { ...beginning.interests }, beliefs: {},
+    ricky: { ...beginning.ricky }, pantry: { ...beginning.pantry } });
+  const bedtime = planResident(fresh(100), 100, { night: true });
+  assert.equal(bedtime.action, 'sleep');
+  assert.equal(places[bedtime.location].name, 'Rocky’s House');
+  const tired = bedtime.state.energy;
+  const rested = remember(bedtime, null);
+  assert.ok(rested.energy > tired);
+  assert.match(disposition(rested), /Asleep/);
+  assert.equal(publicResident(rested).asleep, true);
+  assert.equal(planResident({ ...fresh(100), energy: 12 }, 100).action, 'sleep', 'worn out means bed, even in the day');
+  // Asleep, he burns through food and water far more slowly than awake.
+  const awake = planResident({ ...fresh(100), experience: { action: 'study' } }, 100).state;
+  const dozing = planResident({ ...fresh(100), energy: 50, experience: { action: 'sleep' } }, 100);
+  assert.equal(dozing.action, 'sleep', 'stays in bed until rested');
+  assert.ok(dozing.state.hydration > awake.hydration && dozing.state.ricky.fullness > awake.ricky.fullness);
+
+  const hungryDog = planResident({ ...fresh(100), ricky: { fullness: 30, water: 70 } }, 100);
+  assert.equal(hungryDog.action, 'feed');
+  assert.equal(hungryDog.location, 'home');
+  const fed = remember(hungryDog, null);
+  assert.ok(fed.ricky.fullness > 80);
+  assert.equal(fed.pantry.dogFood, beginning.pantry.dogFood - 1);
+
+  const noKibble = planResident({ ...fresh(100), ricky: { fullness: 30, water: 70 }, pantry: { dogFood: 0, treats: 0 } }, 100);
+  assert.equal(noKibble.action, 'shop', 'Ricky going hungry means a shop run comes first');
+  assert.equal(places[noKibble.location].name, 'Night Owl Market');
+  const [full, drunk] = [noKibble.state.fullness, noKibble.state.hydration];
+  const shopped = remember(noKibble, null);
+  assert.ok(shopped.pantry.dogFood > 0 && shopped.pantry.treats > 0);
+  assert.ok(shopped.fullness > full && shopped.hydration > drunk);
+  assert.match(shopped.view, /kibble/);
+
+  const thirsty = planResident({ ...fresh(100), hydration: 15 }, 100);
+  assert.equal(thirsty.action, 'water');
+  assert.equal(thirsty.location, 'market');
+  // Older saved states without Ricky's needs still load.
+  const legacy = { ...beginning, slot: 99 };
+  delete legacy.ricky; delete legacy.pantry;
+  assert.ok(planResident(legacy, 100).state.pantry.dogFood >= 0);
+  assert.equal(isNight(Date.parse('2026-12-07T22:30:00Z')), true, '2:30am in Dubai');
+  assert.equal(isNight(Date.parse('2026-12-07T08:00:00Z')), false);
+});
+
+test('visitors feed Ricky from the same stock Rocky buys, and the next tick applies it', async () => {
+  const DB = databases.RICKY;
+  const slot = Math.floor(Date.parse('2026-12-07T08:00:00Z') / SLOT_MS);
+  await runTick({ DB, AI_MODE: 'mock' }, slot * SLOT_MS);
+  const before = (await (await worker.fetch(new Request('https://local.test/api/snapshot'), { DB })).json()).resident;
+  assert.equal(before.asleep, false);
+  const feed = kind => worker.fetch(new Request('https://local.test/api/ricky', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind }) }), { DB });
+  const treat = await (await feed('treat')).json();
+  assert.equal(treat.ok, true);
+  assert.equal(treat.pantry.treats, before.pantry.treats - 1);
+  assert.equal((await feed('nonsense')).status, 400);
+  assert.equal((await worker.fetch(new Request('https://local.test/api/ricky', { method: 'POST', headers: { origin: 'https://evil.test' }, body: '{}' }), { DB })).status, 403);
+  const shown = (await (await worker.fetch(new Request('https://local.test/api/snapshot'), { DB })).json()).resident;
+  assert.equal(shown.pantry.treats, before.pantry.treats - 1, 'the snapshot already reflects the treat');
+  await runTick({ DB, AI_MODE: 'mock' }, (slot + 1) * SLOT_MS);
+  assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM ricky_feeds WHERE slot IS NULL').first('n'), 0);
+  const after = (await (await worker.fetch(new Request('https://local.test/api/snapshot'), { DB })).json()).resident;
+  assert.ok(after.pantry.treats <= before.pantry.treats - 1 || after.experience.action === 'shop');
 });

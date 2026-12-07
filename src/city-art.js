@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { district, landmarks, pet, rocky } from './world-config.js';
+import { district, kennel as kennelSpot, landmarks, pet, rocky } from './world-config.js';
 
 const unit = new THREE.BoxGeometry();
 const circle = new THREE.CircleGeometry(1, 32);
@@ -176,7 +176,84 @@ export function makeArt() {
     lamp.rotation.y = .2;
     block(parent,ink,x,y-.19,z,.24,.045,.24);
   }
+  function gable(parent, color, x, y, z, width, height, side) {
+    const shape = new THREE.Shape();
+    shape.moveTo(-width/2,0); shape.lineTo(width/2,0); shape.lineTo(0,height); shape.closePath();
+    const m = new THREE.MeshStandardMaterial({ color, roughness: .82, metalness: .12, flatShading: true, side: THREE.DoubleSide });
+    materials.set(Symbol(), m);
+    const mesh = model(parent,customGeo(new THREE.ShapeGeometry(shape)),m,[x,y,z]);
+    if (side < 0) mesh.rotation.y = Math.PI;
+    return mesh;
+  }
+  // Rocky's House: a little low-poly hut with a pitched roof. Its window glass has its own material so the lights can go off.
+  function hut(parent, place) {
+    const [x,z] = place.center;
+    const [w,d,h] = place.size;
+    const group = new THREE.Group();
+    group.position.set(x,0,z);
+    group.rotation.y = place.front[1] < 0 ? Math.PI : 0;
+    parent.add(group);
+    const lights = new THREE.MeshBasicMaterial({ color: place.color, toneMapped: false });
+    materials.set(Symbol(), lights);
+    block(group,'#2b2639',0,.12,0,w+.4,.24,d+.4);
+    block(group,place.walls,0,h/2+.12,0,w,h,d);
+    for (const sx of [-1,1]) for (const sz of [-1,1]) block(group,'#3f2f3e',sx*(w/2-.06),h/2+.12,sz*(d/2-.06),.16,h+.02,.16);
+    // Pitched roof: two slabs meeting at a ridge, with lit trim along the eaves.
+    const pitch = .62;
+    for (const side of [-1,1]) {
+      const slab = block(group,'#3b3150',side*w/4.4,h+.12+.42,0,w/2+.55,.16,d+.5);
+      slab.rotation.z = -side*pitch;
+      block(group,place.color,side*(w/2+.2),h+.17,0,.06,.05,d+.5,true);
+    }
+    for (const side of [-1,1]) gable(group,'#5a4253',0,h+.12,side*(d/2+.005),w,1.0,side);
+    block(group,'#2f2a40',w*.25,h+.95,-.3,.32,.7,.32);
+    block(group,'#ffb36b',w*.25,h+1.32,-.3,.36,.06,.36);
+    // Front: door, porch light, two windows and a name board.
+    const front = d/2;
+    block(group,'#2a2133',0,.82,front+.02,.82,1.4,.08);
+    block(group,'#7a4d3b',0,.8,front+.06,.68,1.3,.05);
+    block(group,'#ffd28c',.22,.78,front+.1,.06,.06,.04,true);
+    block(group,'#3b2a3a',0,.13,front+.45,1.2,.06,.7);
+    block(group,'#c24f3c',0,.17,front+.4,.8,.02,.42);
+    for (const sx of [-1,1]) {
+      block(group,ink,sx*1.0,1.2,front+.03,.62,.56,.06);
+      model(group,unit,lights,[sx*1.0,1.2,front+.065],[.48,.42,.02]);
+      block(group,'#3f2f3e',sx*1.0,1.2,front+.08,.03,.44,.02);
+      block(group,'#3f2f3e',sx*1.0,1.2,front+.085,.5,.03,.02);
+    }
+    for (const sx of [-1,1]) {
+      block(group,ink,sx*(w/2+.03),1.25,0,.06,.56,.62);
+      model(group,unit,lights,[sx*(w/2+.065),1.25,0],[.02,.42,.48]);
+    }
+    const porch = model(group,unit,lights,[-.62,1.7,front+.14],[.12,.16,.1]);
+    porch.userData.porch = true;
+    sign(group,'ROCKY’S','HOUSE',place.color,0,h-.08,front+.07,2.1,.66);
+    glow(parent,place.color,...place.stop,4.4,.32);
+    return { lights, color: new THREE.Color(place.color) };
+  }
+  // Ricky's kennel: a tiny pitched-roof box with an arched doorway and his name over it.
+  function kennel(parent) {
+    const [x,z] = kennelSpot.center;
+    const [w,d] = kennelSpot.size;
+    const group = new THREE.Group();
+    group.position.set(x,0,z);
+    group.rotation.y = kennelSpot.facing < 0 ? Math.PI : 0;
+    parent.add(group);
+    block(group,'#8c5a3c',0,.3,0,w,.6,d);
+    block(group,'#6b3f2c',0,.04,0,w+.1,.08,d+.1);
+    for (const side of [-1,1]) {
+      const slab = block(group,'#c24f3c',side*w/4.2,.75,0,w/2+.2,.07,d+.16);
+      slab.rotation.z = -side*.7;
+    }
+    block(group,'#e0a24a',0,.98,0,.06,.06,d+.18,true);
+    for (const side of [-1,1]) gable(group,'#8c5a3c',0,.6,side*(d/2+.004),w,.36,side);
+    model(group,customGeo(new THREE.CircleGeometry(.2,14,0,Math.PI)),'#120f1c',[0,.3,d/2+.012]);
+    block(group,'#120f1c',0,.17,d/2+.012,.4,.28,.01);
+    sign(group,pet.name.toUpperCase(),'',pet.tan,0,.553,d/2+.03,.4,.085);
+    glow(parent,'#ffc36b',x,z+kennelSpot.facing*.55,2.2,.22);
+  }
   function building(parent, id, place, seed) {
+    if (place.theme === 'home') return hut(parent, place);
     const [x,z] = place.center;
     const [w,d,h] = place.size;
     const group = new THREE.Group();
@@ -271,6 +348,32 @@ export function makeArt() {
         }
         for (const sx of [-3,3]) lantern(facade,place.color,sx,1.88,.53);
         break;
+      case 'market': {
+        // Glass shopfront with stocked shelves behind it, trolleys out front and fruit crates by the door.
+        const front = d/2;
+        block(group,'#1d2a2c',0,1.05,front+.03,w-.4,1.5,.06);
+        block(group,'#3f6f66',0,1.05,front+.065,w-.55,1.36,.02);
+        for (const row of [.55,1.0,1.45]) {
+          for (let i=0;i<7;i++) {
+            if (Math.abs(-1.6+i*.53)<.8) continue;
+            block(group,['#ff7a7a','#ffd36b','#7ad7ff','#b98cff','#9dff6a'][(i+row*10)%5|0],-1.6+i*.53,row,front+.09,.34,.2,.02,true);
+          }
+        }
+        for (let i=0;i<3;i++) {
+          const cx=-1.9+i*.38;
+          block(group,'#3c4b57',cx,.42,front+1.05,.34,.32,.56);
+          block(group,'#9aa7b6',cx,.62,front+.8,.34,.04,.06);
+          for (const wz of [-.2,.2]) block(group,ink,cx,.06,front+1.05+wz,.32,.08,.06);
+        }
+        for (const [cx,c] of [[1.55,'#ff6d5e'],[2.0,'#ffd36b'],[1.78,'#9dff6a']]) {
+          block(group,'#7a5a3a',cx,.2,front+.9+(c==='#9dff6a'?.42:0),.4,.3,.38);
+          block(group,c,cx,.37,front+.9+(c==='#9dff6a'?.42:0),.34,.08,.32,true);
+        }
+        sign(group,'OPEN','24/7',place.color,w/2+.12,h-.9,-.6,1.6,.62,Math.PI/2);
+        sign(group,'NIGHT OWL','SUPERMARKET',place.color,-w/2-.12,h-.9,-.6,2.6,.72,-Math.PI/2);
+        block(group,'#2d3c3a',0,h+.4,-.5,w*.5,.5,d*.4);
+        break;
+      }
       case 'diner':
         model(group,customGeo(new THREE.CylinderGeometry(.68,.81,.82,8)), '#4d6786',[.37,h+.56,.75]);
         model(group,customGeo(new THREE.CylinderGeometry(.75,.75,.07,8)),place.color,[.37,h+.66,.75],[1,1,1],true);
@@ -351,7 +454,7 @@ export function makeArt() {
       block(parent,c,x,.75,z+.33,.39,.17,.026,true);
       block(parent,'#53445b',x,.27,z+.25,.23,.06,.09);
     }
-    for (const [x,z] of [[-17.7,5],[-17,-7],[5,10.8],[5.1,-10.6],[15.8,-7.1],[16.5,8.7],[-4.1,9.6]]) {
+    for (const [x,z] of [[-18.75,4.1],[-17,-7],[5,10.8],[5.1,-10.6],[16.5,8.7],[-4.1,9.6]]) {
       block(parent,'#524458',x,.25,z,.94,.42,.97);
       model(parent,customGeo(new THREE.CylinderGeometry(.067,.11,.82,5)),'#79586e',[x,.76,z]);
       model(parent,customGeo(new THREE.IcosahedronGeometry(.54,0)),'#73558f',[x,1.33,z],[1,1.18,.95]);
@@ -438,7 +541,10 @@ export function makeArt() {
     scene.add(set);
     skyline(set);
     street(set);
-    Object.entries(landmarks).forEach(([id,place],i) => building(set,id,place,i+3));
+    let home = null;
+    Object.entries(landmarks).forEach(([id,place],i) => { home = building(set,id,place,i+3) ?? home; });
+    kennel(set);
+    scene.userData.home = home;
     lampLight(scene,-9.7,2.3,-3.0,'#64e8fc',13,13);
     lampLight(scene,9.5,2.4,2.7,'#f697aa',12,14);
     lampLight(scene,0,5.2,-4,'#88b8ec',7.0,12);
@@ -486,7 +592,13 @@ export function makeArt() {
       const x=-4.4+i*2.9;
       block(set,'#332d43',x,.53,-2.48,2.06,1.06,.90);
       block(set,place.walls,x,1.09,-2.48,2.19,.10,1.05);
-      if (network) {
+      if (place.theme==='market') {
+        for (const [y,c] of [[1.24,'#ff7a7a'],[1.5,'#7ad7ff'],[1.76,'#ffd36b']]) {
+          block(set,'#55606e',x,y-.09,-2.55,2.0,.04,.6);
+          for (let k=0;k<6;k++) block(set,[c,'#9dff6a','#b98cff'][k%3],x-.82+k*.33,y+.02,-2.5,.2,.18,.2,true);
+        }
+        block(set,'#7a8696',x,1.5,-2.86,2.1,.9,.06);
+      } else if (network) {
         block(set,'#232438',x,1.47,-2.69,.71,.52,.14);
         block(set,place.color,x,1.48,-2.60,.58,.39,.03,true);
         block(set,'#8f83a6',x,1.14,-2.32,.54,.042,.24);
@@ -547,8 +659,15 @@ export function makeArt() {
     const drink=model(body,customGeo(new THREE.CylinderGeometry(.116,.09,.275,13)),'#bc8769',[.38,.62,.42]);
     drink.rotation.z=-.19;
     const food=model(body,customGeo(new THREE.CylinderGeometry(.17,.16,.11,12)),'#cd965c',[.37,.57,.38]);
-    drink.visible=food.visible=false;
-    return { group, body, feet, drink, food };
+    // A shopping bag with a kibble box poking out, carried after a run to Night Owl Market.
+    const bag=new THREE.Group();
+    bag.position.set(-.42,.5,.2);
+    body.add(bag);
+    block(bag,'#9dff6a',0,0,0,.2,.24,.14);
+    block(bag,'#2d3c3a',0,.15,0,.14,.04,.02);
+    block(bag,pet.tan,.03,.16,.02,.1,.1,.06);
+    drink.visible=food.visible=bag.visible=false;
+    return { group, body, feet, drink, food, bag };
   }
   // Rocky's black and tan dachshund. Long, low and built from the same flat-shaded blocks as the city.
   function dog() {
@@ -638,7 +757,14 @@ export function makeArt() {
       ctx.shadowBlur = 8;
       ctx.fillStyle = kind === 'heart' ? '#ff6f98' : '#ffe28a';
       ctx.beginPath();
-      if (kind === 'heart') {
+      if (kind === 'z') {
+        ctx.font = '900 46px system-ui';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#cfe3ff';
+        ctx.shadowColor = '#8fb8ff';
+        ctx.fillText('Z',32,34);
+      } else if (kind === 'heart') {
         ctx.moveTo(32,52);
         ctx.bezierCurveTo(6,34,8,12,24,12);
         ctx.bezierCurveTo(30,12,32,18,32,20);

@@ -32,6 +32,23 @@ const lines = {
     `Rocky: “Good boy. Mostly.”`,
     `Rocky: “That’s his favourite. He says that about all of them.”`
   ],
+  empty: [
+    `Rocky: “Kibble’s run out. That’s on me. Shop run.”`,
+    `Rocky: “Bag’s empty. I’ll grab more at Night Owl Market.”`
+  ],
+  emptyTreat: [
+    `Rocky: “Out of treats. I’ll pick some up at the shop.”`,
+    `${pet.name} checks the treat tin. Empty. He looks at Rocky. Rocky looks away.`
+  ],
+  asleep: [
+    `${pet.name}’s fast asleep in his kennel. Let him be.`,
+    `A tiny snore comes out of the kennel. Best not.`
+  ],
+  rocky: [
+    `Rocky fills ${pet.name}’s bowl. He’s eating before it touches the ground.`,
+    `Rocky: “Dinner, mate.” ${pet.name} does not need telling twice.`,
+    `Rocky tops up the bowl and the water. ${pet.name}’s tail goes into overdrive.`
+  ],
   refuse: [
     `Rocky: “Nah. That’s enough treats. He’s a sausage, not a bin.”`,
     `Rocky: “Vet says he’s ‘a solid unit’. Let’s not make it worse.”`
@@ -39,6 +56,9 @@ const lines = {
 };
 
 export function createDog(art, reduced, { onReaction } = {}) {
+  const zzz = Array.from({ length: 3 }, () => art.reactionSprite('z'));
+  let bed = null;
+  let sleepClock = 0;
   const dog = art.dog();
   const bowl = art.dogBowl();
   const treat = art.dogTreat();
@@ -60,8 +80,8 @@ export function createDog(art, reduced, { onReaction } = {}) {
 
   function attach(scene, actor) {
     if (parent !== scene) {
-      parent?.remove(dog.group, bowl.group, treat, ...sprites);
-      scene.add(dog.group, bowl.group, treat, ...sprites);
+      parent?.remove(dog.group, bowl.group, treat, ...sprites, ...zzz);
+      scene.add(dog.group, bowl.group, treat, ...sprites, ...zzz);
       parent = scene;
     }
     if (leader !== actor) {
@@ -121,8 +141,48 @@ export function createDog(art, reduced, { onReaction } = {}) {
     dog.group.rotation.y += turn(dog.group.rotation.y, heading) * (1 - Math.exp(-rate * dt));
   }
 
+  // Bedtime: walk to the kennel door, go in, curl up and snore until Rocky wakes up.
+  function sleep(spot) {
+    if (bed) return;
+    stop();
+    bed = { door: spot.door, bed: spot.bed, inside: false };
+  }
+  function wake() {
+    if (!bed) return;
+    const { door } = bed;
+    bed = null;
+    for (const z of zzz) z.visible = false;
+    dog.group.position.set(door[0], 0, door[1]);
+    trail.length = 0;
+    trail.push([door[0], door[1]]);
+    excitement = 1;
+  }
+  // Rocky feeds Ricky from the stock he bought. Same bowl and animation as a visitor's feed.
+  function fed(from, { quiet = false } = {}) {
+    if (!leader || !parent || bed || action) return false;
+    const { x, z } = dog.group.position;
+    const heading = Math.atan2(from[0] - x, from[1] - z);
+    bowl.group.position.set(x + Math.sin(heading) * .42, 0, z + Math.cos(heading) * .42);
+    bowl.kibble.scale.set(1, 1, 1);
+    bowl.group.visible = true;
+    if (!quiet) onReaction?.(pick(lines.rocky));
+    action = { kind: 'feed', time: 0, length: 4, visitor: from };
+    excitement = 1;
+    return true;
+  }
+  function refuse(reason, visitor) {
+    if (!leader || !parent) return false;
+    onReaction?.(pick(lines[reason] ?? lines.full));
+    if (bed) return true;
+    action = { kind: reason === 'full' ? 'sniff' : 'sulk', time: 0, length: 1.8, visitor };
+    return true;
+  }
   function react(kind, visitor) {
     if (!leader || !parent) return false;
+    if (bed) {
+      onReaction?.(pick(lines.asleep));
+      return 'asleep';
+    }
     clock = performance.now() / 1000;
     meals = meals.filter(time => clock - time < 120);
     treats = treats.filter(time => clock - time < 90);
@@ -130,12 +190,12 @@ export function createDog(art, reduced, { onReaction } = {}) {
     if (kind === 'feed' && meals.length >= 1) {
       say(pick(lines.full));
       action = { kind: 'sniff', time: 0, length: 1.6, visitor };
-      return true;
+      return 'full';
     }
     if (kind === 'treat' && treats.length >= 3) {
       say(pick(lines.refuse));
       action = { kind: 'sulk', time: 0, length: 2.2, visitor };
-      return true;
+      return 'refuse';
     }
     if (kind === 'feed') {
       meals.push(clock);
@@ -153,12 +213,59 @@ export function createDog(art, reduced, { onReaction } = {}) {
     action = { kind, time: 0, length: kind === 'feed' ? 4 : kind === 'treat' ? 2.4 : 2.6, visitor };
     excitement = 1;
     if (kind === 'pet') burst('heart', 4);
-    return true;
+    return kind;
+  }
+  function updateSleep(dt) {
+    const { position } = dog.group;
+    const still = reduced.matches;
+    sleepClock += dt;
+    if (!bed.inside) {
+      const [tx, tz] = bed.door;
+      const away = Math.hypot(tx - position.x, tz - position.z);
+      if (away > .08 && !still) {
+        const step = Math.min(away, 3.2 * dt);
+        position.x += (tx - position.x) / away * step;
+        position.z += (tz - position.z) / away * step;
+        faceToward([tx, tz], dt, 9);
+        return true;
+      }
+      bed.inside = true;
+      position.set(bed.bed[0], 0, bed.bed[1]);
+      // Nose pointing out of the doorway.
+      dog.group.rotation.y = Math.atan2(bed.door[0] - bed.bed[0], bed.door[1] - bed.bed[1]);
+    }
+    // Curled up just inside the doorway, nose out, with a slow Zzz drifting over the kennel roof.
+    for (const [i, z] of zzz.entries()) {
+      const t = (sleepClock * .45 + i / zzz.length) % 1;
+      z.visible = true;
+      z.position.set(bed.bed[0] + .15 + t * .3, .95 + t * .75, bed.bed[1] + (bed.door[1] - bed.bed[1]) * .3);
+      z.material.opacity = still ? .8 : Math.sin(t * Math.PI);
+      z.scale.setScalar(.12 + t * .1);
+    }
+    return false;
   }
 
   function update(dt, elapsed, leaderMoving, visitor) {
     if (!leader) return;
     const still = reduced.matches;
+    if (bed) {
+      const walking = updateSleep(dt);
+      const target = walking ? { lift: 0, tilt: 0, headX: 0, headY: 0, fold: 0, sprawl: 0, ears: 0 }
+        : { lift: 0, tilt: 0, headX: .42, headY: 0, fold: 1, sprawl: 1, ears: -.3 };
+      for (const key of Object.keys(pose)) pose[key] = lerp(pose[key], target[key], still ? 30 : 5, dt);
+      const gait = walking && !still ? Math.sin(elapsed * 14) : 0;
+      dog.body.position.y = Math.abs(gait) * .025 - pose.sprawl * .1 + (walking ? 0 : Math.sin(elapsed * 1.6) * .006);
+      dog.body.rotation.x = pose.tilt * (1 - pose.sprawl);
+      dog.head.rotation.set(pose.headX, 0, 0);
+      for (const [i, leg] of dog.legs.entries()) {
+        const front = i < 2;
+        leg.rotation.x = gait * (i % 2 === (front ? 0 : 1) ? 1 : -1) * .6 + (front ? -pose.sprawl * 1.25 : pose.sprawl * 1.35);
+        leg.rotation.z = (i % 2 ? 1 : -1) * pose.sprawl * .25;
+      }
+      dog.tail.rotation.y = 0;
+      dog.tail.rotation.x = pose.sprawl * .6;
+      return;
+    }
     const [tx, tz] = trailTarget();
     const { position } = dog.group;
     const away = Math.hypot(tx - position.x, tz - position.z);
@@ -279,8 +386,9 @@ export function createDog(art, reduced, { onReaction } = {}) {
   }
 
   return {
-    group: dog.group, pickables: dog.pickables, attach, react, update,
+    group: dog.group, pickables: dog.pickables, attach, react, update, sleep, wake, fed, refuse,
     point: () => [dog.group.position.x, dog.group.position.z],
-    get busy() { return !!action; }
+    get busy() { return !!action; },
+    get asleep() { return !!bed; }
   };
 }

@@ -1,3 +1,4 @@
+import { pet } from '../src/world-config.js';
 import { selectable } from './topics.js';
 
 const schema = `CREATE TABLE IF NOT EXISTS resident_memory (
@@ -7,6 +8,8 @@ const schema = `CREATE TABLE IF NOT EXISTS resident_memory (
 
 export const beginning = {
   hydration: 78, fullness: 74, energy: 80, buzz: 0, visits: 0,
+  // Rocky looks after Ricky: the dog has his own hunger and water, and Rocky keeps a stock of kibble and treats at home.
+  ricky: { fullness: 80, water: 85 }, pantry: { dogFood: 4, treats: 3 },
   skepticism: 66, interests: { networks: 4, science: 2, cooking: 1, music: 5, coffee: 3, baking: -4, motivation: -5,
     history: 2, nature: 2, places: 2, sport: 1, tech: 2, oddities: 3 },
   beliefs: {}, experience: null, view: 'I like finding out how things work. Spare me the inspirational poster, though.',
@@ -27,6 +30,7 @@ const cap = value => Math.round(Math.min(100,Math.max(0,value)));
 const random = (slot, salt) => (Math.imul((slot ^ (salt*104729)) >>> 0, 2654435761) >>> 0) / 4294967296;
 
 export function disposition(state) {
+  if (state.experience?.action === 'sleep') return 'Asleep. Mumbles if you poke him.';
   if (state.buzz >= 42) return 'Loose, talkative, a little reckless with jokes.';
   if (state.buzz >= 18) return 'Warm and irreverent, less guarded than usual.';
   if (state.energy < 34) return 'Tired, terse, dry.';
@@ -35,22 +39,50 @@ export function disposition(state) {
 }
 
 const actions = {
-  water: { location:'relay', name:'Drinking water', change:{hydration:52,energy:2}, flavor:'Plain water. Actual relief, zero branding.' },
+  water: { location:'market', name:'Grabbing water at Night Owl Market', change:{hydration:52,energy:2}, ricky:{water:40},
+    flavor:`Plain water. Actual relief, zero branding. ${pet.name} got a bowl too.` },
+  shop: { location:'market', name:`Shopping at Night Owl Market for food, water and ${pet.name}’s kibble`, change:{fullness:42,hydration:30,energy:-2},
+    pantry:{dogFood:6,treats:4}, flavor:`Got water, something to eat, and a bag of kibble for ${pet.name}. He supervised the dog food aisle personally.` },
+  feed: { location:'home', name:`Feeding ${pet.name} at home`, change:{}, ricky:{fullness:58,water:100}, pantry:{dogFood:-1},
+    flavor:`${pet.name}’s fed. He ate like it was his first meal in a decade. It’s been about four hours.` },
+  sleep: { location:'home', name:'Asleep at Rocky’s House', change:{energy:16},
+    flavor:`Lights off. ${pet.name}’s already snoring in his kennel. Back in a bit.` },
   soup: { location:'kitchen', name:'Eating noodle soup', change:{fullness:48,hydration:15,energy:-3}, flavor:'Hot broth turns out to be a decent plan when I feel wrecked.' },
   burger: { location:'diner', name:'Eating a double burger and fries', change:{fullness:65,hydration:-8,energy:-17}, flavor:'The burger was great. The food coma is less impressive.' },
   beer: { location:'pub', name:'Having a beer', change:{hydration:-10,fullness:7,energy:-13,buzz:38}, flavor:'One beer in and everyone’s stories sound a little better, including mine.' },
   coffee: { location:'diner', name:'Drinking a coffee', change:{hydration:4,fullness:3,energy:18}, flavor:'Good coffee. Still no substitute for an actual rest.' },
-  rest: { location:'relay', name:'Taking a quiet break', change:{energy:53}, flavor:'Doing nothing for a few minutes is underrated. I might even have a coherent thought now.' }
 };
+const limits = { dogFood: 12, treats: 8 };
+const rickyHungry = ricky => ricky.fullness < 45 || ricky.water < 35;
 
-export function planResident(previous, slot) {
+// Visitor feeds and treats since the last tick come out of the same kibble and treat stock Rocky buys.
+export function applyVisitorFeeds(state, feeds = {}) {
+  for (let i = 0; i < (feeds.feed ?? 0) && state.pantry.dogFood > 0; i++) {
+    state.pantry.dogFood--;
+    state.ricky.fullness = cap(state.ricky.fullness + 35);
+  }
+  for (let i = 0; i < (feeds.treat ?? 0) && state.pantry.treats > 0; i++) {
+    state.pantry.treats--;
+    state.ricky.fullness = cap(state.ricky.fullness + 6);
+  }
+  return state;
+}
+
+export function planResident(previous, slot, { night = false, feeds } = {}) {
   const base=previous ?? beginning;
   const elapsed=previous ? Math.min(12,Math.max(1,slot-previous.slot)) : 1;
+  // Asleep, everyone burns through food and water far more slowly.
+  const asleep=base.experience?.action==='sleep';
+  const slow=asleep ? .3 : 1;
+  const ricky={...beginning.ricky,...base.ricky};
   const state={
     ...base, slot, visits:base.visits+1, interests:{...beginning.interests,...base.interests}, beliefs:{...base.beliefs},
-    hydration:cap(base.hydration-5*elapsed), fullness:cap(base.fullness-4*elapsed),
-    energy:cap(base.energy-2.5*elapsed), buzz:cap(base.buzz-8*elapsed)
+    hydration:cap(base.hydration-5*elapsed*slow), fullness:cap(base.fullness-4*elapsed*slow),
+    energy:cap(base.energy-2.5*elapsed), buzz:cap(base.buzz-8*elapsed),
+    ricky:{ fullness:cap(ricky.fullness-3*elapsed*slow), water:cap(ricky.water-4*elapsed*slow) },
+    pantry:{...beginning.pantry,...base.pantry}
   };
+  applyVisitorFeeds(state,feeds);
   // Curiosity is wide: every subject starts with a fair chance, a growing interest only helps a little (capped),
   // and anything he studied in the last few visits is held back so one theme can never take over.
   const recent=base.recentInterests ?? (base.experience?.interest ? [base.experience.interest] : []);
@@ -62,11 +94,20 @@ export function planResident(previous, slot) {
   },[selectable[0],-Infinity])[0];
   const chosen = random(slot,39);
   let action;
-  if (state.hydration < 33) action='water';
+  const { pantry } = state;
+  if (state.hydration < 20) action='water';
+  // Nobody goes to bed starving, Ricky included.
+  else if (state.ricky.fullness < 20) action=pantry.dogFood>0 ? 'feed' : 'shop';
+  else if (state.fullness < 15) action=pantry.dogFood<3 ? 'shop' : 'soup';
+  // Bedtime: the small hours, running on empty, or not yet rested after dozing off.
+  else if (night || state.energy < 28 || (asleep && state.energy < 90)) action='sleep';
+  else if (state.hydration < 33) action='water';
+  // Ricky comes first: feed him from the stock at home, or do a shop run if the kibble has run out.
+  else if (rickyHungry(state.ricky)) action=pantry.dogFood>0 ? 'feed' : 'shop';
   else if (state.fullness < 38) {
     const curiosity=Math.max(-.23,Math.min(.23,(state.interests.cooking-state.interests.coffee)*.017));
-    action=chosen>.44+curiosity ? 'burger' : 'soup';
-  } else if (state.energy < 31) action='rest';
+    action=pantry.dogFood<3 ? 'shop' : chosen>.44+curiosity ? 'burger' : 'soup';
+  } else if (pantry.dogFood <= 1 || (pantry.treats <= 0 && chosen>.5)) action='shop';
   else if (state.energy < 58 && chosen>.68) action='coffee';
   else if (state.buzz < 21 && state.energy>48 && state.hydration>53 && chosen>.78-Math.min(.16,state.interests.music*.008)) action='beer';
   else action='study';
@@ -76,7 +117,7 @@ export function planResident(previous, slot) {
   const cafe=!experience && (random(slot,64)<.73 || base.experience?.action!=='study');
   const location=experience?.location ?? (cafe ? 'relay' : venues[interest]);
   if (action==='study' && interest===base.nextFocus) state.nextFocus=null;
-  if (experience) interest=({water:'networks',soup:'cooking',burger:'cooking',beer:'music',coffee:'coffee',rest:'networks'})[action];
+  if (experience) interest=({water:'networks',shop:'cooking',feed:'nature',sleep:'networks',soup:'cooking',burger:'cooking',beer:'music',coffee:'coffee'})[action];
   else state.recentInterests=[interest,...recent].slice(0,5);
   const want=experience?.name ?? `Look into ${names[interest]}`;
   return { state, location, interest, action, want, activity:experience?.name ?? `Looking into ${names[interest]}` };
@@ -86,6 +127,10 @@ export function remember(plan, evidence, session) {
   const {state,action,interest,activity}=plan;
   const effect=actions[action];
   for (const [need,delta] of Object.entries(effect?.change ?? {})) state[need]=cap(state[need]+delta);
+  if (state.ricky) for (const [need,delta] of Object.entries(effect?.ricky ?? {})) state.ricky[need]=cap(state.ricky[need]+delta);
+  if (state.pantry) for (const [item,delta] of Object.entries(effect?.pantry ?? {})) {
+    state.pantry[item]=Math.max(0,Math.min(limits[item],state.pantry[item]+delta));
+  }
   const prior=state.beliefs[interest];
   const fresh=evidence && evidence.observation!==prior?.point;
   const challengedBias=interest==='baking' || interest==='motivation';
@@ -125,8 +170,13 @@ export function remember(plan, evidence, session) {
     state.view='I’m filing this under ' + names[interest] + '. ' + interpretations[interest];
   } else state.view='Still curious about ' + names[interest] + '. I need a better source before I decide what I think.';
   const top=Object.entries(state.interests).filter(([key])=>!retired.has(key)).sort((a,b)=>b[1]-a[1]);
-  state.want=state.hydration<37 ? 'Find a glass of water.' : state.fullness<41 ? 'Get something to eat.' :
-    state.energy<35 ? 'Find somewhere quiet to rest.' : `See where ${names[top[0][0]]} leads next.`;
+  const dog=state.ricky, pantry=state.pantry;
+  state.want=action==='sleep' ? 'Sleep. Then breakfast for me and ' + pet.name + '.' :
+    state.hydration<37 ? 'Find a glass of water.' :
+    dog && rickyHungry(dog) ? (pantry?.dogFood>0 ? `Get ${pet.name} fed.` : `Pick up kibble for ${pet.name}.`) :
+    state.fullness<41 ? 'Get something to eat.' :
+    state.energy<35 ? 'Get home and sleep.' :
+    pantry && pantry.dogFood<=1 ? `Grab more kibble for ${pet.name}.` : `See where ${names[top[0][0]]} leads next.`;
   state.experience={action,interest,activity};
   state.session=session ? {
     ...session,
@@ -156,6 +206,7 @@ export function publicResident(state) {
   return {
     hydration:state.hydration, fullness:state.fullness, energy:state.energy,
     buzz:state.buzz, visits:state.visits, view:state.view, want:state.want, disposition:disposition(state),
+    ricky:{...beginning.ricky,...state.ricky}, pantry:{...beginning.pantry,...state.pantry}, asleep:state.experience?.action==='sleep',
     interests:interests.map(([key,score])=>({name:names[key],score,evidence:state.beliefs?.[key] ?? null})),
     experience:state.experience
   };
@@ -175,4 +226,54 @@ export async function recentSessions(db, slots) {
     if (!/no such table: (?:main\.)?resident_memory/i.test(error?.message ?? '')) throw error;
     return new Map();
   }
+}
+
+// Feeds and treats visitors give Ricky between ticks. slot stays NULL until a tick has applied them.
+const feedSchema = `CREATE TABLE IF NOT EXISTS ricky_feeds (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL CHECK (kind IN ('feed','treat')),
+  visitor TEXT NOT NULL,
+  utc_day TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  slot INTEGER
+)`;
+const missingFeeds = error => /no such table: (?:main\.)?ricky_feeds/i.test(error?.message ?? '');
+
+export async function pendingFeeds(db, { create = false } = {}) {
+  try {
+    const rows = await db.prepare('SELECT kind, COUNT(*) AS n, MAX(id) AS last FROM ricky_feeds WHERE slot IS NULL GROUP BY kind').all();
+    const feeds = { feed: 0, treat: 0, last: 0 };
+    for (const row of rows.results) { feeds[row.kind] = row.n; feeds.last = Math.max(feeds.last, row.last); }
+    return feeds;
+  } catch (error) {
+    if (!missingFeeds(error)) throw error;
+    if (create) await db.prepare(feedSchema).run();
+    return { feed: 0, treat: 0, last: 0 };
+  }
+}
+export const claimFeeds = (db, slot, last) =>
+  db.prepare('UPDATE ricky_feeds SET slot = ? WHERE slot IS NULL AND id <= ?').bind(slot, last);
+
+// What visitors see: Rocky's stock and Ricky's hunger, with feeds not yet applied by a tick taken into account.
+export function liveRicky(state, feeds) {
+  const preview = applyVisitorFeeds({ ricky:{...beginning.ricky,...state?.ricky}, pantry:{...beginning.pantry,...state?.pantry} }, feeds);
+  return { ...preview, asleep: state?.experience?.action === 'sleep' };
+}
+
+export async function visitorFeed(db, kind, visitor, day) {
+  if (!['feed','treat'].includes(kind)) return { ok: false, reason: 'invalid' };
+  const state = await residentMemory(db);
+  const feeds = await pendingFeeds(db, { create: true });
+  const live = liveRicky(state, feeds);
+  const out = reason => ({ ok: false, reason, ...live });
+  if (live.asleep) return out('asleep');
+  if (kind === 'feed' && live.pantry.dogFood < 1) return out('empty');
+  if (kind === 'treat' && live.pantry.treats < 1) return out('empty');
+  if (kind === 'feed' && live.ricky.fullness >= 88) return out('full');
+  const row = await db.prepare(`
+    INSERT INTO ricky_feeds (kind, visitor, utc_day)
+    SELECT ?, ?, ? WHERE (SELECT COUNT(*) FROM ricky_feeds WHERE utc_day = ? AND visitor = ?) < 10
+    RETURNING id`).bind(kind, visitor, day, day, visitor).first();
+  if (!row) return out('limit');
+  return { ok: true, ...liveRicky(state, { ...feeds, [kind]: feeds[kind] + 1 }) };
 }
