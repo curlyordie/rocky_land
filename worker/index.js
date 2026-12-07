@@ -1,6 +1,7 @@
 import { formats } from './artifacts.js';
 import { runTick } from './simulation.js';
-import { answerChat, chatStatus } from './chat.js';
+import { answerChat, chatStatus, budgetStatus } from './chat.js';
+import { interestProfile } from './interests.js';
 import { liveRicky, pendingFeeds, publicResident, recentSessions, residentMemory, visitorFeed } from './resident.js';
 import { readLimited } from './limits.js';
 import { GALLERY_LIMIT } from '../src/drawings.js';
@@ -72,6 +73,16 @@ export default {
       } catch (error) {
         console.error('Drawings read failed', error?.name);
         return json({ error: 'Drawings temporarily unavailable' }, 503);
+      }
+    }
+    if (pathname === '/api/rocky/interests' || pathname === '/api/rocky/budget') {
+      if (request.method !== 'GET') return json({ error: 'Method not allowed' }, 405, { Allow: 'GET' });
+      try {
+        const body = pathname.endsWith('interests') ? await interestProfile(env.DB) : await budgetStatus(env);
+        return json(body, 200, { 'Cache-Control': 'public, max-age=30', 'Access-Control-Allow-Origin': '*' });
+      } catch (error) {
+        console.error('Rocky profile failed', error?.name);
+        return json({ error: 'Rocky is temporarily unavailable' }, 503);
       }
     }
     const match = pathname.match(/^\/api\/artifacts\/(\d{1,12})(\/preview)?$/);

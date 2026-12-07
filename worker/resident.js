@@ -69,7 +69,7 @@ export function applyVisitorFeeds(state, feeds = {}) {
   return state;
 }
 
-export function planResident(previous, slot, { night = false, feeds } = {}) {
+export function planResident(previous, slot, { night = false, feeds, affinity = {} } = {}) {
   const base=previous ?? beginning;
   const elapsed=previous ? Math.min(12,Math.max(1,slot-previous.slot)) : 1;
   // Asleep, everyone burns through food and water far more slowly.
@@ -90,7 +90,7 @@ export function planResident(previous, slot, { night = false, feeds } = {}) {
   const tastes=Object.entries(state.interests).filter(([key])=>selectable.includes(key));
   let interest=tastes.reduce((best,[key,score],i)=>{
     const lastSeen=recent.indexOf(key);
-    const preference=Math.min(score,12)*.03+random(slot,i+1)*1.4-(lastSeen>=0 ? .9-lastSeen*.12 : 0)+(key===base.nextFocus ? .5 : 0);
+    const preference=Math.min(score,12)*.03+random(slot,i+1)*1.4-(lastSeen>=0 ? .9-lastSeen*.12 : 0)+(key===base.nextFocus ? .5 : 0)+(affinity[key] ?? 0);
     return preference>best[1] ? [key,preference] : best;
   },[selectable[0],-Infinity])[0];
   const chosen = random(slot,39);

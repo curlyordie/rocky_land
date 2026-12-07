@@ -5,7 +5,8 @@ import { pickTopic, studyVisit } from './research.js';
 import { ensureKnowledge, researchStatements } from './memory.js';
 import { chooseSubject, drawingStatements, ensureDrawings, makeDrawing, recentDrawings, recentReading } from './drawings.js';
 import { selectable } from './topics.js';
-import { availability, paused, prepareChatLedger, runModel, structuredValue, totalUsed, validPolicy } from './ai.js';
+import { affinity, cachedProfile, noteLearning } from './interests.js';
+import { availability, neuronsFor, paused, prepareChatLedger, runModel, structuredValue, totalUsed, validPolicy } from './ai.js';
 import { claimFeeds, disposition, interestsLabel, pendingFeeds, planResident, remember, residentMemory } from './resident.js';
 
 export const SLOT_MS = 600000;
@@ -50,17 +51,18 @@ export async function reserve(db, slot, day, policy = operator) {
     WHERE date('now') = ? AND time('now') < time('00:00', ?)
       AND EXISTS (SELECT 1 FROM ticks WHERE slot = ? AND slot = (SELECT MAX(slot) FROM ticks))
       AND NOT ${paused} AND ${totalUsed} + ? <= ?
-      AND (SELECT COUNT(*) FROM ai_usage WHERE utc_day = date('now')) < 4
+      AND (SELECT COUNT(*) FROM ai_usage WHERE utc_day = date('now')) < ?
     ON CONFLICT(decision_slot) DO NOTHING
     RETURNING decision_slot
   `).bind(slot, day, policy.reservation, day, `-${policy.midnightPauseMinutes} minutes`, slot,
-    policy.reservation, policy.dailyNeurons).first();
+    policy.reservation, Math.min(policy.dailyNeurons, policy.scheduledNeurons ?? policy.dailyNeurons),
+    policy.dailyDecisions ?? 4).first();
   return result?.decision_slot === slot;
 }
 
 async function decide(env, tick, resident, session) {
   if (!['mock', 'cloudflare'].includes(env.AI_MODE)) return null;
-  const cadence = operator.decisionMinutes / 10;
+  const cadence = (env.AI_MODE === 'mock' ? 120 : operator.decisionMinutes) / 10;
   if (!Number.isInteger(cadence) || cadence < 1 || tick.slot % cadence !== 0) return null;
   if (env.AI_MODE === 'mock') return validateDecision(offline[(tick.slot / cadence) % offline.length]);
   const now = Date.now();
@@ -97,8 +99,8 @@ async function decide(env, tick, resident, session) {
     const reported = Object.fromEntries(['prompt_tokens', 'completion_tokens', 'total_tokens']
       .filter(key => Number.isSafeInteger(usage?.[key]) && usage[key] >= 0).map(key => [key, usage[key]]));
     if (!choice) console.warn('AI returned an invalid decision');
-    await env.DB.prepare("UPDATE ai_usage SET status = 'complete', usage = ? WHERE decision_slot = ?")
-      .bind(Object.keys(reported).length ? JSON.stringify(reported) : null, tick.slot).run();
+    await env.DB.prepare("UPDATE ai_usage SET status = 'complete', usage = ?, reserved = COALESCE(?, reserved) WHERE decision_slot = ?")
+      .bind(Object.keys(reported).length ? JSON.stringify(reported) : null, neuronsFor(usage), tick.slot).run();
     return choice;
   } catch (error) {
     console.warn('AI decision failed', error?.name);
@@ -116,7 +118,9 @@ export async function runTick(env, timestamp) {
   const db = env.DB;
   const previous = await residentMemory(db,tick.slot,{initialize:true});
   const feeds = await pendingFeeds(db,{create:true});
-  const plan = planResident(previous,tick.slot,{night:isNight(tick.slot*SLOT_MS),feeds});
+  const profile = await cachedProfile(db);
+  const plan = planResident(previous,tick.slot,{night:isNight(tick.slot*SLOT_MS),feeds,affinity:affinity(profile)});
+  plan.deep = (profile?.interests.find(item=>item.id===plan.interest)?.score ?? 0) >= 3;
   tick.location = plan.location;
   const claim = await db.prepare(
     "INSERT INTO ticks (slot, location, created_at) SELECT ?, ?, ? " +
@@ -190,5 +194,7 @@ export async function runTick(env, timestamp) {
   add('INSERT INTO resident_memory VALUES (?, ?)',JSON.stringify(resident));
   add('INSERT INTO activity VALUES (?, ?, ?)',kind,sentence);
   await db.batch(changes);
+  // Interests and hobbies grow from what was just read. Best effort: it never blocks or fails the visit.
+  if (session) await noteLearning(db,session.findings.filter(item=>!item.fixture).map(item=>({url:item.url,title:item.title ?? item.source,observation:item.observation,interest:plan.interest})),'research');
   return true;
 }

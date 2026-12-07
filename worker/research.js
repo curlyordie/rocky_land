@@ -74,6 +74,29 @@ async function randomArticle(request, skip = new Set()) {
   return null;
 }
 
+// Articles that Wikipedia's own search says are most like this one: the rabbit hole.
+async function relatedArticle(request, title, skip = new Set(), salt = 0) {
+  try {
+    const data = await wikiJson(request, {
+      generator: 'search', gsrsearch: 'morelike:' + title, gsrnamespace: '0', gsrlimit: '10', prop: 'extracts',
+      exintro: '1', explaintext: '1', exchars: '700', exlimit: '10'
+    });
+    const options = [];
+    for (const page of (data.query?.pages ?? []).sort((a, b) => (a.index ?? 99) - (b.index ?? 99))) {
+      const text = typeof page.extract === 'string' ? page.extract.replace(/\s+/g, ' ').trim() : '';
+      const slug = typeof page.title === 'string' ? page.title.replace(/ /g, '_') : '';
+      if (!slug || text.length < 200 || /\b(may|can) (also )?refer to\b/i.test(text.slice(0, 160)) ||
+          /^(List|Lists|Index|Outline) of\b/i.test(page.title) || !safeToRead(page.title, text) || skip.has(slug)) continue;
+      options.push({ source: page.title + ' · Wikipedia', title: page.title, slug,
+        url: origin + '/wiki/' + encodeURIComponent(slug).replace(/%2F/g, '/').replace(/%3A/g, ':'), observation: excerpt(text, 0), fixture: 0 });
+    }
+    return options.length ? options[Math.abs(Math.floor(salt)) % Math.min(options.length, 4)] : null;
+  } catch (error) {
+    console.warn('Related article lookup failed', error?.message);
+    return null;
+  }
+}
+
 export async function collectVisitResearch(topic, live, request = fetch) {
   const url = `${origin}/wiki/${topic.slug}`;
   const source = topic.title + ' · Wikipedia';
@@ -121,7 +144,7 @@ export async function reserveBudget(db, provider, cap, period = 'day') {
 }
 
 export function reserveLookup(db, provider) {
-  return reserveBudget(db, provider, provider==='wiki' ? 300 : 0);
+  return reserveBudget(db, provider, provider==='wiki' ? 900 : 0);
 }
 
 const slugOf = url => {
@@ -131,7 +154,8 @@ const slugOf = url => {
 
 // seen: slugs Rocky has already studied, newest first, so he never repeats a topic while there is something new.
 export async function studyVisit(env, topic, plan, request = fetch, seen = []) {
-  const depth = plan.location==='relay' ? 3 : 1;
+  // A visit is a small rabbit hole: 3 articles at the café or when the subject is a growing interest, otherwise 2.
+  const depth = plan.depth ?? (plan.location==='relay' || plan.deep ? 3 : 2);
   const findings = [];
   const explored = new Set([topic.slug, ...seen]);
   const history = [...seen];
@@ -143,7 +167,7 @@ export async function studyVisit(env, topic, plan, request = fetch, seen = []) {
   };
   let current = topic;
   for (let step=0; step<depth; step++) {
-    let result = null;
+    let result = current.related ?? null;
     if (current.random && live) {
       result = await randomArticle(guarded, explored);
       if (!result) current = chooseTopic(plan.interest, slot + step * 31, history);
@@ -153,8 +177,10 @@ export async function studyVisit(env, topic, plan, request = fetch, seen = []) {
     const slug = result.url ? slugOf(result.url) : current.slug;
     explored.add(current.slug ?? slug); explored.add(slug); history.unshift(slug);
     if (step+1===depth) break;
-    // Follow-ups stay in the same subject, picked from topics he hasn't studied.
-    current = chooseTopic(plan.interest, slot + step + 1, history);
+    // The follow-up is something genuinely related to what he just read, falling back to an unread topic in the same subject.
+    const related = live ? await relatedArticle(guarded, result.title ?? current.title, explored, slot + step) : null;
+    if (related) { current = { title: related.title, slug: related.slug, activity: 'Following a thread from ' + (result.title ?? current.title), note: '', passage: 0, related }; }
+    else current = chooseTopic(plan.interest, slot + step + 1, history);
   }
   return { location:plan.location, interest:plan.interest, findings };
 }

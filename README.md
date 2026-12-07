@@ -125,3 +125,41 @@ This attempts a remote GitHub write. The command validates the exact generated b
 - **Where it is saved.** The visit's headline note goes in `research`; every finding (including follow-ups) is also kept once per source URL in `knowledge`, along with how often he has recalled it. Fallback notes (when Wikipedia can't be reached) are never stored as knowledge.
 - **How it is used.** Chat searches all of `knowledge`, not just recent visits, and cites the source. Wikipedia lookups made for visitors are saved too. Brave results are never stored (their terms forbid it); research uses only free keyless Wikipedia.
 - Cloudflare Workers rejects `fetch(..., {redirect: 'error'})`, so use `'manual'` or `'follow'`.
+
+## Neuron budget (Workers AI)
+
+Workers AI's free allocation is 10,000 neurons/day, reset 00:00 UTC ([pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/)). Only chat replies and Rocky's hourly reflection use AI, on `@cf/meta/llama-3.3-70b-instruct-fp8-fast` (26,668 neurons per million input tokens, 204,805 per million output tokens). Research, topic choice, interests and hobbies use **zero** neurons: they call Wikipedia and D1 only.
+
+- Measured today (Cloudflare GraphQL `aiInferenceAdaptiveGroups`): 11 calls, 270 neurons, about 25 per call.
+- Worst case for one call under the policy (1,600 prompt bytes + 128 output tokens) is 69 neurons, so each call reserves 70 and is settled to the real figure afterwards.
+- Guards (`worker/operator.js`): everything stops at 8,000 neurons/day (2,000 spare); Rocky's own reflections stop at 5,000, so visitor chat always keeps 3,000; at most 12 reflections/day; 3 unfinished calls pause AI until midnight UTC. Past a guard he falls back to his notebook, Wikipedia and canned lines.
+- `GET /api/rocky/budget` shows today's usage.
+
+## Interests and hobbies
+
+Every source Rocky saves gets tags (`rocky_tags`): one interest (a subject area) and up to two hobby tags (found by keywords in the title and text). A tag weighs 1 when he read it himself and 2 when a visitor's question led him there (including questions about things he already knew). Scores are the sum of weights with exponential decay (interests: 10-day half-life, hobbies: 21 days), so new curiosity overtakes old. A subject above 30% of his recent interest is held back when he picks what to study next; one that is growing gets a small boost and a deeper rabbit hole (3 related articles instead of 2, found with Wikipedia's "more like this" search).
+
+A **hobby** forms (and is then stored for good in `rocky_hobbies`) when a pastime reaches decayed weight 4 from at least 3 different sources. Hobbies fade to `lapsed` below 1.2 but are never deleted, and at most 5 are `active` at once. Hobbies: stargazing, birdwatching, cooking, brewing and tasting, listening to music, poking around history, hiking and exploring, tinkering with electronics, watching the ocean, gardening, watching sport, puzzles and paradoxes, armchair travel, light-spotting.
+
+### `GET /api/rocky/interests` (public, CORS `*`, cached 30 s)
+
+```jsonc
+{
+  "updatedAt": "2026-12-07T16:10:00.000Z",
+  "interests": [            // top 8, highest score first
+    { "id": "science", "label": "science", "score": 7.4, "share": 0.31,   // share of total interest 0..1
+      "sources": 9, "fromVisitors": 2, "trend": "rising",                  // rising | steady | fading
+      "lastLearnedAt": "…Z", "example": { "title": "Black hole", "url": "https://en.wikipedia.org/wiki/Black_hole" } } ],
+  "hobbies": [              // formed hobbies, active first, strongest first
+    { "id": "stargazing", "label": "stargazing", "activity": "lying on the roof looking for planets and stars",
+      "interest": "science", "strength": 5.2, "peak": 5.9, "status": "active",   // active | lapsed
+      "formedAt": "…Z", "lastActiveAt": "…Z",
+      "drawIdeas": ["a ringed planet over the skyline", "…", "…"],               // good prompts for a drawing wall
+      "evidence": [ { "title": "Pulsar", "url": "https://en.wikipedia.org/wiki/Pulsar" } ] } ],
+  "recentTopics": [ { "title": "Pulsar", "url": "…", "interest": "science", "origin": "research", "learnedAt": "…Z" } ],  // newest 10; origin research | chat
+  "stats": { "knowledge": 120, "research": 110, "chat": 10, "recalled": 4 },
+  "rules": { "interestHalfLifeDays": 10, "hobbyHalfLifeDays": 21, "hobbyFormScore": 4, "hobbyFormSources": 3, "maxActiveHobbies": 5 }
+}
+```
+
+Interest ids: science, cooking, coffee, music, networks, history, nature, places, sport, tech, oddities. Hobby ids are the keys of `hobbies` in `worker/interests.js`. Chat reads the same data: his active hobbies and top interests go into the prompt, and "what are your hobbies?" is answered from them.

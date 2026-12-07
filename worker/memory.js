@@ -34,12 +34,14 @@ const save = (db, item, origin, interest, slot) => db.prepare(
 export const researchStatements = (db, findings, interest, slot) =>
   findings.filter(item => item && !item.fixture && item.url && item.observation).map(item => save(db, item, 'research', interest, slot));
 
-export async function learnFromChat(db, results) {
+export async function learnFromChat(db, results, noteLearning) {
   const wanted = results.filter(item => item.provider === 'Wikipedia' && item.url && item.snippet)
     .map(item => ({ url: item.url, title: item.title, source: item.title + ' · Wikipedia', observation: item.snippet }));
   if (!wanted.length || !await ensureKnowledge(db)) return 0;
   try {
     const out = await db.batch(wanted.map(item => save(db, item, 'chat', null, null)));
+    // A visitor's question that led him somewhere counts double towards his interests.
+    if (noteLearning) await noteLearning(db, wanted, 'chat');
     return out.reduce((n, result) => n + (result.meta?.changes ?? 0), 0);
   } catch (error) {
     console.warn('Could not save chat lookup', error?.message);

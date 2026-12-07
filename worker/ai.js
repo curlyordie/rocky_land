@@ -6,11 +6,20 @@ export const availability = env => env.AI_MODE !== 'cloudflare' ? 'disabled' :
 
 export const totalUsed = `(COALESCE((SELECT SUM(reserved) FROM ai_usage WHERE utc_day = date('now')),0) +
   COALESCE((SELECT SUM(reserved) FROM chat_usage WHERE utc_day = date('now')),0))`;
-export const paused = `(EXISTS (SELECT 1 FROM ai_usage WHERE utc_day = date('now') AND status <> 'complete') OR
-  EXISTS (SELECT 1 FROM chat_usage WHERE utc_day = date('now') AND status <> 'complete'))`;
+export const paused = `((COALESCE((SELECT COUNT(*) FROM ai_usage WHERE utc_day = date('now') AND status <> 'complete'),0) +
+  COALESCE((SELECT COUNT(*) FROM chat_usage WHERE utc_day = date('now') AND status <> 'complete'),0)) >= ${operator.maxPausedCalls})`;
+
+// Workers AI prices llama-3.3-70b-instruct-fp8-fast at 26,668 neurons per million input tokens and 204,805 per million
+// output tokens: https://developers.cloudflare.com/workers-ai/platform/pricing/
+export const neuronsFor = usage => {
+  const input = Number(usage?.prompt_tokens), output = Number(usage?.completion_tokens);
+  if (!Number.isFinite(input) || !Number.isFinite(output) || input < 0 || output < 0) return null;
+  return Math.max(1, Math.ceil(input * 0.026668 + output * 0.204805));
+};
+export const worstCaseNeurons = policy => Math.ceil(policy.maxPromptBytes * 0.026668 + policy.maxTokens * 0.204805);
 
 export function validPolicy(policy) {
-  return Number.isSafeInteger(policy.reservation) && policy.reservation >= 720 &&
+  return Number.isSafeInteger(policy.reservation) && policy.reservation >= worstCaseNeurons(policy) &&
     Number.isSafeInteger(policy.dailyNeurons) && policy.dailyNeurons <= 8000 &&
     Number.isInteger(policy.midnightPauseMinutes) && policy.midnightPauseMinutes >= 20 &&
     policy.midnightPauseMinutes < 1440 && policy.maxTokens <= 128 && policy.maxPromptBytes <= 1600 &&
