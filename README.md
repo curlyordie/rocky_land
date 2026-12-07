@@ -84,6 +84,15 @@ Rocky’s scheduled research visits usually take him to Relay Net Café. There, 
 
 For broader coverage of the public web, set the Worker secret `BRAVE_SEARCH_API_KEY` to a Brave Search API key. Review the provider’s pricing before connecting it. Rocky uses indexed search results and citations. He may run his own follow-up queries from venue topics.
 
+### Web search in chat (Brave)
+
+The same `BRAVE_SEARCH_API_KEY` secret also lets Rocky look things up when a visitor asks something his notebook cannot answer (“search for…”, “who won…”, “what is the latest…”). The Worker makes the call server-side; the key never reaches the browser. If the key is missing, the monthly credit is used up, or Brave is down, chat quietly falls back to notebook mode.
+
+* **Cost control.** Chat searches are capped at 20 per UTC day and 600 per UTC month (`webLimits` in [worker/websearch.js](worker/websearch.js)), on top of the 8 a day scheduled research uses. That stays inside the $5 monthly credit, about 1,000 Search requests. Each visitor gets one search every 8 seconds and 8 a day. A quota, credit or key error (HTTP 402, 429 `QUOTA_LIMITED`, 401, 403, 422) pauses searching for 10 minutes.
+* **Terms.** Brave’s [terms](https://api-dashboard.search.brave.com/documentation/resources/terms-of-service) do not allow storing or caching search results beyond transient use, so chat results are never written to D1. D1 only stores the counters. A 60-second in-memory repeat-question cache lives and dies with the isolate. The chat window shows a “Brave Search API” attribution, which Brave asks for in return for the monthly credit.
+* **Privacy.** A visitor’s question text (up to 200 characters, no IP address) is sent to Brave when a search is made.
+* **Local dev.** Put `BRAVE_SEARCH_API_KEY=...` in `.dev.vars` (git-ignored) and run `npx wrangler dev --local`. Production: `npx wrangler secret put BRAVE_SEARCH_API_KEY`.
+
 Publishing is an optional operator command. Review the downloaded file and give a GitHub fine-grained token **Contents read/write** for only the destination repository. Supply `ROCKY_PUBLISH_TOKEN` through a secret manager or the current shell and keep its value out of tracked files. Set `ROCKY_PUBLISH_REPO` to `OWNER/REPOSITORY` and `ROCKY_PUBLISH_BRANCH` to the exact branch. Then run:
 
 ```sh

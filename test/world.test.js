@@ -6,11 +6,12 @@ import worker from '../worker/index.js';
 import { artifactFor } from '../worker/artifacts.js';
 import { collectVisitResearch, reserveLookup, studyVisit, topicAt } from '../worker/research.js';
 import { reserveChat } from '../worker/chat.js';
+import { normalizeResults, resetWebSearch, searchWeb, wantsWeb, webLimits } from '../worker/websearch.js';
 import { reserve, routine, runTick, SLOT_MS, validateDecision } from '../worker/simulation.js';
 import { operator } from '../worker/operator.js';
 import { beginning, disposition, planResident, remember } from '../worker/resident.js';
 
-const names = ['TICKS', 'BUDGET', 'FAIL', 'MISSING', 'ROUTES', 'SUCCESS', 'CHAT', 'BOOT'];
+const names = ['TICKS', 'BUDGET', 'FAIL', 'MISSING', 'ROUTES', 'SUCCESS', 'CHAT', 'BOOT', 'WEB', 'WEB2'];
 const runtime = new Miniflare({
   cf: false,
   enableDevRegistry: false,
@@ -313,4 +314,85 @@ test('first live message initializes chat on an existing production schema', asy
   const after=await worker.fetch(new Request(url,{method:'POST',headers:{'Content-Type':'application/json'},body:'{"message":"Hello"}'}),env);
   assert.equal((await after.json()).mode,'live');
   assert.equal(await db.prepare('SELECT status FROM chat_usage').first('status'),'complete');
+});
+
+const braveBody = {web:{results:[
+  {title:'<b>Mars</b> rover',url:'https://www.example.org/mars',description:'The rover landed on Mars and has been sending photographs back for several years.'},
+  {title:'Bad scheme',url:'http://insecure.example/x',description:'This result is plain http so it must be dropped from the list entirely.'},
+  {title:'Too short',url:'https://short.example/',description:'tiny'},
+  {title:'Second',url:'https://docs.example.com/page',description:'A second page that explains how the rover travels across the surface of the planet.'}
+]}};
+
+test('web search decides when to look things up and cleans results', () => {
+  assert.equal(wantsWeb('search for the latest mars news',{general:true}),true);
+  assert.equal(wantsWeb('Who won the 2026 world cup?',{}),true);
+  assert.equal(wantsWeb('What did you learn?',{general:true}),false);
+  assert.equal(wantsWeb('How are you feeling? hungry?',{}),false);
+  assert.equal(wantsWeb('what about mesh networks?',{explicit:true}),false);
+  const found=normalizeResults(braveBody);
+  assert.deepEqual(found.map(item=>item.host),['example.org','docs.example.com']);
+  assert.equal(found[0].title,'Mars rover');
+});
+
+test('web search keeps its key server-side, is budgeted, and backs off on quota errors', async () => {
+  resetWebSearch();
+  const DB=databases.WEB;
+  assert.deepEqual(await searchWeb({DB},'anything'),{state:'off',results:[]});
+  const calls=[];
+  const ok=async (url,options)=>{ calls.push({url:new URL(url),options}); return Response.json(braveBody); };
+  const env={DB,BRAVE_SEARCH_API_KEY:'secret-key'};
+  const first=await searchWeb(env,'mars rover news',{request:ok,visitor:'a',now:1e6});
+  assert.equal(first.state,'ok');
+  assert.equal(first.results.length,2);
+  assert.equal(calls[0].url.origin+calls[0].url.pathname,'https://api.search.brave.com/res/v1/web/search');
+  assert.equal(calls[0].options.headers['X-Subscription-Token'],'secret-key');
+  assert.equal(calls[0].url.searchParams.get('q'),'mars rover news');
+  assert.ok(!calls[0].url.search.includes('secret-key'));
+  assert.equal((await searchWeb(env,'Mars rover news',{request:ok,visitor:'b',now:1e6+2000})).state,'ok');
+  assert.equal(calls.length,1,'a repeat inside a minute is answered from the transient memory');
+  assert.equal((await searchWeb(env,'another question',{request:ok,visitor:'a',now:1e6+3000})).state,'throttled');
+  const quota=async()=>Response.json({error:{code:'QUOTA_LIMITED'}},{status:429});
+  assert.equal((await searchWeb(env,'quota one',{request:quota,visitor:'c',now:2e6})).state,'paused');
+  assert.equal((await searchWeb(env,'quota two',{request:ok,visitor:'d',now:2e6+1000})).state,'paused');
+  assert.equal(calls.length,1,'no calls while backing off');
+  const later=2e6+webLimits.backoffMs+1;
+  assert.equal((await searchWeb(env,'recovered',{request:ok,visitor:'e',now:later})).state,'ok');
+  const broken=async()=>{ throw new Error('network'); };
+  assert.equal((await searchWeb(env,'broken',{request:broken,visitor:'f',now:later+1})).state,'error');
+  resetWebSearch();
+  const daily=await DB.prepare("SELECT used FROM research_budget WHERE provider='chatweb' AND utc_day=date('now')").first('used');
+  assert.equal(daily,4);
+  await DB.prepare("UPDATE research_budget SET used=? WHERE provider='chatweb'").bind(webLimits.dailySearches).run();
+  assert.equal((await searchWeb(env,'over budget',{request:ok,visitor:'g',now:9e6})).state,'budget');
+  const rows=await DB.prepare("SELECT COUNT(*) AS n FROM research_budget WHERE provider='chatweb'").first('n');
+  assert.equal(rows,2,'only counters are stored, never results');
+});
+
+test('chat answers from Brave results with and without Workers AI', async t => {
+  resetWebSearch();
+  t.mock.method(Date,'now',()=>Date.parse('2026-12-10T12:00:00Z'));
+  const DB={...withDatabaseClock(databases.WEB2,'2026-12-10 12:00:00'),batch:databases.WEB2.batch.bind(databases.WEB2)};
+  const fetched=[];
+  t.mock.method(globalThis,'fetch',async url=>{ fetched.push(String(url)); return Response.json(braveBody); });
+  const ask=(env,message)=>worker.fetch(new Request('https://local.test/api/chat',{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message})}),env).then(r=>r.json());
+  const plain=await ask({DB,AI_MODE:'off',BRAVE_SEARCH_API_KEY:'k'},'Search for Mars rover news');
+  assert.equal(plain.mode,'web');
+  assert.match(plain.reply,/rover landed/);
+  assert.equal(plain.sources.length,2);
+  assert.equal(plain.source.url,'https://www.example.org/mars');
+  assert.ok(!JSON.stringify(plain).includes('"k"'));
+  resetWebSearch();
+  const prompts=[];
+  const AI={run:async(_,{messages})=>{ prompts.push(messages[0].content); return {response:{reply:'Mars rover is still rolling, per example.org.'}}; }};
+  const live=await ask({DB,AI,AI_MODE:'cloudflare',AI_ACCOUNT_POLICY:'dedicated-free-ledger-only',BRAVE_SEARCH_API_KEY:'k'},'Search for Mars rover news');
+  assert.equal(live.mode,'live');
+  assert.equal(live.searched,true);
+  assert.equal(live.sources.length,2);
+  assert.ok(Buffer.byteLength(prompts[0])<=operator.maxPromptBytes);
+  assert.match(prompts[0],/example\.org/);
+  resetWebSearch();
+  const without=await ask({DB,AI_MODE:'off'},'Search for Mars rover news');
+  assert.equal(without.mode,'notebook','no key means plain notebook mode');
+  assert.equal(fetched.length,2);
 });

@@ -228,6 +228,9 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 21px; 
 .chat-source { margin-top:7px; display:flex; align-items:center; gap:7px;color:#a2e2e9;font-size:11px }
 .chat-source a,.chat-source button { display:inline-flex;align-items:center;gap:5px }
 .chat-source button { background:#272f42;border:1px solid #4a5770;border-radius:4px;color:#a2e2e9;padding:4px }
+.chat-source { flex-wrap:wrap }
+.chat-attribution { padding:0 12px 6px;color:#8d93ad;font:400 10px var(--mono) }
+.chat-attribution a { color:#a2e2e9 }
 .chat-error,.chat-pending { padding:6px 12px;font-size:12px;color:#e9b4b5 }
 .chat-pending { padding-left:0;color:#c0b6d2 }
 .chat-form { display:flex;gap:6px;padding:11px;border-top:1px solid #373b52 }
