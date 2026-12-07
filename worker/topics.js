@@ -29,8 +29,9 @@ const lines = [
 
 // seen: slugs already studied, most recent first. Never repeats while anything unseen is left;
 // when a pool runs out it falls back to the topic studied longest ago.
-export function chooseTopic(interest, slot, seen = []) {
-  const pool = pools[interest] ?? pools.oddities;
+export function chooseTopic(interest, slot, seen = [], avoid = null) {
+  const allowed = (pools[interest] ?? pools.oddities).filter(slug => !avoid?.(slug));
+  const pool = allowed.length ? allowed : (pools[interest] ?? pools.oddities);
   const wasSeen = new Map(seen.map((slug, index) => [slug, index]));
   const fresh = pool.filter(slug => !wasSeen.has(slug));
   const options = fresh.length ? fresh : [...pool].sort((a, b) => wasSeen.get(b) - wasSeen.get(a)).slice(0, 5);
@@ -59,7 +60,7 @@ export const dynamicTopic = (kind, interest, extra = {}) => ({ title: 'something
   activity: { random: 'Opening a completely random article', follow: 'Following a thread', search: 'Digging into a hobby', trending: 'Catching up on what the world is reading' }[kind] ?? 'Reading',
   note: 'Read something new.', passage: 0, ...extra });
 
-const blocked = /\b(sex|sexual|sexuality|porn\w*|nude|nudity|genital\w*|erotic\w*|fetish\w*|bdsm|escort|hentai|onlyfans|rape\w*|suicide|murder\w*|massacre\w*|genocide|nazi\w*|terror\w*|incest|abuse\w*|torture\w*|self-harm|gore|gory|mutilat\w+|dismember\w+|beheading\w*|lynching\w*|snuff|hate speech|white supremac\w+|racial slur\w*|slur|school shooting|mass shooting|serial killer|assassinat\w+|bombing\w*|killings?)\b/i;
+export const blocked = /\b(sex|sexual|sexuality|porn\w*|nude|nudity|genital\w*|erotic\w*|fetish\w*|bdsm|escort|hentai|onlyfans|rape\w*|suicide|murder\w*|massacre\w*|genocide|nazi\w*|terror\w*|incest|abuse\w*|torture\w*|self-harm|gore|gory|mutilat\w+|dismember\w+|beheading\w*|lynching\w*|snuff|hate speech|white supremac\w+|racial slur\w*|slur|school shooting|mass shooting|serial killer|assassinat\w+|bombing\w*|killings?)\b/i;
 // Random pages are mostly stubs about villages, footballers and titles. Skip those so random means interesting.
 const dull = /\b(village|hamlet|civil parish|municipality|commune|township|census-designated|peerage|baronetcy|footballer|cricketer|politician|railway station|football club|album by|single by|song by|studio album|episode of|television series|(?:\d{4}(?:[–-]\d{2,4})?) (?:season|election)|disambiguation|genus of|species of (?:moth|beetle|fly|snail|wasp))\b/i;
 export const safeToRead = (title, extract) => !blocked.test(title) && !blocked.test(extract.slice(0, 400)) && !dull.test(extract.slice(0, 260));

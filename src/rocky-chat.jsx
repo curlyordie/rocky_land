@@ -12,6 +12,12 @@ const modes = {
   ready: 'Live AI available',
   unavailable: 'Notebook status unavailable'
 };
+const whyNotLive = {
+  visitor_limit: 'Live AI skipped: you’ve used today’s live chats. Notebook answer instead.',
+  cooldown: 'Live AI skipped: that was too soon after the last message. Try again in a few seconds.',
+  budget: 'Live AI skipped: today’s free AI budget is used up. Notebook answer instead.',
+  error: 'Live AI hiccuped on that one, so this is a notebook answer. Try again.'
+};
 const suggestions = ['What did you learn today?', 'What are you thinking about?', 'How’s the dog?'];
 
 export function RockyChat({ open, onClose }) {
@@ -64,6 +70,8 @@ export function RockyChat({ open, onClose }) {
     const clean=message.trim();
     if(!clean || pending.current) return;
     microphone.current?.stop();
+    // The last few turns go with every message so Rocky answers what was just said in context.
+    const history=messages.slice(-6).map(item=>({role:item.role,text:item.text.slice(0,220)}));
     const previous=[...messages].reverse().find(item=>item.role==='visitor')?.text ?? '';
     const controller=new AbortController();
     pending.current=controller;
@@ -74,11 +82,11 @@ export function RockyChat({ open, onClose }) {
     try {
       const response=await fetch('/api/chat',{
         method:'POST', headers:{'Content-Type':'application/json'}, signal:controller.signal,
-        body:JSON.stringify({message:clean, context:previous.slice(0,160)})
+        body:JSON.stringify({message:clean, context:previous.slice(0,160), history})
       });
       if(!response.ok) throw new Error();
       const result=await response.json();
-      setMessages(rows=>[...rows,{role:'rocky',text:result.reply,source:result.source,sources:result.sources,mode:result.mode,searched:result.searched||result.mode==='web'}]);
+      setMessages(rows=>[...rows,{role:'rocky',text:result.reply,source:result.source,sources:result.sources,mode:result.mode,searched:result.searched||result.mode==='web',steering:result.steering,why:result.why}]);
       if(result.providers?.includes('Brave Search')) setUsedBrave(true);
       if(result.mode==='live') setStatus('ready');
     } catch {
@@ -134,9 +142,11 @@ export function RockyChat({ open, onClose }) {
       {!messages.length ? <div className="chat-intro">
         <p>Ask me what I’ve been reading around the ward.</p>
         <div>{suggestions.map(question=><button key={question} type="button" onClick={()=>send(question)}>{question}</button>)}</div>
-      </div> : messages.map(({role,text,source,sources,mode,searched},i)=><div className={`chat-message ${role}`} key={i}>
+      </div> : messages.map(({role,text,source,sources,mode,searched,steering,why},i)=><div className={`chat-message ${role}`} key={i}>
         <span>{role==='visitor' ? 'You' : (mode==='live' ? 'Rocky · Live AI' : mode==='web' ? 'Rocky · Web search' : 'Rocky · Notebook')+(searched && mode==='live' ? ' + web' : '')}</span>
         <p>{text}</p>
+        {steering && <p className="chat-steer">{steering.kind==='avoid' ? 'Steering clear of ' : 'Will look into '}<strong>{steering.topic}</strong>{steering.reason ? ' · ' + steering.reason : ''} · <a href="/interests">see Interests</a></p>}
+        {role==='rocky' && mode!=='live' && whyNotLive[why] && <p className="chat-steer chat-why">{whyNotLive[why]}</p>}
         {(source || (role==='rocky' && speaker)) && <div className="chat-source">
           {(sources?.length ? sources : source ? [source] : []).map(item=><a key={item.url} href={item.url} target="_blank" rel="noopener noreferrer"><BookOpen size={13}/>{item.title}<ArrowUpRight size={12}/></a>)}
           {role==='rocky' && speaker && <button type="button" aria-label="Read reply aloud" onClick={()=>speak(text)}><Volume2 size={15}/></button>}

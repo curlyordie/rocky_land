@@ -22,17 +22,21 @@ export function validPolicy(policy) {
   return Number.isSafeInteger(policy.reservation) && policy.reservation >= worstCaseNeurons(policy) &&
     Number.isSafeInteger(policy.dailyNeurons) && policy.dailyNeurons <= 8000 &&
     Number.isInteger(policy.midnightPauseMinutes) && policy.midnightPauseMinutes >= 20 &&
-    policy.midnightPauseMinutes < 1440 && policy.maxTokens <= 128 && policy.maxPromptBytes <= 1600 &&
+    policy.midnightPauseMinutes < 1440 && policy.maxTokens <= 256 && policy.maxPromptBytes <= 4000 &&
     policy.model === '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 }
 
-export async function runModel(AI, prompt, schema) {
-  if (!validPolicy(operator) || new TextEncoder().encode(prompt).length > operator.maxPromptBytes) {
+// prompt is a string (one user message) or a list of { role, content } messages. Either way the whole request is size-checked.
+export const promptBytes = prompt => typeof prompt === 'string' ? new TextEncoder().encode(prompt).length
+  : prompt.reduce((sum, message) => sum + new TextEncoder().encode(message.content).length, 0);
+export async function runModel(AI, prompt, schema, options = {}) {
+  if (!validPolicy(operator) || promptBytes(prompt) > operator.maxPromptBytes) {
     throw new Error('AI request exceeds policy');
   }
   const result = await AI.run(operator.model, {
-    messages: [{ role: 'user', content: prompt }],
-    max_tokens: operator.maxTokens,
+    messages: typeof prompt === 'string' ? [{ role: 'user', content: prompt }] : prompt,
+    max_tokens: Math.min(options.maxTokens ?? operator.reflectionTokens, operator.maxTokens),
+    ...(Number.isFinite(options.temperature) ? { temperature: options.temperature } : {}),
     response_format: { type: 'json_schema', json_schema: schema }
   });
   if (!result || result.success === false || !Object.hasOwn(result, 'response')) {

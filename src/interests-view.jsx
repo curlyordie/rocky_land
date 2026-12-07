@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowUpRight, Brain, Compass, Heart, Sparkles, TrendingDown, TrendingUp, Minus } from 'lucide-react';
+import { ArrowUpRight, Ban, Brain, Compass, Heart, MessageCircle, Sparkles, TrendingDown, TrendingUp, Minus } from 'lucide-react';
 
 const ago = value => {
   if (!value) return 'not yet';
@@ -10,7 +10,7 @@ const ago = value => {
   return Math.round(seconds / 86400) + ' days ago';
 };
 const day = value => new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-const modeNames = { curated: 'Curiosity pick', follow: 'Followed a thread', random: 'Random pick', search: 'Hobby dig', trending: 'In the news' };
+const modeNames = { suggest: 'You asked', curated: 'Curiosity pick', follow: 'Followed a thread', random: 'Random pick', search: 'Hobby dig', trending: 'In the news' };
 const trends = {
   rising: { icon: TrendingUp, text: 'Growing' },
   fading: { icon: TrendingDown, text: 'Fading' },
@@ -47,6 +47,7 @@ export function InterestsView() {
       <p>What Rocky is curious about, and what he has decided to look into.</p></header>
     <div className="empty">{error ? 'Couldn’t reach Rocky’s notes just now. Trying again…' : 'Reading Rocky’s notes…'}</div></>;
   const { interests, hobbies, emerging, now, activity, feed, recentTopics, rules } = data;
+  const guidance = data.guidance ?? { suggestions: [], avoiding: [] };
   const top = Math.max(1, ...interests.map(item => item.score));
   const active = hobbies.filter(item => item.status === 'active');
   const lapsed = hobbies.filter(item => item.status !== 'active');
@@ -73,6 +74,27 @@ export function InterestsView() {
         <div><dt>Used in chat</dt><dd>{data.stats.recalled}</dd></div>
       </dl>
     </section>
+
+    {(guidance.suggestions.length > 0 || guidance.avoiding.length > 0) && <>
+      <h2 className="mind-heading"><MessageCircle size={15}/> What you’ve steered</h2>
+      <div className="mind-grid">
+        {guidance.suggestions.map(item => <article className={'record guidance ' + item.status} key={'s' + item.id}>
+          <div className="record-date"><span>You asked me to look into…</span><span>{ago(item.askedAt)}</span></div>
+          <h2>{item.topic}</h2>
+          {item.reason && <p>Because {item.reason.replace(/^(because|since)\s+/i, '')}.</p>}
+          <p className="guidance-status">{item.status === 'done' ? <>Done: I read <a href={item.readUrl} target="_blank" rel="noopener noreferrer">{item.readTitle} <ArrowUpRight size={12}/></a> {ago(item.resolvedAt)}.</>
+            : item.status === 'unfound' ? 'I couldn’t find anything readable on it, so I let it go.' : 'On my list for my next study visit.'}</p>
+          {item.rockyThought && <p className="guidance-thought">Rocky: “{item.rockyThought}”</p>}
+        </article>)}
+        {guidance.avoiding.map(item => <article className="record guidance avoiding" key={'a' + item.id}>
+          <div className="record-date"><span><Ban size={11}/> Steering clear of…</span><span>{ago(item.askedAt)}</span></div>
+          <h2>{item.topic}</h2>
+          {item.reason && <p>Because {item.reason.replace(/^(because|since)\s+/i, '')}.</p>}
+          <p className="guidance-status">Filtered out of what I pick and what I follow, and its interest score is pushed down.</p>
+          {item.rockyThought && <p className="guidance-thought">Rocky: “{item.rockyThought}”</p>}
+        </article>)}
+      </div>
+    </>}
 
     <h2 className="mind-heading"><Heart size={15}/> Hobbies</h2>
     {active.length || lapsed.length ? <div className="mind-grid">{[...active, ...lapsed].map(item => <article className={'record hobby ' + item.status} key={item.id}>

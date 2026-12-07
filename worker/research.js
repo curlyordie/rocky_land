@@ -2,6 +2,7 @@ import { landmarks, studyVenues } from '../src/world-config.js';
 import { readLimited } from './limits.js';
 import { chooseTopic, dynamicTopic, pickMode, safeToRead, selectable } from './topics.js';
 import { interestLabels, seekWords } from './interests.js';
+import { loadGuidance } from './guidance.js';
 
 const articles = {
   relay: [['Wireless mesh network','Wireless_mesh_network'], ['Bulletin board system','Bulletin_board_system'], ['Domain Name System','Domain_Name_System']],
@@ -65,7 +66,8 @@ function candidates(pages, skip, minLength = 200) {
     const text = typeof page.extract === 'string' ? page.extract.replace(/\s+/g, ' ').trim() : '';
     const slug = typeof page.title === 'string' ? page.title.replace(/ /g, '_') : '';
     if (!slug || text.length < minLength || /\b(may|can) (also )?refer to\b/i.test(text.slice(0, 160)) ||
-        /^(List|Lists|Index|Outline) of\b/i.test(page.title) || !safeToRead(page.title, text) || skip.has(slug)) continue;
+        /^(List|Lists|Index|Outline) of\b/i.test(page.title) || !safeToRead(page.title, text) || skip.has(slug) ||
+        skip.avoid?.(page.title + ' ' + text.slice(0, 300))) continue;
     options.push({ source: page.title + ' · Wikipedia', title: page.title, slug, url: articleUrl(slug), observation: excerpt(text, 0), fixture: 0 });
   }
   return options;
@@ -193,6 +195,9 @@ export async function studyVisit(env, topic, plan, request = fetch, seen = []) {
   const depth = chain + (plan.depth === undefined ? 1 : 0);
   const findings = [];
   const explored = new Set([topic.slug, ...seen]);
+  // Topics a visitor told him to steer clear of: filtered out of every article search and every topic pick in this visit.
+  const avoid = plan.avoid ?? null;
+  explored.avoid = avoid;
   const history = [...seen];
   const slot = plan.state?.slot ?? plan.slot ?? 0;
   const live = env.RESEARCH_MODE==='live';
@@ -210,6 +215,7 @@ export async function studyVisit(env, topic, plan, request = fetch, seen = []) {
     if (kind === 'follow') return found.from ? relatedArticle(guarded, found.from, explored, slot) : null;
     if (kind === 'search') return found.query ? searchArticle(guarded, found.query, explored, slot) : null;
     if (kind === 'trending') return trendingArticle(guarded, explored, slot);
+    if (kind === 'suggest') return found.query ? searchPages(guarded, found.query, explored, 0, {}, 1) : null;
     return null;
   };
   let current = topic;
@@ -220,7 +226,7 @@ export async function studyVisit(env, topic, plan, request = fetch, seen = []) {
     const wanted = current;
     if (!result && kind !== 'curated') {
       result = await dynamic(kind, current);
-      if (!result) { fellBack = true; current = chooseTopic(plan.interest, slot + step * 31, history); }
+      if (!result) { fellBack = true; current = chooseTopic(plan.interest, slot + step * 31, history, avoid); }
     }
     const prior = findings.at(-1)?.title ?? null;
     try {
@@ -238,13 +244,13 @@ export async function studyVisit(env, topic, plan, request = fetch, seen = []) {
       const area = selectable[Math.floor(mixOf(slot, 43) * selectable.length)];
       const roll = mixOf(slot, 44);
       current = live && roll < .45 ? dynamicTopic('random', area, { fresh: true }) : live && roll < .6 ? dynamicTopic('trending', area, { fresh: true })
-        : { ...chooseTopic(area, slot + 91, history), fresh: true };
+        : { ...chooseTopic(area, slot + 91, history, avoid), fresh: true };
       continue;
     }
     // The follow-up is something genuinely related to what he just read, falling back to an unread topic in the same subject.
     const related = live ? await relatedArticle(guarded, result.title ?? current.title, explored, slot + step) : null;
     if (related) current = { title: related.title, slug: related.slug, activity: 'Following a thread from ' + (result.title ?? current.title), note: '', passage: 0, related, kind: 'follow' };
-    else current = chooseTopic(plan.interest, slot + step + 1, history);
+    else current = chooseTopic(plan.interest, slot + step + 1, history, avoid);
   }
   return { location:plan.location, interest:plan.interest, findings };
 }
@@ -254,7 +260,7 @@ function whyText(step, kind, topic, fellBack, prior, actual = topic) {
   if (topic.fresh && step > 0) return `Changed tack for a fresh curiosity pick: ${kind === 'random' ? 'any random article' : kind === 'trending' ? 'what the world is reading' : label(topic.interest)}`;
   if (step > 0 && kind === 'follow') return `Followed a thread from “${prior}”`;
   if (step > 0) return `Kept going in ${label(topic.interest)}, nothing there he had read yet`;
-  const base = { follow: `Followed a link from “${topic.from}”, something he liked earlier`,
+  const base = { suggest: `You asked me to look into “${topic.query}”${topic.reason ? ' (' + topic.reason + ')' : ''}, so I started there`, follow: `Followed a link from “${topic.from}”, something he liked earlier`,
     search: `Digging into his ${topic.hobby ?? 'favourite'} hobby: searched “${topic.query}”`,
     trending: 'Catching up on what the world is reading today', random: 'Random pick: opened any article to see what turns up',
     curated: `Curiosity pick in ${label(topic.interest)}, something he had never read` }[kind];
@@ -268,18 +274,27 @@ const oneOf = (list, slot, salt) => list.length ? list[Math.floor(mixOf(slot, sa
 // article, catch up on the news, or take one of the subject areas, always avoiding anything he has already read.
 export async function pickTopic(db, slot, plan, profile = null) {
   const seen = await studiedSlugs(db);
+  // What visitors have told him: topics to steer clear of, and things to look into. He is still the one choosing, so a
+  // suggestion starts the visit and the rest of the chain follows his own threads from it.
+  const guidance = await loadGuidance(db);
+  const avoid = guidance.avoid.length ? guidance.blocks : null;
+  plan.avoid = avoid;
   const interest = selectable.includes(plan.interest) ? plan.interest : 'oddities';
   const liked = [...(profile?.interests ?? []).slice(0, 5).map(item => item.example?.title),
-    ...(profile?.hobbies ?? []).filter(item => item.status === 'active').flatMap(item => item.evidence.map(e => e.title))].filter(Boolean);
-  const active = (profile?.hobbies ?? []).filter(item => item.status === 'active').map(item => item.id);
-  const mode = pickMode(slot, { follow: liked.length > 0, search: active.length > 0 });
+    ...(profile?.hobbies ?? []).filter(item => item.status === 'active').flatMap(item => item.evidence.map(e => e.title))].filter(Boolean)
+    .filter(title => !avoid?.(title));
+  const active = (profile?.hobbies ?? []).filter(item => item.status === 'active' && !guidance.avoidedHobbies.has(item.id)).map(item => item.id);
+  const asked = guidance.suggest.find(item => !avoid?.(item.topic));
+  const mode = asked ? 'suggest' : pickMode(slot, { follow: liked.length > 0, search: active.length > 0 });
   let topic;
-  if (mode === 'follow') topic = dynamicTopic('follow', interest, { from: oneOf(liked, slot, 21) });
+  if (mode === 'suggest') topic = dynamicTopic('suggest', interest, { query: asked.topic, reason: asked.reason, guidanceId: asked.id });
+  else if (mode === 'follow') topic = dynamicTopic('follow', interest, { from: oneOf(liked, slot, 21) });
   else if (mode === 'search') {
     const id = oneOf(active, slot, 22);
-    topic = dynamicTopic('search', interest, { query: oneOf(seekWords(id), slot, 23), hobby: (profile.hobbies.find(item => item.id === id) ?? {}).label });
+    const words = seekWords(id).filter(word => !avoid?.(word));
+    topic = dynamicTopic('search', interest, { query: oneOf(words.length ? words : seekWords(id), slot, 23), hobby: (profile.hobbies.find(item => item.id === id) ?? {}).label });
   } else if (mode === 'random' || mode === 'trending') topic = dynamicTopic(mode, interest);
-  else topic = chooseTopic(interest, slot, seen);
+  else topic = chooseTopic(interest, slot, seen, avoid);
   return { topic, seen };
 }
 

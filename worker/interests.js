@@ -6,6 +6,7 @@
 // Hobbies form when a pastime has enough weight from enough different sources, and are then stored for good (rocky_hobbies).
 import { pools } from './topics.js';
 import { residentMemory } from './resident.js';
+import { areasFor, publicGuidance } from './guidance.js';
 
 const DAY_MS = 86400000;
 export const interestHalfLifeDays = 10;
@@ -176,12 +177,17 @@ export async function scores(db, now = Date.now()) {
       const entry = table.get(row.tag) ?? { score: 0, recent: 0, sources: new Set(), last: 0, visitors: 0, studies24h: 0, studies7d: 0 };
       const value = decay(row.weight, age, half);
       entry.score += value;
+      // A visitor told him to steer clear of this: it lowers the score but is not a source, a read or a visit.
+      if (row.weight < 0) { table.set(row.tag, entry); continue; }
       if (age <= 1) entry.recent += value;
       if (row.origin === 'research') { if (age <= 1) entry.studies24h++; if (age <= 7) entry.studies7d++; }
       entry.sources.add(row.url);
       if (row.origin === 'chat') entry.visitors++;
       entry.last = Math.max(entry.last, utc(row.created_at));
       table.set(row.tag, entry);
+    }
+    for (const table of [interests, pastimes]) for (const [tag, entry] of table) {
+      if (!entry.sources.size) table.delete(tag); else entry.score = Math.max(0, entry.score);
     }
     return { interests, pastimes };
   } catch {
@@ -287,7 +293,7 @@ export async function interestProfile(db, now = Date.now()) {
   const reading = feed[0] && now - Date.parse(feed[0].at) < 15 * 60000 ? feed[0] : null;
   const all = [...interests.values()];
   return {
-    updatedAt: iso(now), interests: interestList.slice(0, 12), hobbies: hobbyList, emerging,
+    updatedAt: iso(now), interests: interestList.slice(0, 12), hobbies: hobbyList, emerging, guidance: await publicGuidance(db),
     now: { reading, next: nextFocus, want: resident?.want ?? null, view: resident?.view ?? null },
     activity: { studies24h: all.reduce((n, item) => n + item.studies24h, 0), studies7d: all.reduce((n, item) => n + item.studies7d, 0),
       lastStudiedAt: feed[0]?.at ?? null, recentModes: modes7d },
@@ -304,6 +310,10 @@ export function affinity(profile) {
     if (!pools[item.id]) continue;
     const pull = Math.min(1, item.score / 8) * 0.35;
     bonus[item.id] = item.share > 0.3 ? pull - 0.7 : item.trend === 'rising' && item.share > 0.2 ? pull - 0.2 : pull;
+  }
+  // Subjects a visitor told him to steer clear of are much less likely to be picked as the next area.
+  for (const row of profile?.guidance?.avoiding ?? []) {
+    for (const id of areasFor(row.topic).interests) if (pools[id]) bonus[id] = (bonus[id] ?? 0) - 1.2;
   }
   return bonus;
 }

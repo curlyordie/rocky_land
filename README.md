@@ -171,3 +171,22 @@ The **Interests** tab (`/interests`, in the header) shows all of this live and r
 ```
 
 Interest ids: science, cooking, coffee, music, networks, history, nature, places, sport, tech, oddities, art, people, language, popculture, news (ids and labels are in `interestLabels`; new ones may be added). Hobby ids are the keys of `hobbies` in `worker/interests.js`. Chat reads the same data: his active hobbies and top interests go into the prompt, and "what are your hobbies?" is answered from them.
+
+
+## Chat accuracy and research steering
+
+**How a chat reply is built.** `worker/chat.js` sends Workers AI a proper conversation: a system message (the persona rules, plus only the facts that matter), the last six turns the browser keeps, and the visitor's message last. The persona says the first sentence must answer what was just said, that opinions and decisions get a short "because…", and that facts are only for when they help. His latest research, hobbies, mood and dog are only added when the question is about him or about what he has been reading; a single stray word in an old note no longer counts as a match. If the whole request would be over the byte limit, history, web snippets and optional facts are trimmed in that order; the question never is. Opinion questions ("what do you think…") are not sent to Wikipedia.
+
+**Neuron cost.** Same model (`llama-3.3-70b-instruct-fp8-fast`), prompt limit 3,600 bytes (a typical chat is about 1,500 bytes, 400 tokens) and 220 output tokens. A typical reply is 30 to 50 neurons; the reservation per call is 145 and is settled to the real usage afterwards. The 8,000/day guard is unchanged. A visitor can have 60 live chats a day (it was 6) with 4 seconds between messages; when a message falls back to the notebook the reply carries `why` (`visitor_limit`, `cooldown`, `budget`, `error`, `off`) and the chat says so.
+
+**Steering Rocky.** Tell him in chat, in plain words, with a reason if you have one:
+
+- `Stop researching football because it's boring` / `Don't read about celebrity gossip, it's a waste of time` / `No more volcanoes`
+- `Research quantum computing next` / `You should look into octopus intelligence, it's wild`
+
+Messages that talk about researching, reading or topics get a steering instruction and a structured `steer` field in the model's reply (`kind` avoid/suggest/none, `topic`, `reason`); with AI off or failing, a plain-text pattern does the same. Rocky answers with his own view. The directive is saved in `research_guidance` (migration `0006_guidance.sql`; also created on first write). On every research visit (`worker/research.js`, `pickTopic`):
+
+- **suggest**: the visit opens on a Wikipedia search for the topic (first unread result). The rest of the chain follows his own related-article threads, and the last article is still his own change of tack. When it is read the row becomes `done` with the article; if nothing readable turns up after three visits it becomes `unfound`.
+- **avoid**: the topic is filtered out of curated picks, followed links, hobby searches, random and trending articles and every article in the chain (title and first 300 characters of the extract); the matching subject area is less likely to be picked (`affinity`), and its interest or hobby score gets a decaying negative tag (`rocky_tags`, never counted as a source). Asking for the same topic later lifts the ban and removes the penalty.
+
+The **Interests** tab shows `You asked me to look into…` (with status and the article he read) and `Steering clear of… because…`; `GET /api/rocky/interests` has a `guidance` object with `suggestions` and `avoiding`.
