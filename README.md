@@ -1,6 +1,6 @@
 # Rocky Land
 
-A tiny browser island where Rocky walks, keeps a diary, collects notes, and makes things. The browser reads the world. A Cloudflare Worker and a ten-minute UTC schedule move it forward, even when nobody is visiting.
+A walkable low-poly cyberpunk district where Rocky visits neighborhood landmarks, learns, keeps a diary, and makes things. The browser reads the world. A Cloudflare Worker and a ten-minute UTC schedule move it forward, even when nobody is visiting.
 
 **[Follow the first-time Cloudflare hosting guide](docs/cloudflare-setup.md)** to put Rocky Land on a free `workers.dev` address.
 
@@ -19,7 +19,9 @@ In a second terminal from the same folder:
 npm run seed
 ```
 
-Open **http://127.0.0.1:3001**. The demo runs the actual Worker with local D1 and **mock** decisions. It creates a walk history, diary entries, labeled research fixtures, and SVG, MIDI, and JavaScript downloads. No account or credentials are needed. The empty local database is migrated on startup. Seed a fresh database before trying manual ticks, since the Worker rejects older slots after a newer slot has been stored.
+Open **http://127.0.0.1:3001**. The demo runs the actual Worker with local D1 and **mock** decisions. It creates a visit history, diary entries, labeled research fixtures, and SVG, MIDI, and JavaScript downloads. No account or credentials are needed. The empty local database is migrated on startup. Seed a fresh database before trying manual ticks, since the Worker rejects older slots after a newer slot has been stored.
+
+Walk with **WASD** or the **arrow keys**, or click the street to walk there. On a phone, tap the street or use the direction pad. Select a destination from **Map**, then press **E** or tap the entry prompt by the door. Use **Find Rocky** to follow the camera to Rocky and **Journal** to see prior activities and creations. The visitor’s movement stays in the browser. Rocky’s visits and lessons advance on the server.
 
 To advance the world once in the current UTC slot:
 
@@ -43,15 +45,16 @@ Tests use local D1 and mocked inference. The dry run bundles the Worker and vali
 
 | File | What it controls |
 | --- | --- |
-| [src/world-config.js](src/world-config.js) | Rocky’s visible name, scarf and stone colors, size, camera, terrain colors, landmark names and coordinates |
-| [src/scene.js](src/scene.js) | Island geometry, landmark models, decorative plants, trails and movement animation |
+| [src/world-config.js](src/world-config.js) | Rocky’s name and colors, building locations, and the lessons Rocky can learn |
+| [src/scene.js](src/scene.js) | Player controls, camera, and Rocky’s movement |
+| [src/city-art.js](src/city-art.js) | Low-poly streets, storefronts, characters, and interiors |
 | [src/style.css](src/style.css) | Site palette, typography and responsive layout |
 | [worker/operator.js](worker/operator.js) | Personality, allowed actions, decision cadence, model and quota configuration |
-| [worker/simulation.js](worker/simulation.js) | Deterministic walk route, Rocky’s written voice, and the mock decision sequence |
+| [worker/simulation.js](worker/simulation.js) | Deterministic walk route, Rocky’s writing and the mock decision sequence |
 | [worker/research.js](worker/research.js) and [worker/artifacts.js](worker/artifacts.js) | Approved research sources, offline fixtures and original artifact templates |
 | [wrangler.jsonc](wrangler.jsonc) | Static Assets routing, D1 bindings, Cron and AI mode |
 
-`off` runs the walking routine and preserves existing history. `mock` adds fixture decisions with no external requests. `cloudflare` requires the AI binding and a dedicated Workers Free account. The only public API operations are reads from `/api/snapshot` and `/api/artifacts/:slot`; SVG previews use `/api/artifacts/:slot/preview`. The interface polls every 45 seconds and keeps its last snapshot during a connection failure. Gallery JavaScript is served as plain-text attachments and contains note data.
+`off` runs the neighborhood visits and lessons and preserves existing history. `mock` adds fixture decisions with no external requests. `cloudflare` requires the AI binding and a dedicated Workers Free account. The only public API operations are reads from `/api/snapshot` and `/api/artifacts/:slot`; SVG previews use `/api/artifacts/:slot/preview`. The interface polls every 45 seconds and keeps its last snapshot during a connection failure. Gallery JavaScript is served as plain-text attachments and contains note data.
 
 D1 claims a scheduled ten-minute slot before any side effects. Duplicate and stale ticks do nothing, and a later completion cannot move the displayed location backward. Each action and its corresponding records are saved in one D1 batch. A process interrupted after claiming a slot may leave only its location update. The public lists show a bounded set of recent records. The database retains history, so check storage periodically.
 

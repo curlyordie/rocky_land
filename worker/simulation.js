@@ -1,18 +1,14 @@
-import { landmarks, rocky } from '../src/world-config.js';
+import { landmarks, lessonAt, rocky } from '../src/world-config.js';
 import { artifactFor } from './artifacts.js';
 import { operator } from './operator.js';
 import { collectResearch } from './research.js';
 
 export const SLOT_MS = 600000;
-const route = ['cabin', 'garden', 'pond', 'lookout'];
-const walks = [
-  'took the long way along the grass.', 'paused to listen for the wind.',
-  'found a smooth stone along the path.', 'stopped to watch the light change.'
-];
+const route = ['relay', 'university', 'diner', 'kitchen', 'pub'];
 const diaryLines = [
-  'A blade of grass held a little drop of sky this morning. I watched it until it fell.',
-  'The rocks were warm on one side and cool on the other. I sat in the middle for a while.',
-  'I counted the ripples until I forgot the number. The pond kept counting for me.'
+  'The neon on the wet pavement looked solid enough to step on. I tried it anyway.',
+  'Sat in the back at The Last Light. The drummer left just enough room for the room to sing.',
+  'The last terminal at Relay flickers a little. I think it likes being left on.'
 ];
 const offline = [
   { kind: 'walk', choice: 0 }, { kind: 'diary', choice: 2 },
@@ -25,8 +21,10 @@ const offline = [
 
 export function routine(timestamp) {
   const slot = Math.floor(timestamp / SLOT_MS);
-  return { slot, location: route[(slot + Math.floor(slot / 12)) % route.length], time: new Date(slot * SLOT_MS).toISOString(),
-    sentence: `${rocky.name} ${walks[Math.floor(slot / route.length) % walks.length]}` };
+  const location = route[slot % route.length];
+  const { activity, note } = lessonAt(location, slot);
+  return { slot, location, time: new Date(slot * SLOT_MS).toISOString(),
+    sentence: `${activity}. ${note}` };
 }
 
 export function validateDecision(value, actions = operator.actions) {
@@ -72,7 +70,7 @@ async function decide(env, tick) {
     if (!Array.isArray(memory.results)) return null;
     const prompt = JSON.stringify({
       instruction: 'Choose one allowed action and integer variation. Return only kind and choice. Research choices are 0 and 1.',
-      name: rocky.name, personality: operator.personality, location: landmarks[tick.location].name,
+      name: rocky.name, personality: operator.personality, location: landmarks[tick.location].name, subject: landmarks[tick.location].subject,
       memory: memory.results.map(row => row.body), actions: operator.actions
     });
     const schema = {
@@ -121,7 +119,7 @@ export async function runTick(env, timestamp) {
   if (!claim) return false;
 
   const decision = await decide(env, tick);
-  let kind = 'walk';
+  let kind = 'learn';
   let sentence = tick.sentence;
   const changes = [];
   const add = (sql, ...values) => changes.push(db.prepare(sql).bind(tick.slot, ...values));

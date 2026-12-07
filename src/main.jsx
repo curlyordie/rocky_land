@@ -1,20 +1,23 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  Activity, ArrowDownToLine, ArrowDownRight, ArrowRight, ArrowUpRight, BookOpen, Clock3,
-  FlaskConical, Footprints, Image, Leaf, MapPin, Mountain, Music2, Shapes, Sprout
+  Activity, ArrowDownToLine, ArrowUpRight, BookOpen, Compass, FlaskConical,
+  Footprints, Gamepad2, Map, Music2, Shapes
 } from 'lucide-react';
-import { landmarks, rocky } from './world-config.js';
+import '@fontsource-variable/space-grotesk';
+import '@fontsource/ibm-plex-mono/latin-400.css';
+import '@fontsource/ibm-plex-mono/latin-500.css';
+import { CityView } from './city-view.jsx';
 import './style.css';
 
 const tabs = [
-  { id: 'world', label: 'World', icon: Mountain },
+  { id: 'world', label: 'Explore', icon: Compass },
   { id: 'activity', label: 'Activity', icon: Activity },
   { id: 'diary', label: 'Diary', icon: BookOpen },
   { id: 'research', label: 'Research', icon: FlaskConical },
   { id: 'gallery', label: 'Gallery', icon: Shapes }
 ];
-const labels = { walk: 'Walk', diary: 'Diary entry', research: 'Research note', art: 'Illustration', midi: 'MIDI composition', score: 'Melody score' };
+const labels = { learn: 'City visit', walk: 'Walk', diary: 'Diary entry', research: 'Research note', art: 'Illustration', midi: 'MIDI composition', score: 'Melody score' };
 const formatLabels = { svg: 'SVG illustration', mid: 'MIDI composition', js: 'JavaScript score' };
 const route = id => id === 'world' ? '/' : '/' + id;
 const currentTab = () => tabs.find(item => route(item.id) === (window.location.pathname.replace(/\/$/, '') || '/'))?.id ?? 'world';
@@ -54,83 +57,11 @@ function DateLabel({ value, time = false }) {
   return <time dateTime={value}>{date(value)}{time && ' · ' + clock(value)}</time>;
 }
 
-function Island({ world }) {
-  const surface = useRef(null);
-  const scene = useRef(null);
-  const last = useRef(world);
-  const [fallback, setFallback] = useState(false);
-  const [moving, setMoving] = useState(false);
-  useEffect(() => {
-    let active = true;
-    const surfaceElement = surface.current;
-    const onLost = () => setFallback(true);
-    import('./scene.js').then(({ createWorld }) => {
-      if (!active) return;
-      scene.current = createWorld(surfaceElement);
-      scene.current.update(last.current?.location);
-      surfaceElement.querySelector('canvas')?.addEventListener('webglcontextlost', onLost);
-    }).catch(error => {
-      if (!active) return;
-      console.warn('3D world unavailable', error);
-      setFallback(true);
-    });
-    return () => {
-      active = false;
-      surfaceElement.querySelector('canvas')?.removeEventListener('webglcontextlost', onLost);
-      scene.current?.dispose();
-      scene.current = null;
-    };
-  }, []);
-  useEffect(() => {
-    scene.current?.update(world?.location);
-    const changed = last.current && world && last.current.location !== world.location;
-    last.current = world;
-    if (!changed || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    setMoving(true);
-    const timer = setTimeout(() => setMoving(false), 2150);
-    return () => { clearTimeout(timer); setMoving(false); };
-  }, [world]);
-  return <div className="island">
-    <div className="island-caption"><Mountain size={15}/> Rocky’s island</div>
-    <div className="canvas" ref={surface}/>
-    {fallback && <div className="island-fallback"><Mountain size={58}/><p>The 3D view is unavailable.</p><small>{world ? `${rocky.name} was last seen at ${landmarks[world.location].name}.` : 'Waiting for the first world update.'}</small></div>}
-    {moving && !fallback && <span className="movement"><Footprints size={14}/> Moving to the latest location</span>}
-    <div className="island-key"><span><i className="key-rocky"/> {rocky.name}</span><span><i className="key-pond"/> Bluebell Pond</span><span><i className="key-garden"/> Little Garden</span></div>
-  </div>;
-}
-
-function World({ snapshot, status, Link }) {
-  const world = snapshot?.world;
-  const project = world?.kind === 'walk' ? snapshot.gallery[0] : null;
-  return <>
-    <header className="page-intro">
-      <div className="eyebrow"><Sprout size={16}/> A LITTLE WORLD WITH A LIFE OF ITS OWN</div>
-      <h1>Rocky Land</h1>
-      <p>A quiet island, a curious little resident, and small things made along the way.</p>
-    </header>
-    <div className="world-layout">
-      <Island world={world}/>
-      <aside className="status-card" aria-live="polite">
-        <div className="status-heading"><span className="status-icon"><Footprints size={22}/></span><span>CURRENT ACTIVITY</span></div>
-        <h2>What is {rocky.name}<br className="desktop-break"/> doing?</h2>
-        <div className="location"><MapPin size={16}/>{world ? landmarks[world.location].name : 'Location pending'}</div>
-        <p className="action">{world ? world.sentence || `${rocky.name} arrived at ${landmarks[world.location].name}.` :
-          status === 'connected' ? 'Waiting for the first scheduled tick.' : 'Connecting to the island…'}</p>
-        <div className="updated"><Clock3 size={14}/>{world ? <>Updated <DateLabel value={world.created_at} time/></> : 'Updates every 10 minutes'}</div>
-        <div className="status-bottom">
-          {project && <p className="project-line"><Image size={15}/><span>Recently made <Link to="gallery">{project.title}</Link></span></p>}
-          <Link to="activity" className="activity-link">View activity <ArrowRight size={16}/></Link>
-        </div>
-      </aside>
-    </div>
-  </>;
-}
-
 const titles = {
   activity: ['Activity', 'The latest footsteps, discoveries, and things Rocky made.'],
   diary: ['Diary', 'Small observations, written down by Rocky.'],
-  research: ['Research', 'A few things Rocky learned beyond the island.'],
-  gallery: ['Gallery', 'Illustrations and little melodies made on the island.']
+  research: ['Research', 'Notes and sources collected around the city.'],
+  gallery: ['Gallery', 'Illustrations and little melodies made in Neon Ward.']
 };
 const empties = {
   activity: 'Rocky hasn’t taken a first step yet.', diary: 'Rocky hasn’t written anything yet.',
@@ -154,13 +85,13 @@ function Gallery({ rows }) {
 function Records({ tab, snapshot, status }) {
   const rows = snapshot?.[tab] ?? [];
   return <>
-    <header className="page-intro inner"><div className="eyebrow"><Sprout size={16}/> ROCKY LAND</div>
+    <header className="page-intro inner"><div className="ui-label"><BookOpen size={15}/> World journal</div>
       <h1>{titles[tab][0]}</h1><p>{titles[tab][1]}</p></header>
-    {!rows.length ? <div className="empty">{snapshot ? empties[tab] : status === 'connecting' ? 'Connecting to the island…' : empties[tab]}</div>
+    {!rows.length ? <div className="empty">{snapshot ? empties[tab] : status === 'connecting' ? 'Connecting to Neon Ward…' : empties[tab]}</div>
       : tab === 'gallery' ? <Gallery rows={rows}/> :
       <div className={tab === 'activity' ? 'timeline' : 'record-grid'}>{rows.map(item =>
         tab === 'activity' ? <article className={`timeline-row ${item.kind}`} key={item.slot}>
-          <div className="timeline-icon">{item.kind === 'walk' ? <Footprints size={17}/> : item.kind === 'diary' ? <BookOpen size={17}/> :
+          <div className="timeline-icon">{['learn','walk'].includes(item.kind) ? <Footprints size={17}/> : item.kind === 'diary' ? <BookOpen size={17}/> :
             item.kind === 'research' ? <FlaskConical size={17}/> : <Shapes size={17}/>}</div>
           <div><h2>{labels[item.kind]}</h2><p>{item.sentence}</p></div><DateLabel value={item.created_at} time/>
         </article> : <article className="record" key={item.slot}>
@@ -174,12 +105,13 @@ function Records({ tab, snapshot, status }) {
 
 const Navigation = createContext(null);
 function Link({ to, children, ...props }) {
-  const { tab, setTab } = useContext(Navigation);
+  const { tab, setTab, setMapOpen } = useContext(Navigation);
     return <a {...props} href={route(to)} onClick={event => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       if (tab === to) return;
       history.pushState(null, '', route(to));
+      setMapOpen(false);
       setTab(to);
       window.scrollTo(0, 0);
       if (!event.currentTarget.closest('nav')) requestAnimationFrame(() => document.querySelector('main')?.focus());
@@ -188,27 +120,47 @@ function Link({ to, children, ...props }) {
 
 function App() {
   const [tab, setTab] = useState(currentTab);
+  const [mapOpen, setMapOpen] = useState(false);
   const { snapshot, status } = useSnapshot();
   useEffect(() => {
-    const onPop = () => setTab(currentTab());
+    const onPop = () => { setTab(currentTab()); setMapOpen(false); };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
   const connection = status === 'connected' ? (snapshot?.world ? 'World online' : 'Awaiting first tick') :
     status === 'reconnecting' ? 'Reconnecting' : 'Connecting';
-  return <Navigation.Provider value={{ tab, setTab }}>
-    <header className="site-header"><div className="header-wrap">
-      <Link to="world" className="brand"><span><Mountain size={21} strokeWidth={2}/></span>Rocky Land</Link>
-      <nav aria-label="Main navigation">{tabs.map(({ id, label, icon: Icon }) =>
-        <Link key={id} to={id} className={tab === id ? 'selected' : ''} aria-current={tab === id ? 'page' : undefined}><Icon size={16}/>{label}</Link>)}
-      </nav>
-      <div className="connection" aria-live="polite"><i className={status}/>{connection}</div>
-    </div></header>
-    <main className="wrap" tabIndex={-1}>
-      {tab === 'world' ? <World snapshot={snapshot} status={status} Link={Link}/> : <Records tab={tab} snapshot={snapshot} status={status}/>}
-    </main>
-    <footer className="wrap"><span><Leaf size={15}/> Rocky Land</span><span>{snapshot?.demo ? 'Local demo · Mock decisions' : 'Island time advances every 10 minutes'} <ArrowDownRight size={13}/></span></footer>
+  function showMap() {
+    if (tab !== 'world') {
+      history.pushState(null, '', '/');
+      setTab('world');
+    }
+    setMapOpen(true);
+  }
+  return <Navigation.Provider value={{ tab, setTab, setMapOpen }}>
+    <div className={tab==='world' ? 'app game' : 'app journal'}>
+      <header className="site-header"><div className="header-wrap">
+        <Link to="world" className="brand"><span><Gamepad2 size={20}/></span><strong>ROCKY<span> LAND</span></strong></Link>
+        <nav aria-label="Main navigation">
+          <Link to="world" className={tab==='world' ? 'selected' : ''} aria-current={tab==='world' ? 'page' : undefined}><Compass size={17}/>Explore</Link>
+          <button type="button" onClick={showMap} aria-haspopup="dialog"><Map size={17}/>Map</button>
+          <Link to="activity" className={tab!=='world' ? 'selected' : ''} aria-current={tab!=='world' ? 'page' : undefined}><BookOpen size={17}/>Journal</Link>
+        </nav>
+        <div className="connection" aria-live="polite"><i className={status}/>{connection}</div>
+      </div></header>
+      <main className={tab==='world' ? 'game-main' : 'wrap'} tabIndex={-1}>
+        {tab === 'world'
+          ? <CityView snapshot={snapshot} status={status} mapOpen={mapOpen} setMapOpen={setMapOpen} Link={Link}/>
+          : <>
+              <nav className="journal-tabs" aria-label="Journal">
+                {tabs.filter(item=>item.id!=='world').map(({id,label,icon:Icon})=>
+                  <Link key={id} to={id} className={tab===id ? 'selected' : ''} aria-current={tab===id ? 'page' : undefined}><Icon size={16}/>{label}</Link>
+                )}
+              </nav>
+              <Records tab={tab} snapshot={snapshot} status={status}/>
+            </>}
+      </main>
+    </div>
   </Navigation.Provider>;
 }
 

@@ -44,7 +44,7 @@ test('routine is stable within a slot and visits all landmarks', () => {
   const now = 1700000000000;
   const first = Math.floor(now / SLOT_MS) * SLOT_MS;
   assert.deepEqual(routine(first), routine(first + SLOT_MS - 1));
-  assert.equal(new Set(Array.from({ length: 8 }, (_, i) => routine(first + i * SLOT_MS).location)).size, 4);
+  assert.equal(new Set(Array.from({ length: 8 }, (_, i) => routine(first + i * SLOT_MS).location)).size, 5);
 });
 
 test('duplicate and stale ticks cannot recreate actions or roll state back', async () => {
@@ -114,7 +114,7 @@ test('provider failure is charged, pauses additional calls, and preserves determ
   t.mock.method(Date, 'now', () => now + 7200000);
   assert.equal(await runTick(env, now + 7200000), true);
   assert.equal(calls, 1);
-  assert.equal(await DB.prepare("SELECT COUNT(*) AS n FROM activity WHERE kind = 'walk'").first('n'), 2);
+  assert.equal(await DB.prepare("SELECT COUNT(*) AS n FROM activity WHERE kind = 'learn'").first('n'), 2);
 });
 
 test('missing budget table prevents real AI and permits routine activity', async t => {
@@ -125,7 +125,7 @@ test('missing budget table prevents real AI and permits routine activity', async
   await runTick({ DB, AI_MODE: 'cloudflare', AI_ACCOUNT_POLICY: 'dedicated-free-ledger-only',
     AI: { run: () => { calls++; } } }, now);
   assert.equal(calls, 0);
-  assert.equal(await DB.prepare('SELECT kind FROM activity').first('kind'), 'walk');
+  assert.equal(await DB.prepare('SELECT kind FROM activity').first('kind'), 'learn');
 });
 
 test('research limits requests and returned data', async () => {

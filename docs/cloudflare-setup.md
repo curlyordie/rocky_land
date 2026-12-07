@@ -46,7 +46,7 @@ npm run build
 npm run demo
 ```
 
-In a second terminal, run `npm run seed`. Open `http://127.0.0.1:3001`. Expect the island, recent activity, diary, mock research, and downloads. Stop the demo with Ctrl+C when done. For manual local ticks and workspace-specific Wrangler help, see [Run the populated demo](../README.md#run-the-populated-demo).
+In a second terminal, run `npm run seed`. Open `http://127.0.0.1:3001`. Expect a playable city with recent visits, diary entries, mock research, and downloads. Stop the demo with Ctrl+C when done. For manual local ticks and workspace-specific Wrangler help, see [Run the populated demo](../README.md#run-the-populated-demo).
 
 From the same folder, authenticate Wrangler:
 
@@ -112,7 +112,7 @@ npm run dry-run
 npm run deploy
 ```
 
-Wrangler prints your `https://rocky-land.YOUR_SUBDOMAIN.workers.dev` address. You can also find it in **Workers & Pages → rocky-land → Settings → Domains & Routes**. The island and tabs should load immediately. Before Cron runs for the first time, the world says it is awaiting its first tick. [Worker configuration](https://developers.cloudflare.com/workers/wrangler/configuration/) · [Static Assets routing](https://developers.cloudflare.com/workers/static-assets/routing/worker-script/)
+Wrangler prints your `https://rocky-land.YOUR_SUBDOMAIN.workers.dev` address. You can also find it in **Workers & Pages → rocky-land → Settings → Domains & Routes**. The city and journal should load immediately. Before Cron runs for the first time, the world says it is awaiting its first tick. [Worker configuration](https://developers.cloudflare.com/workers/wrangler/configuration/) · [Static Assets routing](https://developers.cloudflare.com/workers/static-assets/routing/worker-script/)
 
 ## 7. Verify the schedule and public world
 
@@ -142,7 +142,7 @@ npx wrangler d1 execute DB --remote --command="SELECT decision_slot, utc_day, re
 
 Expect a reservation of 720 neurons. `complete` means the provider returned a result. The action may still fall back to walking. `pending` may be in flight or interrupted. `uncertain` means subsequent inference pauses until the next UTC day. Check the Worker’s invocation logs and the account’s [Workers AI dashboard](https://dash.cloudflare.com/?to=/:account/ai/workers-ai) for neuron consumption. If provider usage differs from the assumptions, switch back to `AI_MODE: "off"` and redeploy. The site and Cron keep running when AI is off. [Workers AI binding](https://developers.cloudflare.com/workers-ai/get-started/workers-wrangler/) · [Workers AI pricing and metrics](https://developers.cloudflare.com/workers-ai/platform/pricing/)
 
-## 9. Maintain your island
+## 9. Maintain the city
 
 Appearance and landmarks live in `src/world-config.js` and `src/scene.js`. Rocky’s decision settings and enabled actions live in `worker/operator.js`. The writing and walk routine live in `worker/simulation.js`. For changes, test locally, then rebuild, dry-run, and deploy. Keep real AI off when trying an unverified model, token budget, or provider configuration.
 
