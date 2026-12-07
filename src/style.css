@@ -149,8 +149,11 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 21px; 
   .direction.right { grid-column:3; grid-row:2 }
 }
 @media (max-width: 760px) {
-  .header-wrap { padding-inline: 13px; gap: 6px; min-height: 56px }
-  .brand { gap: 5px }
+  /* Brand and status on the first row, the six tabs on a full-width row underneath so none are clipped. */
+  .header-wrap { padding: 6px 13px 8px; gap: 2px 8px; min-height: 0; grid-template-columns: 1fr auto; grid-template-areas: "brand connection" "nav nav"; align-items: center }
+  .brand { grid-area: brand; gap: 5px }
+  .header-wrap > nav { grid-area: nav; flex-wrap: wrap; gap: 2px; justify-content: flex-start }
+  .connection { grid-area: connection }
   .brand>span { width: 26px; height: 26px }
   .brand>span svg { width: 17px }
   .brand strong { font-size: 14px }
@@ -184,7 +187,9 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 21px; 
 }
 @media (max-width: 390px) {
   .connection { font-size: 0 }
-  .header-wrap { grid-template-columns: 1fr auto auto }
+  .header-wrap { grid-template-columns: 1fr auto; padding-inline: 10px }
+  .header-wrap > nav { gap: 1px }
+  nav a, nav button { gap: 3px; padding: 6px 3px }
   .record-grid { grid-template-columns: 1fr }
   .timeline-row { grid-template-columns: auto 1fr; gap: 6px 9px }
   .timeline-row time { grid-column: 2 }
