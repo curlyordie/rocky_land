@@ -12,9 +12,9 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/media/*"]
   },
-  "triggers": { "crons": ["*/10 * * * *"] },
+  "triggers": { "crons": ["*/10 * * * *", "4-54/10 * * * *"] },
   "observability": { "enabled": true },
   "ai": { "binding": "AI" },
   "vars": { "AI_MODE": "cloudflare", "AI_ACCOUNT_POLICY": "dedicated-free-ledger-only", "RESEARCH_MODE": "live" },

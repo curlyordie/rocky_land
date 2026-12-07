@@ -91,7 +91,7 @@ function WallGallery({ onClose }) {
       <Chalk drawing={item}/>
       <strong>{item.topic}</strong>
       <small>{item.why ? item.why : item.caption}</small>
-      <span>{when(item.created_at)}{item.url && <> · <a href={item.url} target="_blank" rel="noopener noreferrer">Source</a></>}</span>
+      <span>{when(item.created_at)}{item.url && <> · <a href={item.url} target="_blank" rel="noopener noreferrer">Source</a></>} · <a href={`/media/drawings/${item.id}.png?download=1`} download>PNG</a></span>
     </li>)}</ul>}
   </dialog>;
 }
@@ -103,6 +103,7 @@ function WallCard({ drawing, live, onOpen }) {
       <strong>{drawing.topic}</strong>
       <p>{drawing.caption}{drawing.why && <small>{drawing.why}</small>}</p>
     </> : <p>The wall’s blank. Rocky hasn’t picked up the chalk yet.</p>}
+    {drawing && <a className="wall-save" href={`/media/drawings/${drawing.id}.png?download=1`} download>Save as PNG</a>}
     <button className="interact-prompt" type="button" onClick={onOpen}><Images size={16}/>See all his drawings</button>
   </div>;
 }

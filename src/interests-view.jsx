@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowUpRight, Ban, Brain, Compass, Heart, MessageCircle, Sparkles, TrendingDown, TrendingUp, Minus } from 'lucide-react';
+import { StudioTeaser } from './studio-view.jsx';
 
 const ago = value => {
   if (!value) return 'not yet';
@@ -40,7 +41,7 @@ function useInterests() {
   return state;
 }
 
-export function InterestsView() {
+export function InterestsView({ Link }) {
   const { data, error } = useInterests();
   if (!data) return <>
     <header className="page-intro inner"><div className="ui-label"><Brain size={15}/> Inside Rocky’s head</div><h1>Interests</h1>
@@ -54,6 +55,7 @@ export function InterestsView() {
   return <div className="interests-page">
     <header className="page-intro inner"><div className="ui-label"><Brain size={15}/> Inside Rocky’s head</div><h1>Interests</h1>
       <p>What Rocky is curious about, what has become a hobby, and what he has decided to look into next. Updates every 30 seconds.</p></header>
+    {Link && <StudioTeaser Link={Link}/>}
 
     <section className="mind-now" aria-label="What Rocky is investigating">
       <div className="mind-now-main">

@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   Activity, ArrowDownToLine, ArrowUpRight, BookOpen, Brain, Compass, FlaskConical,
-  Building2, Footprints, Gamepad2, Map, Music2, Shapes
+  Building2, Footprints, Gamepad2, Map, Music2, Palette, Shapes
 } from 'lucide-react';
 import '@fontsource-variable/space-grotesk';
 import '@fontsource/ibm-plex-mono/latin-400.css';
@@ -10,6 +10,8 @@ import '@fontsource/ibm-plex-mono/latin-500.css';
 import { CityView } from './city-view.jsx';
 import { InterestsView } from './interests-view.jsx';
 import { CityPlanView } from './city-plan-view.jsx';
+import { StudioView } from './studio-view.jsx';
+import { masterPendingTunes } from './mastering.js';
 import { cityLocation, landmarks } from './world-config.js';
 import './style.css';
 
@@ -17,6 +19,7 @@ const tabs = [
   { id: 'world', label: 'Explore', icon: Compass },
   { id: 'interests', label: 'Interests', icon: Brain },
   { id: 'city', label: 'His city', icon: Building2 },
+  { id: 'studio', label: 'Studio', icon: Palette },
   { id: 'activity', label: 'Activity', icon: Activity },
   { id: 'diary', label: 'Diary', icon: BookOpen },
   { id: 'research', label: 'Research', icon: FlaskConical },
@@ -146,6 +149,11 @@ function App() {
   const [tab, setTab] = useState(currentTab);
   const [mapOpen, setMapOpen] = useState(false);
   const { snapshot, status } = useSnapshot();
+  // When a tune is waiting for its MP3, whichever page is open finishes it, a little after loading.
+  useEffect(() => {
+    const timer = setTimeout(() => { if (document.visibilityState === 'visible') masterPendingTunes(); }, 6000);
+    return () => clearTimeout(timer);
+  }, []);
   useEffect(() => {
     const onPop = () => { setTab(currentTab()); setMapOpen(false); };
     window.addEventListener('popstate', onPop);
@@ -170,7 +178,8 @@ function App() {
           <button type="button" onClick={showMap} aria-haspopup="dialog"><Map size={17}/>Map</button>
           <Link to="interests" className={tab==='interests' ? 'selected' : ''} aria-current={tab==='interests' ? 'page' : undefined}><Brain size={17}/>Interests</Link>
           <Link to="city" className={tab==='city' ? 'selected' : ''} aria-current={tab==='city' ? 'page' : undefined}><Building2 size={17}/>City</Link>
-          <Link to="activity" className={!['world','interests','city'].includes(tab) ? 'selected' : ''} aria-current={!['world','interests','city'].includes(tab) ? 'page' : undefined}><BookOpen size={17}/>Journal</Link>
+          <Link to="studio" className={tab==='studio' ? 'selected' : ''} aria-current={tab==='studio' ? 'page' : undefined}><Palette size={17}/>Studio</Link>
+          <Link to="activity" className={!['world','interests','city','studio'].includes(tab) ? 'selected' : ''} aria-current={!['world','interests','city','studio'].includes(tab) ? 'page' : undefined}><BookOpen size={17}/>Journal</Link>
         </nav>
         <div className="connection" aria-live="polite"><i className={status}/>{connection}</div>
       </div></header>
@@ -183,7 +192,7 @@ function App() {
                   <Link key={id} to={id} className={tab===id ? 'selected' : ''} aria-current={tab===id ? 'page' : undefined}><Icon size={16}/>{label}</Link>
                 )}
               </nav>
-              {tab==='interests' ? <InterestsView/> : tab==='city' ? <CityPlanView/> : <Records tab={tab} snapshot={snapshot} status={status}/>}
+              {tab==='interests' ? <InterestsView Link={Link}/> : tab==='city' ? <CityPlanView/> : tab==='studio' ? <StudioView/> : <Records tab={tab} snapshot={snapshot} status={status}/>}
             </>}
       </main>
     </div>

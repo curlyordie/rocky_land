@@ -1,0 +1,128 @@
+// Rocky's drawings as real PNG files. Pure JavaScript: runs in the Worker (no canvas there) and in Node for tests.
+// The picture is rasterised from the stored strokes with anti-aliased round-capped lines, then written as an
+// 8-bit palette PNG (zlib-compressed by the platform's CompressionStream). Same strokes in, same bytes out.
+import { INK, SHEET } from './drawings.js';
+
+export const PNG_SCALE = 5;
+export const PNG_BACKGROUND = '#16172b';
+export const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
+const hex = value => [1, 3, 5].map(i => parseInt(value.slice(i, i + 2), 16));
+
+const crcTable = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+export function crc32(bytes, crc = 0) {
+  let c = ~crc >>> 0;
+  for (let i = 0; i < bytes.length; i++) c = crcTable[(c ^ bytes[i]) & 255] ^ (c >>> 8);
+  return ~c >>> 0;
+}
+const u32 = value => [(value >>> 24) & 255, (value >>> 16) & 255, (value >>> 8) & 255, value & 255];
+
+function chunk(type, data) {
+  const out = new Uint8Array(12 + data.length);
+  out.set(u32(data.length), 0);
+  for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+  out.set(data, 8);
+  out.set(u32(crc32(out.subarray(4, 8 + data.length))), 8 + data.length);
+  return out;
+}
+
+async function deflate(bytes) {
+  const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+// Colour index per pixel: 0 is the paper, 1.. are the chalk colours. Anti-aliasing blends toward the stroke colour in
+// a few steps, so the palette holds background, each ink, and each ink mixed with the background at 3 strengths.
+const STEPS = 4;
+function palette() {
+  const bg = hex(PNG_BACKGROUND);
+  const colours = [bg];
+  INK.forEach(ink => {
+    const rgb = hex(ink);
+    for (let s = 1; s <= STEPS; s++) colours.push(bg.map((b, i) => Math.round(b + (rgb[i] - b) * s / STEPS)));
+  });
+  return colours;
+}
+
+export function rasterise(strokes, scale = PNG_SCALE) {
+  const width = Math.round(SHEET.width * scale), height = Math.round(SHEET.height * scale);
+  const pixels = new Uint8Array(width * height);
+  const cover = new Uint8Array(width * height);
+  for (const stroke of strokes) {
+    const radius = Math.max(.6, stroke.w * scale / 2);
+    let x0 = width, y0 = height, x1 = 0, y1 = 0;
+    // Long lines are cut into short pieces so each piece only touches a small box of pixels.
+    const pts = [];
+    stroke.p.forEach(([x, y], i) => {
+      const [px, py] = stroke.p[i - 1] ?? [x, y];
+      const pieces = Math.max(1, Math.ceil(Math.hypot(x - px, y - py) * scale / 6));
+      for (let k = i ? 1 : 0; k <= (i ? pieces : 0); k++) pts.push([(px + (x - px) * k / pieces) * scale, (py + (y - py) * k / pieces) * scale]);
+    });
+    const reach = (radius + .5) * (radius + .5);
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [ax, ay] = pts[i], [bx, by] = pts[i + 1];
+      const left = Math.max(0, Math.floor(Math.min(ax, bx) - radius - 1)), right = Math.min(width - 1, Math.ceil(Math.max(ax, bx) + radius + 1));
+      const top = Math.max(0, Math.floor(Math.min(ay, by) - radius - 1)), bottom = Math.min(height - 1, Math.ceil(Math.max(ay, by) + radius + 1));
+      x0 = Math.min(x0, left); x1 = Math.max(x1, right); y0 = Math.min(y0, top); y1 = Math.max(y1, bottom);
+      const dx = bx - ax, dy = by - ay, length = dx * dx + dy * dy;
+      for (let y = top; y <= bottom; y++) {
+        for (let x = left; x <= right; x++) {
+          const px = x + .5 - ax, py = y + .5 - ay;
+          const t = length ? Math.max(0, Math.min(1, (px * dx + py * dy) / length)) : 0;
+          const ex = px - dx * t, ey = py - dy * t;
+          const d2 = ex * ex + ey * ey;
+          if (d2 >= reach) continue;
+          const edge = radius + .5 - Math.sqrt(d2);
+          const level = edge >= 1 ? STEPS : Math.max(1, Math.round(edge * STEPS));
+          const at = y * width + x;
+          if (level > cover[at]) cover[at] = level;
+        }
+      }
+    }
+    if (x1 < x0) continue;
+    const base = 1 + stroke.c * STEPS - 1;
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const at = y * width + x, level = cover[at];
+        if (!level) continue;
+        cover[at] = 0;
+        // Later chalk over earlier chalk: only paint if this stroke is at least as strong as what is there.
+        const here = pixels[at], hereLevel = here ? (here - 1) % STEPS + 1 : 0;
+        if (level >= hereLevel || !here) pixels[at] = base + level;
+      }
+    }
+  }
+  return { width, height, pixels };
+}
+
+// strokes -> PNG bytes. text: optional tEXt metadata (ASCII/Latin-1 only), e.g. { Title, Description }.
+export async function strokesToPng(strokes, { scale = PNG_SCALE, text = {} } = {}) {
+  const { width, height, pixels } = rasterise(strokes, scale);
+  const raw = new Uint8Array((width + 1) * height);
+  for (let y = 0; y < height; y++) raw.set(pixels.subarray(y * width, (y + 1) * width), y * (width + 1) + 1);
+  const colours = palette();
+  const plte = new Uint8Array(colours.length * 3);
+  colours.forEach((rgb, i) => plte.set(rgb, i * 3));
+  const header = new Uint8Array([...u32(width), ...u32(height), 8, 3, 0, 0, 0]);
+  const parts = [new Uint8Array(PNG_SIGNATURE), chunk('IHDR', header), chunk('PLTE', plte)];
+  for (const [key, value] of Object.entries(text)) {
+    const latin = String(value).normalize('NFKD').replace(/[^\x20-\x7e]/g, '').slice(0, 300);
+    if (latin) parts.push(chunk('tEXt', new Uint8Array([...key, '\0', ...latin].map(ch => typeof ch === 'string' ? ch.charCodeAt(0) : ch))));
+  }
+  parts.push(chunk('IDAT', await deflate(raw)), chunk('IEND', new Uint8Array(0)));
+  const out = new Uint8Array(parts.reduce((n, part) => n + part.length, 0));
+  let at = 0;
+  for (const part of parts) { out.set(part, at); at += part.length; }
+  return out;
+}
+
+export function isPng(bytes) {
+  return bytes?.length > 33 && PNG_SIGNATURE.every((value, i) => bytes[i] === value);
+}
