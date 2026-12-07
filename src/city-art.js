@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { drawDistrict, rockyBuilding } from './city-growth-art.js';
+import { robotKit } from './robot-art.js';
 import { district, kennel as kennelSpot, landmarks, pet, rocky, wallLayout } from './world-config.js';
 
 const unit = new THREE.BoxGeometry();
@@ -40,7 +41,7 @@ export function makeArt() {
     return texture;
   };
   let glowTexture;
-  function glow(parent, color, x, z, radius, opacity = .31, height = .043) {
+  function softDot() {
     if (!glowTexture) {
       const canvas = Object.assign(document.createElement('canvas'), { width: 64, height: 64 });
       const context = canvas.getContext('2d');
@@ -52,6 +53,10 @@ export function makeArt() {
       context.fillRect(0,0,64,64);
       glowTexture = useTexture(canvas);
     }
+    return glowTexture;
+  }
+  function glow(parent, color, x, z, radius, opacity = .31, height = .043) {
+    softDot();
     const m = new THREE.MeshBasicMaterial({ map: glowTexture, color, transparent: true,
       opacity, depthWrite: false, blending: THREE.AdditiveBlending });
     materials.set(Symbol(), m);
@@ -767,123 +772,10 @@ export function makeArt() {
     bake(set);
     return scene;
   }
-  function character(player = false) {
-    const group = new THREE.Group();
-    const accent = player ? '#64ecf5' : rocky.scarf;
-    const body = new THREE.Group();
-    group.add(body);
-    const scale = player ? .84 : rocky.scale;
-    group.scale.setScalar(scale);
-    const shadow = model(group,circle,new THREE.MeshBasicMaterial({color:'#141326',transparent:true,opacity:.70}),
-      [0,.025,0],[.49,.38,1]);
-    materials.set(Symbol(),shadow.material);
-    shadow.rotation.x = -Math.PI/2;
-    model(body,customGeo(new THREE.IcosahedronGeometry(.51,3)),player?'#6b819b':rocky.stone,[0,.86,0],[1,.96,.85]);
-    model(body,customGeo(new THREE.SphereGeometry(.40,22,13)),ink,[0,.91,.175],[.99,.73,.61]);
-    for(const x of [-.128,.128]) {
-      block(body,accent,x,.93,.419,.115,.089,.045,true);
-      block(body,'#ffe5c8',x-.015,.943,.445,.048,.033,.016,true);
-    }
-    block(body,'#60566d',0,1.107,.357,.26,.028,.042);
-    for(const side of [-1,1]) {
-      const motor=model(body,customGeo(new THREE.CylinderGeometry(.128,.13,.11,14)),'#544d68',[side*.459,.86,-.037]);
-      motor.rotation.z=Math.PI/2;
-    }
-    block(body,accent,0,.48,.041,.61,.125,.63);
-    const ear = player ? [.31,1.31,-.08] : [-.31,1.30,-.12];
-    block(body,'#5b5773',ear[0],ear[1]-.1,ear[2],.047,.30,.048);
-    block(body,accent,...ear,.104,.107,.105,true);
-    const feet = [-.17,.17].map(x => block(group,rocky.feet,x,.175,.055,.23,.30,.31));
-    for(const x of [-.43,.43]) block(body,accent,x,.63,.015,.13,.22,.24);
-    const drink=model(body,customGeo(new THREE.CylinderGeometry(.116,.09,.275,13)),'#bc8769',[.38,.62,.42]);
-    drink.rotation.z=-.19;
-    const food=model(body,customGeo(new THREE.CylinderGeometry(.17,.16,.11,12)),'#cd965c',[.37,.57,.38]);
-    // A shopping bag with a kibble box poking out, carried after a run to Night Owl Market.
-    const bag=new THREE.Group();
-    bag.position.set(-.42,.5,.2);
-    body.add(bag);
-    block(bag,'#9dff6a',0,0,0,.2,.24,.14);
-    block(bag,'#2d3c3a',0,.15,0,.14,.04,.02);
-    block(bag,pet.tan,.03,.16,.02,.1,.1,.06);
-    // A stick of chalk in his right hand, only shown while he draws at the wall.
-    const chalk=new THREE.Group();
-    chalk.position.set(.44,.74,.2);
-    body.add(chalk);
-    block(chalk,'#fff6cf',0,0,.08,.05,.05,.24,true);
-    // A little guitar, only shown while he is composing.
-    const guitar=new THREE.Group();
-    guitar.position.set(.4,.62,.3);
-    guitar.rotation.z=-.7;
-    body.add(guitar);
-    block(guitar,'#c9783f',0,0,0,.26,.3,.07);
-    block(guitar,'#c9783f',0,.24,0,.18,.2,.07);
-    block(guitar,'#2b2238',0,.1,.04,.07,.07,.02);
-    block(guitar,'#4a3426',0,.62,0,.05,.5,.05);
-    block(guitar,'#4a3426',0,.92,0,.09,.12,.05);
-    drink.visible=food.visible=bag.visible=chalk.visible=guitar.visible=false;
-    return { group, body, feet, drink, food, bag, chalk, guitar };
-  }
-  // Rocky's black and tan dachshund. Long, low and built from the same flat-shaded blocks as the city.
-  function dog() {
-    const group = new THREE.Group();
-    const body = new THREE.Group();
-    group.add(body);
-    group.scale.setScalar(pet.scale);
-    const shadow = model(group,circle,new THREE.MeshBasicMaterial({color:'#141326',transparent:true,opacity:.62}),
-      [0,.02,0],[.2,.46,1]);
-    materials.set(Symbol(),shadow.material);
-    shadow.rotation.x = -Math.PI/2;
-    const capsule = customGeo(new THREE.CapsuleGeometry(1,1,4,10));
-    const ball = customGeo(new THREE.IcosahedronGeometry(1,2));
-    const torso = model(body,capsule,pet.coat,[0,.25,0],[.125,.2,.125]);
-    torso.rotation.x = Math.PI/2;
-    const belly = model(body,capsule,pet.tan,[0,.2,.1],[.095,.12,.085]);
-    belly.rotation.x = Math.PI/2;
-    // Tan points over the back paws, the way a black and tan coat falls.
-    for (const x of [-.07,.07]) model(body,ball,pet.tan,[x,.2,-.2],[.045,.06,.07]);
-    block(body,rocky.scarf,0,.33,.27,.2,.045,.06);
-    block(body,'#78edf5',0,.29,.31,.035,.04,.02,true);
-    const neck = model(body,capsule,pet.coat,[0,.34,.29],[.075,.06,.075]);
-    neck.rotation.x = -.6;
-    const head = new THREE.Group();
-    head.position.set(0,.41,.33);
-    body.add(head);
-    model(head,ball,pet.coat,[0,0,0],[.095,.09,.11]);
-    block(head,pet.coat,0,.005,.12,.085,.07,.14);
-    block(head,pet.tan,0,-.035,.13,.08,.045,.13);
-    block(head,pet.nose,0,.012,.2,.05,.038,.03);
-    for (const x of [-.042,.042]) {
-      block(head,'#f4ead8',x,.034,.075,.026,.026,.018,true);
-      block(head,pet.nose,x,.032,.083,.015,.018,.008);
-      block(head,pet.tan,x,.066,.068,.03,.016,.02);
-    }
-    const ears = [-1,1].map(side => {
-      const ear = new THREE.Group();
-      ear.position.set(side*.082,.035,-.01);
-      head.add(ear);
-      block(ear,pet.coat,side*.02,-.07,0,.03,.15,.085);
-      ear.rotation.z = side*.12;
-      return ear;
-    });
-    const legs = [[-.07,.19],[.07,.19],[-.07,-.19],[.07,-.19]].map(([x,z]) => {
-      const leg = new THREE.Group();
-      leg.position.set(x,.17,z);
-      body.add(leg);
-      block(leg,pet.coat,0,-.035,0,.05,.07,.06);
-      block(leg,pet.tan,0,-.11,.012,.05,.09,.065);
-      return leg;
-    });
-    const tail = new THREE.Group();
-    tail.position.set(0,.3,-.3);
-    body.add(tail);
-    const tailTip = model(tail,customGeo(new THREE.ConeGeometry(.028,.24,7)),pet.coat,[0,.09,-.06]);
-    tailTip.rotation.x = -.55;
-    const tongue = block(head,'#ff8a9a',0,-.07,.19,.035,.012,.05);
-    tongue.visible = false;
-    const pickables = [];
-    group.traverse(obj => { if (obj.isMesh && obj !== shadow) pickables.push(obj); });
-    return { group, body, head, ears, legs, tail, tongue, pickables };
-  }
+  // Rocky and Ricky are little robots now; see robot-art.js.
+  const robots = robotKit({ customGeo, useTexture, glowTexture: softDot, own: m => { materials.set(Symbol(), m); return m; } });
+  const character = player => robots.robot(player);
+  const dog = () => robots.sausageDog();
   function dogBowl() {
     const group = new THREE.Group();
     const bowl = model(group,customGeo(new THREE.CylinderGeometry(.13,.1,.07,16,1,true)),'#5b6fa0',[0,.035,0]);

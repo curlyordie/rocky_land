@@ -167,6 +167,14 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     actor.feet[1].position.z=.055-swing*.17;
     actor.feet[0].rotation.x=swing*.23;
     actor.feet[1].rotation.x=-swing*.23;
+    // Robot arms swing with the step unless they're holding something; the antenna bobs and he blinks now and then.
+    const still=reduced.matches;
+    const [left,right]=actor.arms;
+    left.rotation.x=actor.bag.visible ? -.12 : -swing*.42;
+    right.rotation.x=actor.chalk.visible ? -1.05 : actor.guitar.visible ? -.6 : actor.drink.visible || actor.food.visible ? -.5 : swing*.42;
+    actor.antenna.rotation.z=still ? 0 : moving ? swing*.16 : Math.sin(elapsed*1.3)*.05;
+    actor.head.rotation.z=still || moving ? 0 : Math.sin(elapsed*.6)*.035;
+    actor.rest(false,!still && (elapsed+actor.group.id*1.7)%4.6<.13 ? .12 : 1);
   }
   function advance(actor,route,amount,lift) {
     if(!route.length) return false;
@@ -419,18 +427,25 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     if(inBed) {
       const [bx,bz]=homeInterior.bed;
       indoorRocky.group.visible=true;
-      indoorRocky.group.position.set(bx,.34,bz);
-      indoorRocky.group.rotation.set(Math.PI/2,0,Math.PI/2);
-      pose(indoorRocky,false,0);
+      // Flat on his back on top of the covers, head on the pillow, eyes dimmed to sleepy slits.
+      indoorRocky.group.position.set(bx+.52,.74,bz);
+      indoorRocky.group.rotation.set(-Math.PI/2,0,Math.PI/2);
+      indoorRocky.body.position.y=0;
       indoorRocky.body.rotation.x=0;
+      indoorRocky.head.rotation.set(0,0,.12);
+      indoorRocky.antenna.rotation.z=0;
+      for(const foot of indoorRocky.feet) { foot.position.z=.055; foot.rotation.x=0; }
+      for(const arm of indoorRocky.arms) arm.rotation.x=.15;
       indoorRocky.chalk.visible=false;
       indoorRocky.bag.visible=false;
       indoorRocky.drink.visible=false;
       indoorRocky.food.visible=false;
+      indoorRocky.guitar.visible=false;
+      indoorRocky.rest(true);
       for(const [i,z] of bedZ.entries()) {
         const t=(sleepClock*.35+i/bedZ.length)%1;
         z.visible=true;
-        z.position.set(bx+.15+t*.45,1.15+t*.7,bz);
+        z.position.set(bx-.7+t*.35,1.35+t*.7,bz);
         z.material.opacity=reduced.matches ? .85 : Math.sin(t*Math.PI);
         z.scale.setScalar(.2+t*.16);
       }
@@ -510,8 +525,13 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   function visibleResident() {
     const actor=activeRoom ? indoorRocky : resident;
     if(!actor.group.visible) return null;
-    actor.group.getWorldPosition(ndc);
-    ndc.y+=1.43;
+    if(activeRoom==='home' && bedtime==='inside') {
+      indoorRocky.head.getWorldPosition(ndc);
+      ndc.y+=.35;
+    } else {
+      actor.group.getWorldPosition(ndc);
+      ndc.y+=1.43;
+    }
     if(!activeRoom && blockedView(ndc)) return null;
     ndc.project(camera);
     return ndc.z>-1 && ndc.z<1 && Math.abs(ndc.x)<.94 && Math.abs(ndc.y)<.91 ? actor : null;

@@ -335,7 +335,20 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
 
     <aside className="resident-dock" aria-label="Rocky’s activity">
       <div className="resident-main">
-        <div className="resident-portrait" aria-hidden="true"><span className="portrait-head"><i/><i/></span><span className="portrait-scarf"/></div>
+        <div className="resident-portrait" aria-hidden="true">
+          <svg viewBox="0 0 46 47" className="portrait-robot">
+            <rect x="14" y="41" width="18" height="4" rx="2" fill="#ff754d"/>
+            <rect x="10" y="8" width="26" height="22" rx="7" fill="#a8adc8"/>
+            <rect x="13" y="13" width="20" height="13" rx="4" fill="#07070f"/>
+            <rect x="16.2" y="16" width="5.2" height="6.2" rx="1.6" fill="#ffc27a"/>
+            <rect x="24.6" y="16" width="5.2" height="6.2" rx="1.6" fill="#ffc27a"/>
+            <path d="M19 24.8c1.4 1.6 6.6 1.6 8 0" fill="none" stroke="#ffc27a" strokeWidth="1.2" strokeLinecap="round"/>
+            <circle cx="10" cy="19" r="3.2" fill="#ff754d"/>
+            <circle cx="36" cy="19" r="3.2" fill="#ff754d"/>
+            <rect x="16" y="6" width="1.4" height="6" rx=".7" fill="#c3c6dc"/>
+            <circle cx="16.7" cy="5.4" r="1.7" fill="#ff754d"/>
+          </svg>
+        </div>
         <div className="resident-copy" aria-live="polite">
           <div className="resident-title">{rocky.name}<span>{sleepLine && (bedtime==='inside' || asleep) ? `Asleep · ${place?.name ?? 'home'}` : walking ? 'On the move' : place?.name ?? 'Awaiting first tick'}</span></div>
           <p>{activity}</p>
