@@ -52,6 +52,8 @@ export function wantsWeb(question, info) {
   if (/\b(how are you|how do you feel|your (mood|name|personality|hobbies|hobby|interests)|what do you (do for fun|like)|who are you|hobbies|pastimes|free time|are you (ok|real|a robot)|hungry|thirsty|tired|drunk|sober|asleep|awake|your (house|home|bed|dog|shopping)|going to (the )?(shop|supermarket|bed|sleep)|been shopping|rocky.?s house|kennel)\b/i.test(text)) return false;
   if (/\b(search|google|look\s?up|look it up|online|on the web|news)\b/i.test(text)) return true;
   if (info.explicit || info.general) return false;
+  // Opinions and advice are for Rocky to give, not for Wikipedia to answer.
+  if (/\b(do you|would you|are you|did you|should (?:i|we|you)|what do you think|your (?:opinion|view|favou?rite)|why (?:do|did|would) you|how do you)\b/i.test(text)) return false;
   return /\b(latest|current|currently|today|tonight|this (week|year|month)|right now|price of|weather|score|released?|who won|2025|2026)\b/i.test(text) ||
     /^(who|what|when|where|which|why|how (many|much|old|tall|far|long|do|does|did|to))\b/i.test(text) || /\?$/.test(text);
 }

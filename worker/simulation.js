@@ -2,6 +2,7 @@ import { isNight, landmarks, lessonAt, rocky } from '../src/world-config.js';
 import { artifactFor } from './artifacts.js';
 import { operator } from './operator.js';
 import { pickTopic, studyVisit } from './research.js';
+import { settleGuidance } from './guidance.js';
 import { ensureKnowledge, researchStatements } from './memory.js';
 import { chooseSubject, drawingStatements, ensureDrawings, makeDrawing, recentDrawings, recentReading } from './drawings.js';
 import { selectable } from './topics.js';
@@ -138,6 +139,8 @@ export async function runTick(env, timestamp) {
     const picked = await pickTopic(db,tick.slot,plan,profile);
     topicKind = picked.topic.kind ?? 'curated';
     session = await studyVisit(env,picked.topic,plan,fetch,picked.seen);
+    // A suggestion from a visitor is done once he has read it, or retried and then given up on if nothing turns up.
+    await settleGuidance(db,picked.topic,session.findings,env.RESEARCH_MODE==='live');
     // Outside his curated areas the subject is whatever he actually read about, so his interests follow his curiosity.
     const first = session.findings[0];
     const area = topicKind !== 'curated' && first && !first.fixture ? classifyArea({ title:first.title, observation:first.observation }) : null;

@@ -788,7 +788,7 @@ test('the interests and budget APIs have a stable shape and chat uses hobbies', 
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('access-control-allow-origin'), '*');
   const body = await response.json();
-  assert.deepEqual(Object.keys(body).sort(), ['activity', 'emerging', 'feed', 'hobbies', 'interests', 'now', 'recentTopics', 'rules', 'stats', 'updatedAt']);
+  assert.deepEqual(Object.keys(body).sort(), ['activity', 'emerging', 'feed', 'guidance', 'hobbies', 'interests', 'now', 'recentTopics', 'rules', 'stats', 'updatedAt']);
   assert.deepEqual(Object.keys(body.hobbies[0]).sort(), ['activity', 'drawIdeas', 'evidence', 'formedAt', 'id', 'interest', 'label', 'lastActiveAt', 'peak', 'sources', 'status', 'strength']);
   assert.deepEqual(Object.keys(body.interests[0]).sort(), ['example', 'fromVisitors', 'id', 'label', 'lastLearnedAt', 'score', 'share', 'sources', 'studies24h', 'studies7d', 'trend']);
   const { ensureInterests, logStatements } = await import('../worker/interests.js');
@@ -814,7 +814,7 @@ test('the interests and budget APIs have a stable shape and chat uses hobbies', 
     body: JSON.stringify({ message: 'Rocky, tell me how you spend a quiet night', context: 'earlier we spoke about the pub quiz and the weather today' }) }),
     { DB, AI, AI_MODE: 'cloudflare', AI_ACCOUNT_POLICY: 'dedicated-free-ledger-only' }).then(r => r.json());
   assert.equal(live.mode, 'live');
-  assert.match(prompt, /"hobbies":\["stargazing"\]/);
+  assert.match(prompt, /Hobbies: stargazing/);
   assert.ok(Buffer.byteLength(prompt) <= operator.maxPromptBytes, 'prompt fits the policy: ' + Buffer.byteLength(prompt));
 
   const budget = await (await worker.fetch(new Request('https://local.test/api/rocky/budget'), { DB, AI_MODE: 'off' })).json();
@@ -827,7 +827,7 @@ test('neuron accounting uses the published prices and settles to measured use', 
   const { neuronsFor, worstCaseNeurons, validPolicy } = await import('../worker/ai.js');
   assert.equal(neuronsFor({ prompt_tokens: 2976, completion_tokens: 932 }), 271, 'matches the 270.2 neurons Cloudflare reported for 11 live calls');
   assert.equal(neuronsFor({ prompt_tokens: 'x', completion_tokens: 3 }), null);
-  assert.equal(worstCaseNeurons(operator), 69);
+  assert.equal(worstCaseNeurons(operator), 142);
   assert.ok(operator.reservation >= worstCaseNeurons(operator) && validPolicy(operator));
   assert.equal(validPolicy({ ...operator, reservation: 10 }), false);
   assert.ok(operator.scheduledNeurons <= operator.dailyNeurons && operator.dailyNeurons <= 8000);
