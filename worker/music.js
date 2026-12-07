@@ -52,6 +52,10 @@ export function chooseTuneSubject({ slot, reading = [], profile = null, recent =
   const hobbies = (profile?.hobbies ?? []).filter(item => item.status === 'active' && moods[item.interest]);
   const fresh = reading.filter(item => item.title && !done.has(shortTopic(item.title).toLowerCase())).slice(0, 4);
   const roll = mix(slot, 177);
+  const dive = profile?.deepDive?.current;
+  if (dive?.topic && mix(slot, 175) < .3 && !done.has(shortTopic(dive.topic).toLowerCase())) {
+    return { topic: dive.topic, interest: moods[dive.interest] ? dive.interest : top?.id ?? 'music', hobby: null };
+  }
   if (roll < .22 && hobbies.length) {
     const hobby = hobbies[Math.floor(mix(slot, 178) * hobbies.length)];
     if (!done.has(hobby.label.toLowerCase())) return { topic: hobby.label, interest: hobby.interest, hobby: hobby.label };

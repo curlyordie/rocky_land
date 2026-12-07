@@ -260,3 +260,15 @@ test('chat knows the current deep dive: prompt lines and a notebook answer', asy
   const self = buildMessages({ question: 'What are you up to?', turns: [], info, web: { results: [] }, steer: false, plan: { self: true, note: false, steering: null } });
   assert.match(self[0].content, /Current deep dive: 1996 Mount Everest disaster \(4\/12 angles, day 2\)/);
 });
+
+test('drawings and tunes often pick the current fascination', async () => {
+  const { chooseSubject } = await import('../worker/drawings.js');
+  const { chooseTuneSubject } = await import('../worker/music.js');
+  const fascination = { topic: '1996 Mount Everest disaster', interest: 'history' };
+  const drawn = [...Array(60).keys()].map(slot => chooseSubject({ slot, reading: [], drawn: [{ topic: 'Ricky', motif: 'dog' }], interests: ['history'], fascination }).topic);
+  assert.ok(drawn.filter(topic => topic === fascination.topic).length >= 10, 'drawn regularly');
+  assert.ok(drawn.some(topic => topic !== fascination.topic), 'but not every time');
+  const profile = { deepDive: { current: fascination }, interests: [{ id: 'history', label: 'history', score: 3 }], hobbies: [] };
+  const tunes = [...Array(60).keys()].map(slot => chooseTuneSubject({ slot, reading: [], profile, recent: [] }).topic);
+  assert.ok(tunes.includes(fascination.topic));
+});
