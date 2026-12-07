@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, BookOpen, MessageSquare, Mic, Send, Volume2, X } from 'lucide-react';
+import { chooseVoice, saveVoice, savedVoice, speak as speakAloud, voiceOptions } from './voice.js';
 
 const modes = {
   disabled: 'Notebook mode · Live AI is off',
@@ -11,7 +12,7 @@ const modes = {
   ready: 'Live AI available',
   unavailable: 'Notebook status unavailable'
 };
-const suggestions = ['What did you learn today?', 'What are you thinking about?', 'What have you learned about networks?'];
+const suggestions = ['What did you learn today?', 'What are you thinking about?', 'How’s the dog?'];
 
 export function RockyChat({ open, onClose }) {
   const dialog=useRef(null);
@@ -27,6 +28,16 @@ export function RockyChat({ open, onClose }) {
   const [listening,setListening]=useState(false);
   const SpeechInput=window.SpeechRecognition || window.webkitSpeechRecognition;
   const speaker=window.speechSynthesis;
+  const [voices,setVoices]=useState([]);
+  const [voiceName,setVoiceName]=useState(savedVoice);
+
+  useEffect(()=>{
+    if(!speaker) return;
+    const load=()=>setVoices(voiceOptions(speaker));
+    load();
+    speaker.addEventListener?.('voiceschanged',load);
+    return ()=>speaker.removeEventListener?.('voiceschanged',load);
+  },[speaker]);
 
   useEffect(()=>{
     if(!open) return;
@@ -106,13 +117,9 @@ export function RockyChat({ open, onClose }) {
     }
   }
   function speak(text) {
-    if(!speaker) return;
-    speaker.cancel();
-    const line=new SpeechSynthesisUtterance(text);
-    line.rate=.91;
-    line.pitch=.9;
-    speaker.speak(line);
+    speakAloud(speaker,text,voiceName);
   }
+  const autoVoice=voices.length ? chooseVoice(speaker,'')?.name : null;
 
   return <dialog className="chat-dialog" ref={dialog} aria-labelledby="chat-title"
     onCancel={event=>{ event.preventDefault(); onClose(); }}>
@@ -136,6 +143,16 @@ export function RockyChat({ open, onClose }) {
       {busy && <p className="chat-pending">Rocky is looking through his notes…</p>}
     </div>
     {error && <p className="chat-error" role="alert">{error}</p>}
+    {speaker && voices.length>1 && <label className="chat-voice"><Volume2 size={13}/>Rocky’s voice
+      <select value={voices.some(voice=>voice.name===voiceName) ? voiceName : ''} onChange={event=>{
+        setVoiceName(event.target.value);
+        saveVoice(event.target.value);
+        speakAloud(speaker,'Right. This is me now, is it? Fine. I can work with this.',event.target.value);
+      }}>
+        <option value="">Best available{autoVoice ? ` (${autoVoice})` : ''}</option>
+        {voices.map(voice=><option key={voice.voiceURI || voice.name} value={voice.name}>{voice.name} · {voice.lang}</option>)}
+      </select>
+    </label>}
     <form className="chat-form" onSubmit={event=>{event.preventDefault(); send(draft);}}>
       {SpeechInput && <button type="button" className="chat-mic" aria-label={listening ? 'Stop listening' : 'Dictate message'}
         aria-pressed={listening} onClick={listen}><Mic size={18}/></button>}
