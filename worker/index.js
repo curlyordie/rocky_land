@@ -1,7 +1,8 @@
 import { formats } from './artifacts.js';
 import { runTick } from './simulation.js';
 import { answerChat, chatStatus, budgetStatus } from './chat.js';
-import { interestProfile } from './interests.js';
+import { cachedProfile, interestProfile } from './interests.js';
+import { considering, loadBuildings, publicCity } from './city.js';
 import { liveRicky, pendingFeeds, publicResident, recentSessions, residentMemory, visitorFeed } from './resident.js';
 import { readLimited } from './limits.js';
 import { GALLERY_LIMIT } from '../src/drawings.js';
@@ -26,12 +27,21 @@ async function snapshot(db, mode) {
     'SELECT p.*, t.created_at FROM projects p JOIN ticks t USING(slot) ORDER BY p.slot DESC LIMIT 12'
   ];
   const [world, activity, diary, research, gallery] = await db.batch(queries.map(query => db.prepare(query)));
-  const [memory, sessions, feeds] = await Promise.all([residentMemory(db),recentSessions(db,research.results.map(note=>note.slot)),pendingFeeds(db)]);
+  const [memory, sessions, feeds, buildings] = await Promise.all([residentMemory(db),recentSessions(db,research.results.map(note=>note.slot)),pendingFeeds(db),loadBuildings(db)]);
   const resident = publicResident(memory);
   if (resident) Object.assign(resident, liveRicky(memory, feeds));
   return { world: world.results[0] ?? null, resident, activity: activity.results, diary: diary.results,
     research: research.results.map(note=>({ ...note, session:sessions.get(note.slot) ?? null })),
-    gallery: gallery.results, demo: mode === 'mock' };
+    gallery: gallery.results, demo: mode === 'mock', city: publicCity(buildings, world.results[0]?.slot, memory) };
+}
+
+// Rocky's city: his buildings, what's going up, what he's planning and what he's closest to wanting next.
+async function cityReport(db) {
+  const [buildings, memory, latest] = await Promise.all([loadBuildings(db), residentMemory(db),
+    db.prepare('SELECT MAX(slot) AS slot FROM ticks').first('slot')]);
+  const report = publicCity(buildings, latest ?? 0, memory);
+  report.considering = report.plan ? null : considering(await cachedProfile(db), buildings);
+  return report;
 }
 
 export default {
@@ -73,6 +83,16 @@ export default {
       } catch (error) {
         console.error('Drawings read failed', error?.name);
         return json({ error: 'Drawings temporarily unavailable' }, 503);
+      }
+    }
+    if (pathname === '/api/rocky/city') {
+      if (!['GET', 'HEAD'].includes(request.method)) return json({ error: 'Method not allowed' }, 405, { Allow: 'GET, HEAD' });
+      try {
+        const response = json(await cityReport(env.DB), 200, { 'Cache-Control': 'public, max-age=30', 'Access-Control-Allow-Origin': '*' });
+        return request.method === 'HEAD' ? new Response(null, response) : response;
+      } catch (error) {
+        console.error('City read failed', error?.name);
+        return json({ error: 'City temporarily unavailable' }, 503);
       }
     }
     if (pathname === '/api/rocky/interests' || pathname === '/api/rocky/budget') {

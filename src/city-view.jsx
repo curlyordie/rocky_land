@@ -1,15 +1,28 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bone, ChevronRight, Cookie, HandHeart, Coffee, Compass, Crosshair,
+  ArrowDown, ArrowLeft, Building2, Hammer, ArrowRight, ArrowUp, Bone, ChevronRight, Cookie, HandHeart, Coffee, Compass, Crosshair,
   DoorOpen, GraduationCap, House, Images, Map, MapPin, Palette, ShoppingCart, MessageSquare, Monitor, UserRound, Mouse, Music2, Utensils, X
 } from 'lucide-react';
-import { cityLocation, district, landmarks, pet, rocky } from './world-config.js';
+import { builtPlaces, cityLocation, district, landmarks, pet, placeOf, rocky, setBuiltPlaces } from './world-config.js';
+import { openDistricts, placeFor } from './rocky-city.js';
 import { RockyChat } from './rocky-chat.jsx';
 import { strokesToSvg } from './drawings.js';
 
 const placeIcons = { relay: Monitor, university: GraduationCap, kitchen: Utensils, pub: Music2, diner: Coffee, market: ShoppingCart, home: House, wall: Palette };
 const placeClass = id => `place-${id}`;
 const arrows = { up: ArrowUp, left: ArrowLeft, down: ArrowDown, right: ArrowRight };
+
+const shortDate = value => value ? new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
+// The plaque by the door of anything Rocky built, shown when a visitor walks up to it.
+function Plaque({ place }) {
+  if (!place) return null;
+  return <aside className="rocky-plaque" style={{ '--place': place.color }} aria-live="polite">
+    <span className="ui-label">{place.stage >= 4 ? <><Building2 size={13}/> Built by Rocky{place.builtAt && ' · ' + shortDate(place.builtAt)}</> : <><Hammer size={13}/> Rocky is building this · {Math.round(place.progress * 100)}%</>}</span>
+    <h3>{place.name}</h3>
+    <p>“{place.reason}”</p>
+    <small>For his {place.origin === 'hobby' ? 'hobby' : 'interest in'} {place.subject} · {place.district}</small>
+  </aside>;
+}
 
 function DistrictMap({ onClose, onWaypoint }) {
   const ref = useRef(null);
@@ -33,6 +46,11 @@ function DistrictMap({ onClose, onWaypoint }) {
           <ChevronRight size={18} />
         </button></li>;
       })}
+      {builtPlaces().map(place => <li key={place.id}><button type="button" className="place-rocky" style={{ '--place': place.color }} onClick={() => onWaypoint(place.id)}>
+          <span className="destination-icon">{place.stage >= 4 ? <Building2 size={20}/> : <Hammer size={20}/>}</span>
+          <span><strong>{place.name}</strong><small>{place.stage >= 4 ? `Built by Rocky · ${place.district}` : `Under construction · ${Math.round(place.progress * 100)}%`}</small></span>
+          <ChevronRight size={18} />
+        </button></li>)}
     </ul>
   </dialog>;
 }
@@ -177,8 +195,17 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
   const [profileOpen,setProfileOpen]=useState(false);
   const [ready,setReady]=useState(false);
   const [unavailable,setUnavailable]=useState(false);
-  const [context,setContext]=useState({ room:null, near:null, walking:false, follow:false, canTalk:false, nearDog:false, nearWall:false });
-  const { room,near,walking,follow,canTalk,nearDog,nearWall }=context;
+  const [context,setContext]=useState({ room:null, near:null, walking:false, follow:false, canTalk:false, nearDog:false, nearWall:false, plaque:null });
+  const { room,near,walking,follow,canTalk,nearDog,nearWall,plaque }=context;
+  // Rocky's own buildings, registered before anything below looks a place up.
+  const cityKey=(snapshot?.city?.buildings ?? []).map(b=>b.id+':'+b.stage).join(',');
+  const cityPlaces=useMemo(()=>{
+    const buildings=snapshot?.city?.buildings ?? [];
+    const places=buildings.map(b=>({...placeFor(b),origin:b.origin,builtAt:b.builtAt}));
+    setBuiltPlaces(places);
+    return { places, districts:openDistricts(buildings) };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[cityKey]);
   const [galleryOpen,setGalleryOpen]=useState(false);
   const [drawings,setDrawings]=useState([]);
   const [dogNote,setDogNote]=useState(null);
@@ -211,11 +238,11 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
       .catch(()=>{});
   };
   const location=cityLocation(world?.location);
-  const place=location ? landmarks[location] : null;
+  const place=location ? placeOf(location) : null;
   const research=snapshot?.research.find(note=>note.slot===world?.slot);
   const reading=useReading(world,research);
   const residentState=snapshot?.resident;
-  const roomPlace=room ? landmarks[room] : null;
+  const roomPlace=room ? placeOf(room) : null;
   useEffect(()=>{
     larder.current=residentState?.pantry ? { pantry:{...residentState.pantry}, ricky:{...residentState.ricky}, asleep:residentState.asleep } : null;
   },[residentState]);
@@ -234,6 +261,7 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
     import('./scene.js').then(({createWorld})=>{
       if (!active) return;
       scene.current=createWorld(element,{initialWorld:latest.current.world,pin:pin.current,minimap:minimap.current,onContext:setContext,onTalk:()=>setChatOpen(true),onDog:showDogNote,onDogFood:dogFood,onDogFed:dogFed});
+      scene.current.setCity(latest.current.city);
       scene.current.update(latest.current.world,latest.current.resident);
       element.querySelector('canvas')?.addEventListener('webglcontextlost',onLost,{once:true});
       setReady(true);
@@ -259,8 +287,9 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
     return ()=>controller.abort();
   },[world?.slot]);
   useEffect(()=>{ scene.current?.drawings(drawings); },[drawings,ready]);
+  useEffect(()=>{ latest.current.city=cityPlaces; scene.current?.setCity(cityPlaces); },[cityPlaces]);
   useEffect(()=>{
-    latest.current={world,resident:residentState};
+    latest.current={...latest.current,world,resident:residentState};
     scene.current?.update(world,residentState);
   },[world,residentState]);
   useEffect(()=>{
@@ -274,7 +303,7 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
   const activity=walking ? (location==='home' && asleep ? 'Heading home to bed.' : `Walking to ${place?.name ?? district.name}.`)
     : world?.kind==='walk' || !visit ? (status==='connected' ? 'Waiting for the next research visit.' : 'Connecting to the neighborhood…')
     : visit;
-  const prompt=near==='exit' ? 'Return to the street' : near ? `Enter ${landmarks[near].name}` : null;
+  const prompt=near==='exit' ? 'Return to the street' : near ? `Enter ${placeOf(near)?.name}` : null;
 
   return <section className={`game-view${room ? ' game-interior' : ''}`} aria-label="Playable city">
     <div className="city-surface" ref={surface} role="region" tabIndex={0} aria-label="First-person city. Move with WASD, drag or use the left and right arrows to look, and interact with E."/>
@@ -319,6 +348,7 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
     </aside>
     {ready && <>
       {dogNote && <p className="dog-note" key={dogNote.key} role="status">{dogNote.text}</p>}
+      {plaque && !room && <Plaque place={placeOf(plaque)}/>}
       {nearWall && !room && <WallCard drawing={drawings[0]} live={residentState?.experience?.action==='draw' && drawings[0]?.slot===world?.slot} onOpen={()=>setGalleryOpen(true)}/>}
       {(prompt || canTalk || nearDog) && <div className="nearby-actions">
         {canTalk && <button className="interact-prompt" type="button" onClick={()=>scene.current?.talk()}><kbd>E</kbd><MessageSquare size={17}/>Talk to Rocky here</button>}

@@ -13,13 +13,47 @@ export const cityLanes = [
   ...Object.values(landmarks).map(place => place.stop)
 ];
 
+// bounds is either [halfWidth, halfDepth] (the original ward, centred on the origin) or a list of rectangles
+// [left, top, right, bottom] whose union is walkable (the ward plus the districts Rocky has opened).
+const isAreas = bounds => Array.isArray(bounds[0]);
+function inside([x, z], bounds, padding) {
+  if (!isAreas(bounds)) return Math.abs(x) <= bounds[0] - padding && Math.abs(z) <= bounds[1] - padding;
+  return bounds.some(([l, t, r, b]) => x >= l + padding && x <= r - padding && z >= t + padding && z <= b - padding);
+}
 export function walkable([x, z], bounds, blocks, padding = clearance) {
-  return Math.abs(x) <= bounds[0] - padding && Math.abs(z) <= bounds[1] - padding &&
+  return inside([x, z], bounds, padding) &&
     !blocks.some(([left, top, right, bottom]) =>
       x > left - padding && x < right + padding && z > top - padding && z < bottom + padding);
 }
+// A straight step that stays inside one rectangle is fine; otherwise sample along it so it can't cut a corner outside.
+function withinAreas(start, end, bounds) {
+  if (!isAreas(bounds) || bounds.length < 2) return true;
+  if (bounds.some(([l, t, r, b]) => [start, end].every(([x, z]) => x >= l && x <= r && z >= t && z <= b))) return true;
+  const steps = Math.ceil(Math.hypot(end[0] - start[0], end[1] - start[1]) / .8);
+  for (let i = 1; i < steps; i++) {
+    const f = i / steps;
+    if (!inside([start[0] + (end[0] - start[0]) * f, start[1] + (end[1] - start[1]) * f], bounds, .2)) return false;
+  }
+  return true;
+}
 
-function clearSegment(start, end, blocks) {
+// The live city layout: the ward plus whatever Rocky has built. Set by the scene when his city changes.
+const ward = [-district.bounds[0], -district.bounds[1], district.bounds[0], district.bounds[1]];
+let layout = { bounds: district.bounds, blocks: cityBlocks, lanes: cityLanes };
+export const cityLayout = () => layout;
+export function setCityLayout({ districts = [], places = [] } = {}) {
+  if (!districts.length && !places.length) { layout = { bounds: district.bounds, blocks: cityBlocks, lanes: cityLanes }; return layout; }
+  const south = districts.some(d => d.arm === 'south') ? [[-6.2, 12.4], [6.2, 12.4], [-6.2, 15], [6.2, 15]] : [];
+  layout = {
+    bounds: [ward, ...districts.map(d => d.rect)],
+    blocks: [...cityBlocks, ...places.map(footprint)],
+    lanes: [...cityLanes, ...districts.flatMap(d => d.lanes), ...south, ...places.map(place => place.stop)]
+  };
+  return layout;
+}
+
+function clearSegment(start, end, blocks, bounds) {
+  if (bounds && !withinAreas(start, end, bounds)) return false;
   // Clip the segment against each expanded footprint so long steps cannot cross walls.
   return !blocks.some(([left, top, right, bottom]) => {
     let enter = 0;
@@ -45,9 +79,9 @@ function clearSegment(start, end, blocks) {
 
 const distance = ([x,z], [a,b]) => Math.hypot(x - a, z - b);
 
-export function pathBetween(start, goal, { bounds = district.bounds, blocks = cityBlocks, lanes = cityLanes } = {}) {
+export function pathBetween(start, goal, { bounds = layout.bounds, blocks = layout.blocks, lanes = layout.lanes } = {}) {
   if (!walkable(goal, bounds, blocks)) return [];
-  if (clearSegment(start, goal, blocks)) return [goal];
+  if (clearSegment(start, goal, blocks, bounds)) return [goal];
   const nodes = [start, goal, ...lanes.filter(point => walkable(point, bounds, blocks))];
   const costs = nodes.map(() => Infinity);
   const previous = nodes.map(() => -1);
@@ -59,7 +93,7 @@ export function pathBetween(start, goal, { bounds = district.bounds, blocks = ci
     open.delete(current);
     for (const next of open) {
       const price = costs[current] + distance(nodes[current], nodes[next]);
-      if (price >= costs[next] || !clearSegment(nodes[current], nodes[next], blocks)) continue;
+      if (price >= costs[next] || !clearSegment(nodes[current], nodes[next], blocks, bounds)) continue;
       costs[next] = price;
       previous[next] = current;
     }

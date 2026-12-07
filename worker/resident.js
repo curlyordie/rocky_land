@@ -72,7 +72,7 @@ export function applyVisitorFeeds(state, feeds = {}) {
   return state;
 }
 
-export function planResident(previous, slot, { night = false, feeds, affinity = {} } = {}) {
+export function planResident(previous, slot, { night = false, feeds, affinity = {}, built = [] } = {}) {
   const base=previous ?? beginning;
   const elapsed=previous ? Math.min(12,Math.max(1,slot-previous.slot)) : 1;
   // Asleep, everyone burns through food and water far more slowly.
@@ -121,12 +121,26 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
   const experience=actions[action];
   // The café is his default place to read, even when the topic comes from somewhere else.
   const cafe=!experience && (random(slot,64)<.73 || base.experience?.action!=='study');
-  const location=experience?.location ?? (cafe ? 'relay' : venues[interest]);
+  let location=experience?.location ?? (cafe ? 'relay' : venues[interest]);
+  // His own buildings: he usually reads in the one he built for the subject, and now and then wanders over to one just
+  // because he built it, picking up that building's subject while he's there.
+  let place=null;
+  if (action==='study' && built.length) {
+    const own=built.filter(item=>item.area===interest);
+    const proud=random(slot,84)<.15 ? built[Math.floor(random(slot,85)*built.length)] : null;
+    const chosenPlace=own.length && random(slot,83)<.6 ? own[Math.floor(random(slot,86)*own.length)] : proud;
+    if (chosenPlace) {
+      place=chosenPlace;
+      location=chosenPlace.id;
+      if (chosenPlace.area && selectable.includes(chosenPlace.area)) interest=chosenPlace.area;
+    }
+  }
   if (action==='study' && interest===base.nextFocus) state.nextFocus=null;
   if (experience) interest=({water:'networks',shop:'cooking',feed:'nature',sleep:'networks',soup:'cooking',burger:'cooking',beer:'music',coffee:'coffee',draw:'oddities'})[action];
   else state.recentInterests=[interest,...recent].slice(0,5);
   const want=experience?.name ?? `Look into ${names[interest]}`;
-  return { state, location, interest, action, want, activity:experience?.name ?? `Looking into ${names[interest]}` };
+  const activity=experience?.name ?? (place ? `Looking into ${names[interest]} at ${place.name}` : `Looking into ${names[interest]}`);
+  return { state, location, interest, action, want, activity, place:place?.name ?? null };
 }
 
 export function remember(plan, evidence, session) {
@@ -187,7 +201,7 @@ export function remember(plan, evidence, session) {
     state.fullness<41 ? 'Get something to eat.' :
     state.energy<35 ? 'Get home and sleep.' :
     pantry && pantry.dogFood<=1 ? `Grab more kibble for ${pet.name}.` : `See where ${names[top[0][0]]} leads next.`;
-  state.experience={action,interest,activity};
+  state.experience={action,interest,activity,...(plan.place ? {place:plan.place} : {})};
   state.session=session ? {
     ...session,
     view:effect ? interpretations[interest] : state.view,
