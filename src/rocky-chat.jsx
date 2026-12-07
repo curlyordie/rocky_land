@@ -24,6 +24,7 @@ export function RockyChat({ open, onClose }) {
   const [draft,setDraft]=useState('');
   const [status,setStatus]=useState(null);
   const [busy,setBusy]=useState(false);
+  const [usedBrave,setUsedBrave]=useState(false);
   const [error,setError]=useState('');
   const [listening,setListening]=useState(false);
   const SpeechInput=window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -77,7 +78,8 @@ export function RockyChat({ open, onClose }) {
       });
       if(!response.ok) throw new Error();
       const result=await response.json();
-      setMessages(rows=>[...rows,{role:'rocky',text:result.reply,source:result.source,mode:result.mode}]);
+      setMessages(rows=>[...rows,{role:'rocky',text:result.reply,source:result.source,sources:result.sources,mode:result.mode,searched:result.searched||result.mode==='web'}]);
+      if(result.providers?.includes('Brave Search')) setUsedBrave(true);
       if(result.mode==='live') setStatus('ready');
     } catch {
       if(!controller.signal.aborted) {
@@ -132,11 +134,11 @@ export function RockyChat({ open, onClose }) {
       {!messages.length ? <div className="chat-intro">
         <p>Ask me what I’ve been reading around the ward.</p>
         <div>{suggestions.map(question=><button key={question} type="button" onClick={()=>send(question)}>{question}</button>)}</div>
-      </div> : messages.map(({role,text,source,mode},i)=><div className={`chat-message ${role}`} key={i}>
-        <span>{role==='visitor' ? 'You' : mode==='live' ? 'Rocky · Live AI' : 'Rocky · Notebook'}</span>
+      </div> : messages.map(({role,text,source,sources,mode,searched},i)=><div className={`chat-message ${role}`} key={i}>
+        <span>{role==='visitor' ? 'You' : (mode==='live' ? 'Rocky · Live AI' : mode==='web' ? 'Rocky · Web search' : 'Rocky · Notebook')+(searched && mode==='live' ? ' + web' : '')}</span>
         <p>{text}</p>
         {(source || (role==='rocky' && speaker)) && <div className="chat-source">
-          {source && <a href={source.url} target="_blank" rel="noopener noreferrer"><BookOpen size={13}/>{source.title}<ArrowUpRight size={12}/></a>}
+          {(sources?.length ? sources : source ? [source] : []).map(item=><a key={item.url} href={item.url} target="_blank" rel="noopener noreferrer"><BookOpen size={13}/>{item.title}<ArrowUpRight size={12}/></a>)}
           {role==='rocky' && speaker && <button type="button" aria-label="Read reply aloud" onClick={()=>speak(text)}><Volume2 size={15}/></button>}
         </div>}
       </div>)}
@@ -153,6 +155,7 @@ export function RockyChat({ open, onClose }) {
         {voices.map(voice=><option key={voice.voiceURI || voice.name} value={voice.name}>{voice.name} · {voice.lang}</option>)}
       </select>
     </label>}
+    <p className="chat-attribution">Web lookups: <a href="https://www.wikipedia.org/" target="_blank" rel="noopener noreferrer">Wikipedia</a> (CC BY-SA 4.0) and <a href="https://news.ycombinator.com/" target="_blank" rel="noopener noreferrer">Hacker News</a>{usedBrave && <> · <a href="https://brave.com/search/api/" target="_blank" rel="noopener noreferrer">Brave Search API</a></>}</p>
     <form className="chat-form" onSubmit={event=>{event.preventDefault(); send(draft);}}>
       {SpeechInput && <button type="button" className="chat-mic" aria-label={listening ? 'Stop listening' : 'Dictate message'}
         aria-pressed={listening} onClick={listen}><Mic size={18}/></button>}

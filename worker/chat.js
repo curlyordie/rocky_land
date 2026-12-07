@@ -3,6 +3,7 @@ import { availability, paused, prepareChatLedger, runModel, structuredValue, tot
 import { readLimited } from './limits.js';
 import { operator } from './operator.js';
 import { publicResident, recentSessions, residentMemory } from './resident.js';
+import { searchWeb, wantsWeb } from './websearch.js';
 
 const bounds = { question: 400, context: 160, body: 2400 };
 const schema = {
@@ -71,10 +72,11 @@ async function knowledge(db, question, context) {
   const best = scores.indexOf(Math.max(0, ...scores));
   const explicit = best !== -1 && scores[best] > 0;
   const general = /^(hi|hey|hello)\b|\blearn(?:ed|t|ing)?\b|research|thinking|working on|what are you doing|latest|notes|what did you find|tell me something|what.*study/i.test(question);
-  return { place, resident, note: explicit ? notes[best] : general ? notes[0] : null, general };
+  return { place, resident, note: explicit ? notes[best] : general ? notes[0] : null, general, explicit };
 }
 
 const citation = note => note ? { title: note.source, url: note.url, fromWeb: !note.fixture } : null;
+const aboutDog = question => /\b(dog|pup|puppy|pet|sausage|dachshund|doggo)\b/i.test(question) || question.toLowerCase().includes(pet.name.toLowerCase());
 const pick = list => list[Math.floor(Math.random() * list.length)];
 
 // Rocky talks like a regular in the neighbourhood, not a help desk.
@@ -100,9 +102,24 @@ const dogLines = [
   `Don’t let ${pet.name} tell you he’s starving. He’s had breakfast. And half of mine.`
 ];
 
+const webSources = results => results.map(({ title, host, url, provider }) => ({ title: title + ' · ' + host, url, provider, fromWeb: true }));
+const providersOf = results => [...new Set(results.map(item => item.provider).filter(Boolean))];
+// Plain reply from search results, used when live AI is off, paused or fails.
+function shorten(text, limit) {
+  if (text.length <= limit) return text;
+  const cut = text.slice(0, limit);
+  const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
+  return end > 60 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, '') + '…';
+}
+const webReply = results => ({
+  reply: 'Had a quick look online. ' + shorten(results[0].snippet, 280) + ' (' + results[0].provider + ')' +
+    (results[1] ? ' Also: ' + shorten(results[1].title, 100) + ' (' + results[1].provider + ').' : ''),
+  source: webSources(results)[0], sources: webSources(results), providers: providersOf(results), mode: 'web'
+});
+
 function notebookReply(info, question) {
   const state = info.resident;
-  if (/\b(dog|pup|puppy|pet|sausage|dachshund|doggo)\b/i.test(question) || question.toLowerCase().includes(pet.name.toLowerCase())) {
+  if (aboutDog(question)) {
     return { reply: pick(dogLines), source: null, mode: 'notebook' };
   }
   if (state && /think|feel|personality|want|mood|interest|hungry|thirsty|tired|drunk|sober/i.test(question)) {
@@ -155,20 +172,35 @@ export async function answerChat(request, env) {
     return { error: 'Send a short text message.', status: 400 };
   }
   const info = await knowledge(env.DB, question, context);
-  const fallback = notebookReply(info,question);
+  let fallback = notebookReply(info,question);
+  const day0 = new Date(Date.now()).toISOString().slice(0,10);
+  const web = !aboutDog(question) && wantsWeb(question, info) ? await searchWeb(env, question, { visitor: await visitorKey(request, day0) }) : { results: [] };
+  if (web.results.length) fallback = webReply(web.results);
   if (availability(env) !== 'ready') return fallback;
 
   const now = new Date(Date.now());
   const day = now.toISOString().slice(0,10);
   const id = crypto.randomUUID();
-  const prompt = JSON.stringify({
+  const base = {
     instruction: persona,
     place: info.place, mood: info.resident?.disposition, view: info.resident?.view.slice(0,140),
     interests: info.resident?.interests.slice(0,3).map(item=>item.name), want: info.resident?.want,
     note: info.note?.observation?.slice(0,170),
     followUp: info.note?.session?.findings.find(finding=>finding.url!==info.note.url)?.observation.slice(0,105),
     previous: context.slice(0,70), question
-  });
+  };
+  let prompt = JSON.stringify(base);
+  if (web.results.length) {
+    // Web results replace the notebook note. Drop results until the prompt fits the policy limit.
+    const { note, followUp, ...rest } = base;
+    const sized = (count, size = 190) => JSON.stringify({ ...rest,
+      web: web.results.slice(0, count).map(({ title, host, snippet }) => ({ site: host, title: title.slice(0, 50), text: snippet.slice(0, size) })),
+      webRule: 'Answer from web only, name the site, say so if it does not answer.' });
+    let count = web.results.length;
+    prompt = sized(count);
+    while (count > 1 && new TextEncoder().encode(prompt).length > operator.maxPromptBytes) prompt = sized(--count);
+    for (let size = 150; size >= 60 && new TextEncoder().encode(prompt).length > operator.maxPromptBytes; size -= 30) prompt = sized(count, size);
+  }
   if (new TextEncoder().encode(prompt).length > operator.maxPromptBytes) return fallback;
 
   let reserved = false;
@@ -181,7 +213,10 @@ export async function answerChat(request, env) {
     const result = structuredValue(await runModel(env.AI,prompt,schema));
     const reply = humanize(trim(result?.reply,720));
     await env.DB.prepare("UPDATE chat_usage SET status = 'complete' WHERE request_id = ?").bind(id).run();
-    return reply ? { reply, source: citation(info.note), mode: 'live' } : fallback;
+    if (!reply) return fallback;
+    return web.results.length
+      ? { reply, source: webSources(web.results)[0], sources: webSources(web.results), providers: providersOf(web.results), mode: 'live', searched: true }
+      : { reply, source: citation(info.note), mode: 'live' };
   } catch {
     if (reserved) {
       await env.DB.prepare("UPDATE chat_usage SET status = 'uncertain' WHERE request_id = ?").bind(id).run().catch(() => {});
