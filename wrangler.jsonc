@@ -19,7 +19,7 @@
   "vars": { "AI_MODE": "off", "AI_ACCOUNT_POLICY": "unconfirmed" },
   "d1_databases": [{
     "binding": "DB", "database_name": "rocky-land",
-    "database_id": "00000000-0000-4000-8000-000000000001"
+    "database_id": "6ef626b7-dcb9-4fdc-b785-959a4ee08274"
   }],
   "env": {
     "demo": {
