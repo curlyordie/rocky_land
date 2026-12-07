@@ -1,4 +1,4 @@
-export const rocky = { name: 'Rocky', stone: '#a8adc8', scarf: '#ff754d', feet: '#454258', eyes: '#ffc27a', scale: 1.13 };
+export const rocky = { name: 'Rocky', stone: '#8b6f58', shade: '#5a4638', scarf: '#ff754d', vent: '#7ef3ff', scale: 1.05 };
 // Rocky's black and tan sausage dog. Rename him here and the game, chat and voice all follow.
 export const pet = { name: 'Ricky', coat: '#1d1b24', tan: '#c47a3a', nose: '#0c0b10', eyes: '#7ef3ff', tail: '#ffb070', scale: 1 };
 

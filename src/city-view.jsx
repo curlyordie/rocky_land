@@ -337,16 +337,13 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
       <div className="resident-main">
         <div className="resident-portrait" aria-hidden="true">
           <svg viewBox="0 0 46 47" className="portrait-robot">
-            <rect x="14" y="41" width="18" height="4" rx="2" fill="#ff754d"/>
-            <rect x="10" y="8" width="26" height="22" rx="7" fill="#a8adc8"/>
-            <rect x="13" y="13" width="20" height="13" rx="4" fill="#07070f"/>
-            <rect x="16.2" y="16" width="5.2" height="6.2" rx="1.6" fill="#ffc27a"/>
-            <rect x="24.6" y="16" width="5.2" height="6.2" rx="1.6" fill="#ffc27a"/>
-            <path d="M19 24.8c1.4 1.6 6.6 1.6 8 0" fill="none" stroke="#ffc27a" strokeWidth="1.2" strokeLinecap="round"/>
-            <circle cx="10" cy="19" r="3.2" fill="#ff754d"/>
-            <circle cx="36" cy="19" r="3.2" fill="#ff754d"/>
-            <rect x="16" y="6" width="1.4" height="6" rx=".7" fill="#c3c6dc"/>
-            <circle cx="16.7" cy="5.4" r="1.7" fill="#ff754d"/>
+            <polygon points="23,8 36,18 31,34 15,34 10,18" fill="#8b6f58"/>
+            <polygon points="23,13 32,20 28,31 18,31 14,20" fill="#ff754d"/>
+            <polygon points="23,16 28,20 26,26 20,26 18,20" fill="#5a4638"/>
+            <circle cx="23" cy="20" r="3.1" fill="#7ef3ff"/>
+            <circle cx="14" cy="36" r="3.2" fill="#8b6f58"/>
+            <circle cx="23" cy="38" r="3.2" fill="#8b6f58"/>
+            <circle cx="32" cy="36" r="3.2" fill="#8b6f58"/>
           </svg>
         </div>
         <div className="resident-copy" aria-live="polite">

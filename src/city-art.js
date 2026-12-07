@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { drawDistrict, rockyBuilding } from './city-growth-art.js';
-import { robotKit } from './robot-art.js';
+import { characterKit } from './character-art.js';
 import { district, kennel as kennelSpot, landmarks, pet, rocky, wallLayout } from './world-config.js';
 
 const unit = new THREE.BoxGeometry();
@@ -773,9 +773,9 @@ export function makeArt() {
     return scene;
   }
   // Rocky and Ricky are little robots now; see robot-art.js.
-  const robots = robotKit({ customGeo, useTexture, glowTexture: softDot, own: m => { materials.set(Symbol(), m); return m; } });
-  const character = player => robots.robot(player);
-  const dog = () => robots.sausageDog();
+  const characters = characterKit({ customGeo, useTexture, glowTexture: softDot, own: m => { materials.set(Symbol(), m); return m; } });
+  const character = player => characters.eridian(player);
+  const dog = () => characters.dachshund();
   function dogBowl() {
     const group = new THREE.Group();
     const bowl = model(group,customGeo(new THREE.CylinderGeometry(.13,.1,.07,16,1,true)),'#5b6fa0',[0,.035,0]);
