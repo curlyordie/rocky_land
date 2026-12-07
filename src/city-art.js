@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { drawDistrict, rockyBuilding } from './city-growth-art.js';
 import { district, kennel as kennelSpot, landmarks, pet, rocky, wallLayout } from './world-config.js';
 
 const unit = new THREE.BoxGeometry();
@@ -528,7 +529,9 @@ export function makeArt() {
       rod(parent,'#26223c',a,b); rod(parent,'#26223c',b,c);
     }
   }
-  function skyline(parent) {
+  // avoid: rectangles (districts Rocky has opened) the distant skyline must not stand in.
+  function skyline(parent, avoid = []) {
+    const clash=(x,z,w,d)=>avoid.some(([l,t,r,b])=>x+w/2>l-2 && x-w/2<r+2 && z+d/2>t-2 && z-d/2<b+2);
     let seed=27;
     const rand=() => { seed=(Math.imul(seed,1664525)+1013904223)>>>0; return seed/4294967296; };
     const distant = ['#23203a','#292642','#302b4b','#25223b'];
@@ -537,15 +540,18 @@ export function makeArt() {
       const depth=-21-rand()*18;
       const h=5+rand()*11;
       const width=1.8+rand()*2.45;
-      block(parent,distant[i%4],x,h/2-3,depth,width,h,2.4+rand()*2.8);
+      const deep=2.4+rand()*2.8;
+      const skip=clash(x,depth,width,deep);
+      if(!skip) block(parent,distant[i%4],x,h/2-3,depth,width,h,deep);
       for (let floor=1;floor<h-2;floor+=1.3) {
-        if(i%2===0 || rand()>.45) block(parent,i%5===0?'#49395f':'#373151',x,floor-2,depth+2.62,width*.55,.10,.04,true);
+        if((i%2===0 || rand()>.45) && !skip) block(parent,i%5===0?'#49395f':'#373151',x,floor-2,depth+2.62,width*.55,.10,.04,true);
       }
     }
     for (let i=0;i<11;i++) {
       const z=-17+i*3.5;
       const h=5+rand()*8;
-      block(parent,distant[i%4],-25-rand()*5,h/2-3,z,3.8,h,3.2);
+      const x=-25-rand()*5;
+      if(!clash(x,z,3.8,3.2)) block(parent,distant[i%4],x,h/2-3,z,3.8,h,3.2);
     }
     for(let i=0;i<22;i++) {
       const x=-42+rand()*83, y=6+rand()*14, z=-40-rand()*13;
@@ -586,7 +592,11 @@ export function makeArt() {
     light(scene);
     const set = new THREE.Group();
     scene.add(set);
-    skyline(set);
+    const sky = new THREE.Group();
+    scene.add(sky);
+    skyline(sky);
+    bake(sky);
+    scene.userData.skyline = sky;
     street(set);
     let home = null;
     Object.entries(landmarks).forEach(([id,place],i) => { home = building(set,id,place,i+3) ?? home; });
@@ -598,6 +608,34 @@ export function makeArt() {
     lampLight(scene,0,5.2,-4,'#88b8ec',7.0,12);
     bake(set);
     return scene;
+  }
+  // Rocky's own districts and buildings, plus a skyline that steps back out of their way. Rebuilt (and the old one
+  // disposed) whenever his city changes, which is at most a few times a day.
+  const kit = { block, model, sign, glow, customGeo, windows, lantern, antenna, gable, rod, groundSurface, streetLamp, material, unit,
+    own: m => { materials.set(Symbol(), m); return m; } };
+  let grown = null;
+  function growCity(scene, { districts = [], places = [] } = {}) {
+    const before = { m: new Set(materials.values()), g: new Set(geometries), t: new Set(textures) };
+    const previous = grown;
+    const group = new THREE.Group();
+    for (const info of districts) drawDistrict(kit, group, info);
+    for (const place of places) rockyBuilding(kit, group, place);
+    bake(group);
+    const sky = new THREE.Group();
+    skyline(sky, districts.map(d => d.rect));
+    bake(sky);
+    scene.userData.skyline?.removeFromParent();
+    scene.userData.skyline = sky;
+    scene.add(sky, group);
+    if (previous) {
+      previous.group.removeFromParent();
+      for (const [key, m] of materials) if (previous.m.has(m)) { m.dispose(); materials.delete(key); }
+      for (const g of previous.g) { g.dispose(); geometries.delete(g); }
+      for (const t of previous.t) { t.dispose(); textures.delete(t); }
+    }
+    grown = { group, m: new Set([...materials.values()].filter(m => !before.m.has(m))),
+      g: new Set([...geometries].filter(g => !before.g.has(g))), t: new Set([...textures].filter(t => !before.t.has(t))) };
+    return group;
   }
   function room(place) {
     const scene = new THREE.Scene();
@@ -841,7 +879,7 @@ export function makeArt() {
     return sprite;
   }
   return {
-    city, room, character, dog, dogBowl, dogTreat, reactionSprite,
+    city, growCity, room, character, dog, dogBowl, dogTreat, reactionSprite,
     dispose() {
       for (const m of materials.values()) m.dispose();
       for (const geo of geometries) geo.dispose();

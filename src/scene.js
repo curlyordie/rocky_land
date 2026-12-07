@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { makeArt } from './city-art.js';
 import { createDog } from './dog.js';
-import { cityLocation, district, kennel, landmarks, wallLayout } from './world-config.js';
+import { builtPlaces, cityLocation, district, kennel, landmarks, placeOf, wallLayout } from './world-config.js';
 import { drawingProgress, paintBoard, paintGallery, revealStrokes } from './wall.js';
-import { cityBlocks, footprint, pathBetween, walkable } from './navigation.js';
+import { cityLayout, footprint, pathBetween, setCityLayout, walkable } from './navigation.js';
 
 const dogKeys = { f: 'pet', g: 'feed', t: 'treat' };
 const axes = { w: 'up', a: 'left', s: 'down', d: 'right', arrowup: 'up', arrowdown: 'down',
@@ -47,7 +47,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   city.add(resident.group);
   visitor.group.position.set(...[district.spawn[0],0,district.spawn[1]]);
   let location=cityLocation(initialWorld?.location) ?? 'relay';
-  const [initialX,initialZ]=landmarks[location].stop;
+  const [initialX,initialZ]=(placeOf(location) ?? landmarks.relay).stop;
   resident.group.position.set(initialX,.10,initialZ);
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const dog=createDog(art,reduced,{onReaction:text=>onDog?.(text)});
@@ -107,21 +107,26 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   const hiddenRay=new THREE.Ray();
   const ray=new THREE.Raycaster();
   const ground=new THREE.Plane(new THREE.Vector3(0,1,0),0);
-  const colliders=Object.entries(landmarks).map(([id,place])=>{
-    const [left,top,right,bottom]=footprint(place);
-    return [id,new THREE.Box3(new THREE.Vector3(left,0,top),new THREE.Vector3(right,place.size[2]+.8,bottom))];
-  });
-  {
+  let colliders=[];
+  // Rocky's own buildings are added to the colliders whenever his city changes.
+  function rebuildColliders() {
+    colliders=[...Object.entries(landmarks),...builtPlaces().map(place=>[place.id,place])].map(([id,place])=>{
+      const [left,top,right,bottom]=footprint(place);
+      return [id,new THREE.Box3(new THREE.Vector3(left,0,top),new THREE.Vector3(right,place.size[2]+.8,bottom))];
+    });
     const [left,top,right,bottom]=footprint(kennel);
     colliders.push(['kennel',new THREE.Box3(new THREE.Vector3(left,0,top),new THREE.Vector3(right,1,bottom))]);
   }
+  rebuildColliders();
+  let plaque=null;
+  let mapExtent=null;
   const map=minimap?.getContext('2d');
 
   function report() {
-    const key=[activeRoom,near,changing,follow,canTalk,nearDog,nearWall].join('|');
+    const key=[activeRoom,near,changing,follow,canTalk,nearDog,nearWall,plaque].join('|');
     if(key===reported) return;
     reported=key;
-    onContext({room:activeRoom,near,walking:changing,follow,canTalk,nearDog,nearWall});
+    onContext({room:activeRoom,near,walking:changing,follow,canTalk,nearDog,nearWall,plaque});
   }
   function resize() {
     width=element.clientWidth || 1;
@@ -168,8 +173,8 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     } else position.set(position.x+dx/len*amount,lift,position.z+dz/len*amount);
     return true;
   }
-  const interior=() => ({bounds:roomBounds,blocks:landmarks[activeRoom]?.theme==='music' ? pubBlocks : roomBlocks,lanes:roomLanes});
-  const environment=() => activeRoom ? interior() : {bounds:district.bounds,blocks:cityBlocks};
+  const interior=() => ({bounds:roomBounds,blocks:placeOf(activeRoom)?.theme==='music' ? pubBlocks : roomBlocks,lanes:roomLanes});
+  const environment=() => activeRoom ? interior() : cityLayout();
 
   function face(heading,dt) {
     yaw+=angleDifference(yaw,heading)*(reduced.matches ? 1 : 1-Math.exp(-6.5*dt));
@@ -225,7 +230,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   function patrolRoute() {
     const route=[];
     let from=point(resident.group);
-    const stops=[...patrol[location],landmarks[location].stop];
+    const stops=[...(patrol[location] ?? []),placeOf(location)?.stop].filter(Boolean);
     for(const stop of stops) {
       const leg=pathBetween(from,stop);
       if(leg.length) {
@@ -258,7 +263,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
       dog.wake();
       // The door sits inside the house's clearance, so step out to the doorstep before routing anywhere.
       const doorstep=landmarks.home.stop;
-      npcRoute=[doorstep,...(location==='home' ? [] : pathBetween(doorstep,landmarks[location].stop))];
+      npcRoute=[doorstep,...(location==='home' ? [] : pathBetween(doorstep,(placeOf(location) ?? landmarks.relay).stop))];
       changing=location!=='home';
       roamTime=8;
     }
@@ -415,19 +420,33 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   function paintMap() {
     if(!map || activeRoom) return;
     const {width:w,height:h}=minimap;
-    const [rx,rz]=district.bounds;
+    const areas=Array.isArray(cityLayout().bounds[0]) ? cityLayout().bounds : [[-district.bounds[0],-district.bounds[1],district.bounds[0],district.bounds[1]]];
+    // The map grows with his city: fit every open district, keeping the ward's proportions.
+    mapExtent??=areas.reduce(([l,t,r,b],[a,c,d,e])=>[Math.min(l,a),Math.min(t,c),Math.max(r,d),Math.max(b,e)],[Infinity,Infinity,-Infinity,-Infinity]);
+    const [ml,mt,mr,mb]=mapExtent;
+    const rx=(mr-ml)/2, rz=(mb-mt)/2, ox=(mr+ml)/2, oz=(mb+mt)/2;
     const margin=9;
-    const x=v=>margin+(v+rx)/(rx*2)*(w-2*margin);
-    const y=v=>margin+(v+rz)/(rz*2)*(h-2*margin);
+    const scale=Math.min((w-2*margin)/(rx*2),(h-2*margin)/(rz*2));
+    const x=v=>w/2+(v-ox)*scale;
+    const y=v=>h/2+(v-oz)*scale;
     map.fillStyle='#141725';
     map.fillRect(0,0,w,h);
     map.strokeStyle='#262c3d';
     for(let i=10;i<w;i+=13) { map.beginPath(); map.moveTo(i,0); map.lineTo(i,h); map.stroke(); }
     for(let i=10;i<h;i+=13) { map.beginPath(); map.moveTo(0,i); map.lineTo(w,i); map.stroke(); }
+    for(const [l,t,r,b] of areas.slice(1)) {
+      map.fillStyle='#1c2133';
+      map.fillRect(x(l),y(t),x(r)-x(l),y(b)-y(t));
+    }
     map.fillStyle='#353952';
-    map.fillRect(x(-rx),y(-1.9),w-2*margin,y(1.9)-y(-1.9));
-    map.fillRect(x(-1.9),margin,x(1.9)-x(-1.9),h-margin*2);
-    for(const place of Object.values(landmarks)) {
+    map.fillRect(x(-district.bounds[0]),y(-1.9),x(district.bounds[0])-x(-district.bounds[0]),y(1.9)-y(-1.9));
+    map.fillRect(x(-1.9),y(-district.bounds[1]),x(1.9)-x(-1.9),y(district.bounds[1])-y(-district.bounds[1]));
+    for(const [l,t,r,b] of areas.slice(1)) {
+      const horizontal=r-l>b-t;
+      if(horizontal) map.fillRect(x(l),y(-1.9),x(r)-x(l),y(1.9)-y(-1.9));
+      else map.fillRect(x(-1.9),y(t),x(1.9)-x(-1.9),y(b)-y(t));
+    }
+    for(const place of [...Object.values(landmarks),...builtPlaces()]) {
       const [l,t,r,b]=footprint(place);
       map.fillStyle=place.color+'39';
       map.strokeStyle=place.color+'b1';
@@ -480,7 +499,9 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     const actor=visibleResident();
     canTalk=!!actor && distance(point(visitor.group),point(actor.group))<2.5 && Math.abs(ndc.x)<.45;
     near=activeRoom ? (distance(point(visitor.group),[0,3.7])<1.30 ? 'exit' : null)
-      : Object.keys(landmarks).find(id=>landmarks[id].enter!==false && distance(point(visitor.group),landmarks[id].stop)<1.46) ?? null;
+      : [...Object.keys(landmarks),...builtPlaces().map(place=>place.id)].find(id=>placeOf(id).enter!==false && distance(point(visitor.group),placeOf(id).stop)<1.46) ?? null;
+    // The "built by Rocky" plaque shows when a visitor walks up to one of his buildings.
+    plaque=activeRoom ? null : builtPlaces().find(place=>distance(point(visitor.group),place.stop)<3.3)?.id ?? null;
     {
       const [vx,vz]=point(visitor.group);
       nearWall=!activeRoom && Math.abs(vx)<6.2 && vz>7.3 && vz<11.1;
@@ -525,7 +546,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     }
     if(selected) {
       if(selected===near) enter(selected);
-      else if(selected!=='kennel') moveTo(landmarks[selected].visit ?? landmarks[selected].stop,landmarks[selected].center);
+      else if(selected!=='kennel') moveTo(placeOf(selected).visit ?? placeOf(selected).stop,placeOf(selected).center);
       else moveTo(kennel.visit,kennel.center);
     } else {
       const hit=ray.ray.intersectPlane(ground,new THREE.Vector3());
@@ -558,11 +579,11 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   function pointerCancel() { gesture=null; }
 
   function enter(id) {
-    if(activeRoom || !landmarks[id] || landmarks[id].enter===false) return;
+    if(activeRoom || !placeOf(id) || placeOf(id).enter===false) return;
     activeRoom=id;
     outdoorPosition=point(visitor.group);
     outdoorYaw=yaw;
-    if(!rooms.has(id)) rooms.set(id,art.room(landmarks[id]));
+    if(!rooms.has(id)) rooms.set(id,art.room(placeOf(id)));
     scene=rooms.get(id);
     scene.add(indoorRocky.group);
     visitor.group.position.set(0,0,2.20);
@@ -644,12 +665,12 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
         return;
       }
       if(reduced.matches) {
-        const [x,z]=landmarks[next].stop;
+        const [x,z]=placeOf(next).stop;
         resident.group.position.set(x,.1,z);
         npcRoute=[];
         changing=false;
       } else {
-        npcRoute=pathBetween(point(resident.group),landmarks[next].stop);
+        npcRoute=pathBetween(point(resident.group),placeOf(next).stop);
         changing=npcRoute.length>0;
       }
       roamTime=10;
@@ -664,10 +685,20 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
       element.focus({preventScroll:true});
     },
     waypoint(id) {
-      if(!landmarks[id]) return;
+      const place=placeOf(id);
+      if(!place) return;
       exit();
-      moveTo(landmarks[id].visit ?? landmarks[id].stop,landmarks[id].center);
+      moveTo(place.visit ?? place.stop,place.center);
       element.focus({preventScroll:true});
+    },
+    // Rocky's own city: open districts and his buildings (already registered with setBuiltPlaces).
+    setCity({ districts=[], places=[] }={}) {
+      setCityLayout({ districts, places });
+      art.growCity(city,{ districts, places });
+      rebuildColliders();
+      mapExtent=null;
+      const here=placeOf(location);
+      if(!here) location='relay';
     },
     // Rocky's drawings, newest first. The first one is on the big board, the next few hang beside it.
     drawings(list) {

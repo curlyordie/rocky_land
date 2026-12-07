@@ -113,9 +113,18 @@ export const wallLayout = { board: { x: 2.15, y: 2.0, w: 4.6, h: 3.23 }, gallery
 export const district = { name: 'Neon Ward', bounds: [19.5, 12.8], spawn: [1.25, 3.92] };
 const formerLocations = { cabin: 'relay', garden: 'kitchen', pond: 'pub', lookout: 'university' };
 
+// Buildings Rocky has put up himself (ids like rocky-3). The browser fills this from the snapshot.
+const built = new Map();
+export function setBuiltPlaces(places = []) {
+  built.clear();
+  for (const place of places) built.set(place.id, place);
+}
+export const builtPlaces = () => [...built.values()];
+export const placeOf = id => (Object.hasOwn(landmarks, id) ? landmarks[id] : built.get(id)) ?? null;
+
 export function cityLocation(location) {
   return (Object.hasOwn(landmarks, location) && location) ||
-    (Object.hasOwn(formerLocations, location) && formerLocations[location]) || null;
+    (Object.hasOwn(formerLocations, location) && formerLocations[location]) || (built.has(location) && location) || null;
 }
 
 export function lessonAt(location, slot) {

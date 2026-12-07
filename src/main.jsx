@@ -2,19 +2,21 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   Activity, ArrowDownToLine, ArrowUpRight, BookOpen, Brain, Compass, FlaskConical,
-  Footprints, Gamepad2, Map, Music2, Shapes
+  Building2, Footprints, Gamepad2, Map, Music2, Shapes
 } from 'lucide-react';
 import '@fontsource-variable/space-grotesk';
 import '@fontsource/ibm-plex-mono/latin-400.css';
 import '@fontsource/ibm-plex-mono/latin-500.css';
 import { CityView } from './city-view.jsx';
 import { InterestsView } from './interests-view.jsx';
+import { CityPlanView } from './city-plan-view.jsx';
 import { cityLocation, landmarks } from './world-config.js';
 import './style.css';
 
 const tabs = [
   { id: 'world', label: 'Explore', icon: Compass },
   { id: 'interests', label: 'Interests', icon: Brain },
+  { id: 'city', label: 'His city', icon: Building2 },
   { id: 'activity', label: 'Activity', icon: Activity },
   { id: 'diary', label: 'Diary', icon: BookOpen },
   { id: 'research', label: 'Research', icon: FlaskConical },
@@ -167,7 +169,8 @@ function App() {
           <Link to="world" className={tab==='world' ? 'selected' : ''} aria-current={tab==='world' ? 'page' : undefined}><Compass size={17}/>Explore</Link>
           <button type="button" onClick={showMap} aria-haspopup="dialog"><Map size={17}/>Map</button>
           <Link to="interests" className={tab==='interests' ? 'selected' : ''} aria-current={tab==='interests' ? 'page' : undefined}><Brain size={17}/>Interests</Link>
-          <Link to="activity" className={!['world','interests'].includes(tab) ? 'selected' : ''} aria-current={!['world','interests'].includes(tab) ? 'page' : undefined}><BookOpen size={17}/>Journal</Link>
+          <Link to="city" className={tab==='city' ? 'selected' : ''} aria-current={tab==='city' ? 'page' : undefined}><Building2 size={17}/>City</Link>
+          <Link to="activity" className={!['world','interests','city'].includes(tab) ? 'selected' : ''} aria-current={!['world','interests','city'].includes(tab) ? 'page' : undefined}><BookOpen size={17}/>Journal</Link>
         </nav>
         <div className="connection" aria-live="polite"><i className={status}/>{connection}</div>
       </div></header>
@@ -180,7 +183,7 @@ function App() {
                   <Link key={id} to={id} className={tab===id ? 'selected' : ''} aria-current={tab===id ? 'page' : undefined}><Icon size={16}/>{label}</Link>
                 )}
               </nav>
-              {tab==='interests' ? <InterestsView/> : <Records tab={tab} snapshot={snapshot} status={status}/>}
+              {tab==='interests' ? <InterestsView/> : tab==='city' ? <CityPlanView/> : <Records tab={tab} snapshot={snapshot} status={status}/>}
             </>}
       </main>
     </div>
