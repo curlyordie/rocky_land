@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bone, ChevronRight, Cookie, HandHeart, Coffee, Compass, Crosshair,
-  DoorOpen, GraduationCap, Map, MapPin, MessageSquare, Monitor, UserRound, Mouse, Music2, Utensils, X
+  DoorOpen, GraduationCap, House, Map, MapPin, ShoppingCart, MessageSquare, Monitor, UserRound, Mouse, Music2, Utensils, X
 } from 'lucide-react';
 import { cityLocation, district, landmarks, pet, rocky } from './world-config.js';
 import { RockyChat } from './rocky-chat.jsx';
 
-const placeIcons = { relay: Monitor, university: GraduationCap, kitchen: Utensils, pub: Music2, diner: Coffee };
+const placeIcons = { relay: Monitor, university: GraduationCap, kitchen: Utensils, pub: Music2, diner: Coffee, market: ShoppingCart, home: House };
 const placeClass = id => `place-${id}`;
 const arrows = { up: ArrowUp, left: ArrowLeft, down: ArrowDown, right: ArrowRight };
 
@@ -59,12 +59,13 @@ function DirectionPad({ scene }) {
   </div>;
 }
 
-const meters = [['hydration','Water'], ['fullness','Food'], ['energy','Energy']];
+const meters = [['hydration','Water'], ['fullness','Food'], ['energy','Energy'], ['ricky',pet.name]];
+const level = (state,key) => key==='ricky' ? state.ricky?.fullness ?? 0 : state[key];
 
 function Needs({ state }) {
   return <div className="needs" aria-label="Rocky’s needs">{meters.map(([key,label])=>
-    <div key={key}><label>{label} <span>{state[key]}%</span><meter min={0} max={100} low={33} optimum={100}
-      value={state[key]} aria-label={label}/></label></div>
+    <div key={key}><label title={key==='ricky' ? `How fed ${pet.name} is` : undefined}>{label} <span>{level(state,key)}%</span><meter min={0} max={100} low={33} optimum={100}
+      value={level(state,key)} aria-label={key==='ricky' ? `${pet.name}’s food` : label}/></label></div>
   )}</div>;
 }
 
@@ -85,6 +86,7 @@ function RockyProfile({ state,onClose }) {
       <Needs state={state}/>
       <div className="profile-view"><p>{state.disposition}</p><p>{state.view}</p><small>{state.want}</small>
         {state.buzz>=18 && <small>Currently buzzed</small>}
+        {state.pantry && <small>{pet.name}’s cupboard: {state.pantry.dogFood} scoops of kibble, {state.pantry.treats} treats</small>}
       </div>
       <h3>Interests</h3>
       <div className="interest-list">{state.interests.map(interest=><details key={interest.name}>
@@ -116,11 +118,36 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
     dogTimer.current=setTimeout(()=>setDogNote(null),3600);
   };
   useEffect(()=>()=>clearTimeout(dogTimer.current),[]);
+  // Visitors feed Ricky from the same kibble and treats Rocky buys, so the stock and his hunger stay in step with the world.
+  const larder=useRef(null);
+  const dogFood=kind=>{
+    const stock=larder.current;
+    if(!stock?.pantry) return null;
+    if(kind==='feed' && stock.pantry.dogFood<1) return 'empty';
+    if(kind==='treat' && stock.pantry.treats<1) return 'empty';
+    if(kind==='feed' && stock.ricky.fullness>=88) return 'full';
+    return null;
+  };
+  const dogFed=kind=>{
+    const stock=larder.current;
+    if(stock?.pantry) {
+      if(kind==='feed') { stock.pantry.dogFood--; stock.ricky.fullness=Math.min(100,stock.ricky.fullness+35); }
+      else stock.pantry.treats--;
+    }
+    fetch('/api/ricky',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind})})
+      .then(response=>response.ok ? response.json() : null)
+      .then(result=>{ if(result?.pantry) larder.current={pantry:{...result.pantry},ricky:{...result.ricky},asleep:result.asleep}; })
+      .catch(()=>{});
+  };
   const location=cityLocation(world?.location);
   const place=location ? landmarks[location] : null;
   const research=snapshot?.research.find(note=>note.slot===world?.slot);
   const residentState=snapshot?.resident;
   const roomPlace=room ? landmarks[room] : null;
+  useEffect(()=>{
+    larder.current=residentState?.pantry ? { pantry:{...residentState.pantry}, ricky:{...residentState.ricky}, asleep:residentState.asleep } : null;
+  },[residentState]);
+  const asleep=!!residentState?.asleep;
 
   useEffect(() => {
     let active=true;
@@ -134,7 +161,7 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
     };
     import('./scene.js').then(({createWorld})=>{
       if (!active) return;
-      scene.current=createWorld(element,{initialWorld:latest.current.world,pin:pin.current,minimap:minimap.current,onContext:setContext,onTalk:()=>setChatOpen(true),onDog:showDogNote});
+      scene.current=createWorld(element,{initialWorld:latest.current.world,pin:pin.current,minimap:minimap.current,onContext:setContext,onTalk:()=>setChatOpen(true),onDog:showDogNote,onDogFood:dogFood,onDogFed:dogFed});
       scene.current.update(latest.current.world,latest.current.resident);
       element.querySelector('canvas')?.addEventListener('webglcontextlost',onLost,{once:true});
       setReady(true);
@@ -162,7 +189,7 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
   const visit=world?.kind==='learn' && research && world.sentence?.endsWith(research.observation)
     ? world.sentence.slice(0,-research.observation.length).trim()
     : world?.sentence;
-  const activity=walking ? `Walking to ${place?.name ?? district.name}.`
+  const activity=walking ? (location==='home' && asleep ? 'Heading home to bed.' : `Walking to ${place?.name ?? district.name}.`)
     : world?.kind==='walk' || !visit ? (status==='connected' ? 'Waiting for the next research visit.' : 'Connecting to the neighborhood…')
     : visit;
   const prompt=near==='exit' ? 'Return to the street' : near ? `Enter ${landmarks[near].name}` : null;
@@ -190,7 +217,7 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
       <div className="resident-main">
         <div className="resident-portrait" aria-hidden="true"><span className="portrait-head"><i/><i/></span><span className="portrait-scarf"/></div>
         <div className="resident-copy" aria-live="polite">
-          <div className="resident-title">{rocky.name}<span>{walking ? 'On the move' : place?.name ?? 'Awaiting first tick'}</span></div>
+          <div className="resident-title">{rocky.name}<span>{walking ? 'On the move' : asleep ? `Asleep · ${place?.name ?? 'home'}` : place?.name ?? 'Awaiting first tick'}</span></div>
           <p>{activity}</p>
           {!walking && research && <>
             <small>{research.observation}</small>

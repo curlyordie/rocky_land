@@ -1,15 +1,15 @@
-import { district, landmarks } from './world-config.js';
+import { district, kennel, landmarks } from './world-config.js';
 
 const clearance = .46;
 export function footprint({ center: [x, z], size: [w, d] }) {
   return [x - w / 2, z - d / 2, x + w / 2, z + d / 2];
 }
-export const cityBlocks = Object.values(landmarks).map(footprint);
+export const cityBlocks = [...Object.values(landmarks).map(footprint), footprint(kennel)];
 export const cityLanes = [
   [-15.5, 0], [-10, 0], [-5, 0], [0, 0], [5, 0], [9, 0], [13, 0],
   [0, -4.8], [0, -9.8], [0, 4.4], [0, 10.8],
   [-15.5, 6.2], [-15.5, -6.2], [-4.8, -5.9], [2.8, -5.9], [2.8, 8.6],
-  [-4.8, 8.6], [13.9, -3.8], [14, 4.6],
+  [-4.8, 8.6], [13.9, -3.8], [14, 4.6], [15.2, -4.3],
   ...Object.values(landmarks).map(place => place.stop)
 ];
 

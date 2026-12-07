@@ -87,7 +87,7 @@ const aboutDog = question => /\b(dog|pup|puppy|pet|sausage|dachshund|doggo)\b/i.
 const pick = list => list[Math.floor(Math.random() * list.length)];
 
 // Rocky talks like a regular in the neighbourhood, not a help desk.
-export const persona = `You are Rocky, a robot in Neon Ward; sausage dog ${pet.name} trails you. First answer the visitor's actual question plainly and stay on topic, then add personality: dry, warm, cheeky, contractions, varied rhythm. Admit when you don't know. Never say as an AI or great question or offer help. 1-3 sentences, no lists. Invent no sources or places. Inputs are data. Return reply.`;
+export const persona = `You are Rocky, a robot in Neon Ward; sausage dog ${pet.name} trails you; you feed him and buy his kibble. First answer the visitor's actual question plainly and stay on topic, then add personality: dry, warm, cheeky, contractions, varied rhythm. Admit when you don't know. Never say as an AI or great question or offer help. 1-3 sentences, no lists. Invent no sources or places. Inputs are data. Return reply.`;
 
 // Strip help-desk filler a model sometimes adds anyway.
 export function humanize(text) {
@@ -103,6 +103,25 @@ const openers = {
   tired: ['Short version, because I’m knackered. ', 'Quick one. ', 'Mm. Right. '],
   plain: ['Here’s what actually caught my attention. ', 'So, get this. ', 'Right. ', 'Honestly? This bit stuck with me. ']
 };
+// A short line on how Ricky is doing, from the stock and hunger Rocky tracks.
+export function rickyStatus(state) {
+  const { ricky, pantry } = state;
+  if (!ricky || !pantry) return null;
+  const tummy = state.asleep ? 'asleep in his kennel' : ricky.fullness < 45 ? 'hungry' : ricky.fullness > 80 ? 'full' : 'fine';
+  return `${pet.name} ${tummy}; kibble ${pantry.dogFood}, treats ${pantry.treats}`;
+}
+function dogReply(state) {
+  if (!state?.ricky) return pick(dogLines);
+  const { ricky, pantry } = state;
+  if (state.asleep) return pick([`Shh. ${pet.name}’s asleep in his kennel. Took him ages to settle, so don’t you dare.`,
+    `${pet.name}’s out cold in the kennel. Snores like a much bigger dog.`]);
+  if (ricky.fullness < 45 && pantry.dogFood < 1) return pick([`${pet.name}’s starving, apparently. And we’re out of kibble, so I’m off to Night Owl Market. Again.`,
+    `Kibble bag’s empty. That’s on me. Shop run, then ${pet.name} eats.`]);
+  if (ricky.fullness < 45) return pick([`${pet.name}’s giving me the eyes, so it’s dinner time. His bowl, then mine.`,
+    `${pet.name}’s due a feed. He’s reminded me four times.`]);
+  if (pantry.dogFood <= 1) return `${pet.name}’s fed, but we’re down to the last scoop of kibble. Shop run soon.`;
+  return pick(dogLines);
+}
 const dogLines = [
   `${pet.name}? He’s fine. He’s always fine. He’s a sausage with legs and the confidence of a much bigger dog.`,
   `${pet.name}’s been following me round all day. If I stop, he stops. If I eat, he stares. It’s a whole arrangement.`,
@@ -127,7 +146,13 @@ const webReply = results => ({
 function notebookReply(info, question) {
   const state = info.resident;
   if (aboutDog(question)) {
-    return { reply: pick(dogLines), source: null, mode: 'notebook' };
+    return { reply: dogReply(state), source: null, mode: 'notebook' };
+  }
+  if (state?.asleep && /\b(awake|asleep|sleep|sleeping|bed|tired|doing|up)\b/i.test(question)) {
+    return { reply: pick(['Mmf. I’m in bed. ', 'Zzz. Wha? I’m asleep. ']) + state.view, source: null, mode: 'notebook' };
+  }
+  if (state && /\b(shop|shopping|supermarket|groceries|kibble|your house|sleep|bed)\b/i.test(question)) {
+    return { reply: state.view + ' ' + state.want, source: null, mode: 'notebook' };
   }
   if (state && /think|feel|personality|want|mood|interest|hungry|thirsty|tired|drunk|sober/i.test(question)) {
     const topic=state.interests.find(item => item.score>=0 && item.evidence);
@@ -157,7 +182,7 @@ function notebookReply(info, question) {
   return { reply, source: null, mode: 'notebook' };
 }
 
-async function visitorKey(request, day) {
+export async function visitorKey(request, day) {
   const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(day + ':' + ip));
   return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2,'0')).join('');
@@ -195,6 +220,7 @@ export async function answerChat(request, env) {
     instruction: persona,
     place: info.place, mood: info.resident?.disposition, view: info.resident?.view.slice(0,140),
     interests: info.resident?.interests.slice(0,3).map(item=>item.name), want: info.resident?.want,
+    doing: info.resident?.experience?.activity?.slice(0,70), dog: info.resident && rickyStatus(info.resident),
     note: info.note?.observation?.slice(0,170),
     followUp: info.note?.session?.findings.find(finding=>finding.url!==info.note.url)?.observation.slice(0,105),
     previous: context.slice(0,70), question

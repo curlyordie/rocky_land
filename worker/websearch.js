@@ -49,7 +49,7 @@ export function normalizeResults(payload, limit = webLimits.results) {
 
 export function wantsWeb(question, info) {
   const text = question.trim();
-  if (/\b(how are you|how do you feel|your (mood|name|personality)|who are you|are you (ok|real|a robot)|hungry|thirsty|tired|drunk|sober)\b/i.test(text)) return false;
+  if (/\b(how are you|how do you feel|your (mood|name|personality)|who are you|are you (ok|real|a robot)|hungry|thirsty|tired|drunk|sober|asleep|awake|your (house|home|bed|dog|shopping)|going to (the )?(shop|supermarket|bed|sleep)|been shopping|rocky.?s house|kennel)\b/i.test(text)) return false;
   if (/\b(search|google|look\s?up|look it up|online|on the web|news)\b/i.test(text)) return true;
   if (info.explicit || info.general) return false;
   return /\b(latest|current|currently|today|tonight|this (week|year|month)|right now|price of|weather|score|released?|who won|2025|2026)\b/i.test(text) ||

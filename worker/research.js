@@ -1,4 +1,4 @@
-import { landmarks } from '../src/world-config.js';
+import { landmarks, studyVenues } from '../src/world-config.js';
 import { readLimited } from './limits.js';
 import { chooseTopic, randomTopic, safeToRead, selectable, wantsRandom } from './topics.js';
 
@@ -17,10 +17,10 @@ export function topicAt(location, slot, choice, interest) {
   if (!Object.hasOwn(articles, location)) return null;
   const interestVenue = { networks:'relay', science:'university', cooking:'kitchen', music:'pub', coffee:'diner' };
   location = interestVenue[interest] ?? location;
-  const index = choice ?? Math.floor(slot / Object.keys(landmarks).length) % articles[location].length;
+  const index = choice ?? Math.floor(slot / studyVenues.length) % articles[location].length;
   const [title, slug] = articles[location][index];
   const [activity, note] = landmarks[location].lessons[index];
-  return { title, slug, activity, note, passage: Math.floor(slot / (Object.keys(landmarks).length * 3)) % 3 };
+  return { title, slug, activity, note, passage: Math.floor(slot / (studyVenues.length * 3)) % 3 };
 }
 
 const ua = 'RockyLand/1.0 (https://github.com/curlyordie/rocky_land)';

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cityBlocks, pathBetween, walkable } from '../src/navigation.js';
-import { cityLocation, district, landmarks, lessonAt } from '../src/world-config.js';
+import { cityLocation, district, kennel, landmarks, lessonAt } from '../src/world-config.js';
 
 test('every city door is reachable without crossing a building', () => {
   const starts = [district.spawn, ...Object.values(landmarks).map(place => place.stop)];
@@ -17,6 +17,8 @@ test('every city door is reachable without crossing a building', () => {
     }
   }
   assert.deepEqual(pathBetween(district.spawn,landmarks.relay.center), []);
+  assert.deepEqual(pathBetween(district.spawn,kennel.visit).at(-1), kennel.visit, 'visitors can walk up to Ricky’s kennel');
+  assert.ok(!walkable(kennel.center,district.bounds,cityBlocks), 'the kennel is solid');
 });
 
 test('each venue offers distinct lessons and historical locations are readable', () => {

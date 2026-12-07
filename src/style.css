@@ -106,6 +106,8 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 21px; 
 .place-kitchen { --place-color: #ff8bb1 }
 .place-pub { --place-color: #ffb56f }
 .place-diner { --place-color: #70ffc8 }
+.place-market { --place-color: #9dff6a }
+.place-home { --place-color: #ffc36b }
 .wrap { width: min(1050px,calc(100% - 52px)); margin: 0 auto; padding-bottom: 34px }
 .journal { min-height: 100svh; background: radial-gradient(ellipse at 28% 5%,#2b233d,#141320 66%) }
 .journal-tabs { padding-top: 22px; flex-wrap: wrap }
@@ -244,7 +246,7 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 21px; 
   .dock-source { font-size:8px }
 }
 .resident-copy small { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden }
-.needs { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:0 10px 8px;color:#c5bdd4;font:400 9px var(--mono) }
+.needs { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:0 10px 8px;color:#c5bdd4;font:400 9px var(--mono) }
 .needs label { display:block;white-space:nowrap }
 .needs label span { float:right;color:#d8d0e8 }
 .needs meter { display:block;width:100%;height:6px;accent-color:#81d8d6 }

@@ -1,7 +1,9 @@
 import { formats } from './artifacts.js';
 import { runTick } from './simulation.js';
 import { answerChat, chatStatus } from './chat.js';
-import { publicResident, recentSessions, residentMemory } from './resident.js';
+import { liveRicky, pendingFeeds, publicResident, recentSessions, residentMemory, visitorFeed } from './resident.js';
+import { readLimited } from './limits.js';
+import { visitorKey } from './chat.js';
 
 const safety = {
   'X-Content-Type-Options': 'nosniff',
@@ -21,8 +23,10 @@ async function snapshot(db, mode) {
     'SELECT p.*, t.created_at FROM projects p JOIN ticks t USING(slot) ORDER BY p.slot DESC LIMIT 12'
   ];
   const [world, activity, diary, research, gallery] = await db.batch(queries.map(query => db.prepare(query)));
-  const [memory, sessions] = await Promise.all([residentMemory(db),recentSessions(db,research.results.map(note=>note.slot))]);
-  return { world: world.results[0] ?? null, resident: publicResident(memory), activity: activity.results, diary: diary.results,
+  const [memory, sessions, feeds] = await Promise.all([residentMemory(db),recentSessions(db,research.results.map(note=>note.slot)),pendingFeeds(db)]);
+  const resident = publicResident(memory);
+  if (resident) Object.assign(resident, liveRicky(memory, feeds));
+  return { world: world.results[0] ?? null, resident, activity: activity.results, diary: diary.results,
     research: research.results.map(note=>({ ...note, session:sessions.get(note.slot) ?? null })),
     gallery: gallery.results, demo: mode === 'mock' };
 }
@@ -40,6 +44,21 @@ export default {
       } catch (error) {
         console.error('Rocky chat failed', error?.name);
         return json({ error: 'Rocky is temporarily unavailable' }, 503);
+      }
+    }
+    if (pathname === '/api/ricky') {
+      if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405, { Allow: 'POST' });
+      const origin = request.headers.get('origin');
+      if (origin && origin !== new URL(request.url).origin) return json({ error: 'Cross-origin request' }, 403);
+      try {
+        const input = JSON.parse(await readLimited(request.body, 200));
+        const day = new Date(Date.now()).toISOString().slice(0, 10);
+        const result = await visitorFeed(env.DB, input?.kind, await visitorKey(request, day), day);
+        return result.reason === 'invalid' ? json({ error: 'Unknown action' }, 400) : json(result);
+      } catch (error) {
+        if (error instanceof SyntaxError) return json({ error: 'Unknown action' }, 400);
+        console.error('Feeding Ricky failed', error?.name);
+        return json({ error: 'Ricky is temporarily unavailable' }, 503);
       }
     }
     const match = pathname.match(/^\/api\/artifacts\/(\d{1,12})(\/preview)?$/);
