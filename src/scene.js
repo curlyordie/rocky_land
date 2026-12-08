@@ -713,7 +713,9 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
       const lead=inside ? indoorRocky : resident;
       const [x,z]=point(lead.group);
       const direction=lead.group.rotation.y;
-      const behind=[x-Math.sin(direction)*.82+.35,z-Math.cos(direction)*.82];
+      // The storybook Rocky is a chunky boulder, so his Ricky tags along a little further back and out to the side.
+      const back=dog.ricky ? 1.3 : .82, side=dog.ricky ? .65 : .35;
+      const behind=[x-Math.sin(direction)*back+side,z-Math.cos(direction)*back];
       const layout=inside ? interior() : cityLayout();
       const follower={point:walkable(behind,layout.bounds,layout.blocks,.18) ? behind : [x,z],heading:direction,moving:residentMoving};
       dog.update(dt,elapsed,residentMoving,activeRoom && !inside ? null : point(visitor.group),bedtime==='inside' ? null : follower);

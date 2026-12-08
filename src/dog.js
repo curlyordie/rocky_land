@@ -4,6 +4,7 @@ import { pet } from './world-config.js';
 // Ricky follows Rocky along the exact path Rocky walked, so he never cuts through a building.
 // He mirrors Rocky's pace: trots while Rocky walks, sits when Rocky stops, and lies down when Rocky lingers.
 const gap = .82;
+const gapWide = 1.15; // the storybook Rocky is a chunky boulder, so Ricky trails a little further back
 const lerp = (from, to, rate, dt) => from + (to - from) * (1 - Math.exp(-rate * dt));
 const turn = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const pick = list => list[Math.floor(Math.random() * list.length)];
@@ -88,7 +89,7 @@ export function createDog(art, reduced, { onReaction } = {}) {
       leader = actor;
       const { x, z } = actor.group.position;
       // Street stops and Rocky's indoor spots all face open floor toward +z, so start him there.
-      dog.group.position.set(x + .4, 0, z + .5);
+      dog.group.position.set(x + (dog.ricky ? .9 : .4), 0, z + (dog.ricky ? 1.0 : .5));
       dog.group.rotation.y = actor.group.rotation.y;
       trail.length = 0;
       trail.push([dog.group.position.x, dog.group.position.z], [x, z]);
@@ -101,7 +102,7 @@ export function createDog(art, reduced, { onReaction } = {}) {
     const tail = trail[trail.length - 1];
     if (!tail || Math.hypot(tail[0] - x, tail[1] - z) > .06) trail.push([x, z]);
     if (trail.length > 90) trail.splice(0, trail.length - 90);
-    let left = gap;
+    let left = dog.ricky ? gapWide : gap;
     let [ax, az] = trail[trail.length - 1];
     for (let i = trail.length - 2; i >= 0; i--) {
       const [bx, bz] = trail[i];
@@ -255,6 +256,7 @@ export function createDog(art, reduced, { onReaction } = {}) {
   }
 
   function update(dt, elapsed, leaderMoving, visitor, scheduled=null, ownActivity) {
+    dog.ricky?.update(dt);
     if (!leader) return;
     const still = reduced.matches;
     if (bed) {

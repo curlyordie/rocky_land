@@ -1100,7 +1100,10 @@ export function makeArt({ storybook } = {}) {
     tongue.visible = false;
     const pickables = [];
     group.traverse(obj => { if (obj.isMesh && obj !== shadow) pickables.push(obj); });
-    return { group, body, head, ears, legs, tail, tongue, pickables };
+    const rig = { group, body, head, ears, legs, tail, tongue, pickables };
+    // Storybook look: swap the block dog for the CC0 animated dachshund (same rig handles, so dog.js is unchanged).
+    if (v2) rig.ricky = v2.ricky(rig);
+    return rig;
   }
   function dogBowl() {
     const group = new THREE.Group();

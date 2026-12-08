@@ -1,0 +1,162 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+
+// Ricky's storybook dog: the CC0 Quaternius animated Dog (Idle, Walking), reshaped into a smooth-coated black and
+// tan miniature dachshund. The rig, skin and clips stay as authored; the dachshund proportions come from scaling
+// bones here in the wrapper (longer torso, shorter legs). Loaded only with the storybook look.
+const url = '/assets/v2/ricky-dog.gltf';
+
+export const dogShape = {
+  length: 1.38,   // torso stretch along the spine (front half moves forward, back half back)
+  legs: .5,       // leg length
+  size: .12,       // overall scale: source units -> world units
+  girth: .92,     // a slimmer sausage body
+  head: 1.04
+};
+
+// Dachshund proportions by bone scaling: stretch the spine so the chest and head move forward and the loin back,
+// shorten the legs, and drop the body so the paws stay on the ground.
+const restScales = new WeakMap();
+const rest = b => { if (!restScales.has(b)) restScales.set(b, b.scale.clone()); return restScales.get(b); };
+// Call after mixer.update: the clips carry scale tracks, so the shaping is re-applied from the clip's value.
+export function shapeDog(root, shape = dogShape) {
+  const bone = name => root.getObjectByName(name);
+  const spine = bone('spine'), hips = bone('hips');
+  // Spine runs along its local +y towards the chest: stretch the torso, carrying the chest, neck and head forward.
+  if (spine) spine.scale.y = rest(spine).y * shape.length;
+  // Legs: shorten along the bone (local y points down the leg), keep a little thickness.
+  for (const leg of ['frontLegA', 'frontLegB', 'backLegA', 'backLegB']) {
+    const b = bone(leg);
+    if (!b) continue;
+    const r = rest(b);
+    b.scale.set(r.x * Math.sqrt(shape.legs) * 1.05, r.y * shape.legs, r.z * Math.sqrt(shape.legs) * 1.05);
+  }
+  if (hips) hips.scale.z = rest(hips).z * shape.girth;
+  const head = bone('head');
+  if (head) head.scale.copy(rest(head)).multiplyScalar(shape.head);
+}
+
+// Long, soft, dangling ears, tan eyebrow dots and a red collar. Parented to the head bone (ears, brows) and the
+// neck bone (collar) so they follow the animation; each bone is given a child "frame" whose axes are the source
+// world axes (+x forward, +y up), so the shapes can be placed and rotated in plain world directions.
+const frameFor = (bone, frameRoot) => {
+  const frame = new THREE.Group();
+  frame.matrixAutoUpdate = false;
+  // frame.matrix = inverse(bone rest world) -> child coordinates are source-world coordinates.
+  bone.updateWorldMatrix(true, false);
+  // Relative to the model root, so the details follow Ricky wherever he is and scale with him.
+  const rel = new THREE.Matrix4();
+  frameRoot.updateWorldMatrix(true, false);
+  rel.copy(frameRoot.matrixWorld);
+  frame.matrix.copy(bone.matrixWorld).invert().multiply(rel);
+  bone.add(frame);
+  return frame;
+};
+
+function earGeometry() {
+  // A soft, elongated, flattened ear: wide rounded top at the skull, tapering to a rounded tip below the jaw.
+  const shape = new THREE.Shape();
+  shape.moveTo(-.36, 0);
+  shape.bezierCurveTo(-.56, -.55, -.56, -1.35, -.4, -1.95);
+  shape.bezierCurveTo(-.28, -2.35, .22, -2.4, .38, -2.0);
+  shape.bezierCurveTo(.56, -1.45, .5, -.6, .36, 0);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: .09, bevelEnabled: true, bevelSize: .05, bevelThickness: .05, bevelSegments: 3, curveSegments: 12 });
+  geo.translate(0, 0, -.045);
+  return geo;
+}
+
+export function addDetails(root) {
+  const head = root.getObjectByName('head'), neck = root.getObjectByName('neck');
+  if (!head) return {};
+  root.updateMatrixWorld(true);
+  const headFrame = frameFor(head, root);
+  const coatMat = new THREE.MeshPhysicalMaterial({ color: '#0d0f1c', roughness: .38, clearcoat: .6, clearcoatRoughness: .3 });
+  const browMat = new THREE.MeshStandardMaterial({ color: '#b35a22', roughness: .55 });
+  const collarMat = new THREE.MeshStandardMaterial({ color: '#c8282a', roughness: .5 });
+  const earGeo = earGeometry();
+  const ears = [];
+  // Head mesh (source world): x 2.24..3.75 (nose), y 3.12..4.23 (top), z -1.15..0.48 (sides), centre z ≈ -0.33.
+  for (const side of [-1, 1]) {
+    const ear = new THREE.Mesh(earGeo, coatMat);
+    ear.position.set(3.35, 4.22, -.33 + side * .8);
+    // Slight outward flare and a little forward sweep, so they read as hanging, not pasted on.
+    ear.rotation.z = side * -.06;
+    ear.rotation.x = 0;
+    headFrame.add(ear);
+    ears.push(ear);
+  }
+  // Eyebrow dots on the brow, above the eyes.
+  for (const side of [-1, 1]) {
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(.1, 12, 8), browMat);
+    dot.position.set(4.3, 4.2, -.33 + side * .3);
+    dot.scale.set(.9, .55, 1.1);
+    headFrame.add(dot);
+  }
+  let collar = null;
+  if (neck) {
+    const neckFrame = frameFor(neck, root);
+    collar = new THREE.Mesh(new THREE.TorusGeometry(.62, .085, 8, 28), collarMat);
+    // Ring around the neck: neck runs up-forward; a torus in the y-z plane circles the x axis, so tilt it to the neck.
+    collar.rotation.y = Math.PI / 2;
+    collar.rotation.z = -.62;
+    collar.position.set(3.0, 3.12, -.33);
+    collar.scale.set(1, 1, .85);
+    neckFrame.add(collar);
+  }
+  return { ears, collar };
+}
+// Build Ricky's new look inside his existing rig (group > body > head/legs/tail/ears handles). The old block dog is
+// hidden, not removed, so dog.js keeps posing the same handles; the skinned model plays Idle, or Walking while he
+// moves. Movement is read from how far his group travels. The game's own per-frame dog update calls update(dt), so the
+// animation runs on the same tick as the rest of Ricky's rig (a skinned mesh's onBeforeRender is not a reliable hook).
+export function createRicky(rig) {
+  const oldMeshes = [];
+  rig.body.traverse(o => { if (o.isMesh) oldMeshes.push(o); });
+  const holder = new THREE.Group();
+  holder.name = 'ricky-model';
+  rig.body.add(holder);
+  let mixer = null, idle = null, walk = null, current = null, model = null;
+  const last = new THREE.Vector3(), now = new THREE.Vector3();
+  let movingFor = 0, hasLast = false;
+  const ready = new GLTFLoader().loadAsync(url).then(gltf => {
+    // SkeletonUtils.clone keeps the skinned mesh bound to this copy's own bones.
+    model = cloneSkinned(gltf.scene);
+    model.traverse(o => {
+      if (!o.isSkinnedMesh) return;
+      o.material = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: .42, clearcoat: .55, clearcoatRoughness: .35 });
+      o.castShadow = true; o.receiveShadow = true;
+      o.frustumCulled = false;
+      rig.pickables.push(o);
+    });
+    // Source faces +x; Ricky faces +z.
+    const orient = new THREE.Group();
+    orient.rotation.y = -Math.PI / 2;
+    orient.add(model);
+    // The old block dog is about .7 long from nose to rump; the source dog is about 7 long.
+    orient.scale.setScalar(dogShape.size);
+    holder.add(orient);
+    addDetails(model);
+    mixer = new THREE.AnimationMixer(model);
+    idle = mixer.clipAction(THREE.AnimationClip.findByName(gltf.animations, 'Idle'));
+    walk = mixer.clipAction(THREE.AnimationClip.findByName(gltf.animations, 'Walking'));
+    idle.play(); current = idle;
+    for (const o of oldMeshes) o.visible = false;
+    window.__DBG = { model, holder, orient, rig }; // TEMP
+  }).catch(error => { console.warn('Ricky’s storybook dog did not load', error); for (const o of oldMeshes) o.visible = true; });
+  // Called every frame from the game's dog update.
+  function update(dt) {
+    if (!mixer) return;
+    rig.group.getWorldPosition(now);
+    const speed = hasLast && dt > 0 ? now.distanceTo(last) / dt : 0;
+    last.copy(now); hasLast = true;
+    movingFor = speed > .08 ? .25 : Math.max(0, movingFor - dt);
+    const wantWalk = movingFor > 0;
+    if (wantWalk && current !== walk) { walk.reset().play(); walk.crossFadeFrom(idle, .2, false); current = walk; }
+    else if (!wantWalk && current !== idle) { idle.reset().play(); idle.crossFadeFrom(walk, .25, false); current = idle; }
+    mixer.update(dt);
+    shapeDog(model);
+  }
+  return { ready, update };
+}
