@@ -202,3 +202,11 @@ Rocky explores real-world stories (events, people, places, teams, companies, sce
 Rocky’s moods, slow-changing personality, and independent choices run on the Worker’s world clock. His free time includes outings for his hobbies, making things, sitting with Ricky, and looking after the garden. He journals about actual visits. In **Explore → Thoughts**, you can see how an experience affected him and the latest exchange with Ricky. Chat listens. Rocky makes his own plans, and Ricky takes independent outings across the ward.
 
 Rocky’s **Studio → Workshop** keeps each finished game or zine as a standalone HTML file. To mirror those files to his own GitHub repository, add [the workshop workflow](docs/rocky-workshop.yml) to a separate repository at `.github/workflows/rocky-workshop.yml`. Run **Rocky’s workshop → Run workflow** once from that repository’s **Actions** tab. It checks the published Workshop once an hour and commits each new project as Rocky using that repository’s workflow token.
+
+## Sky, weather and the look of the world
+
+The outdoor city runs on the real Dubai clock (Asia/Dubai, UTC+4). `src/sky-clock.js` works out the sun and moon position for Dubai, so dawn, day, golden hour, dusk and night all land at the real times, and Rocky's 1am to 6am bedtime is always dark. Neon signs, windows and street lamps glow brighter as it gets dark.
+
+Weather changes every 3 hours and blends into the next block over 30 minutes. It is worked out from the date and hour alone, so every visitor sees the same sky with no server state. The options are clear, cloudy, rain (with streaks, lightning and wet streets), morning fog, haze and a rare sandstorm. The odds follow Dubai's seasons: cloud and showers in winter, haze and dust in summer. `src/atmosphere.js` draws the sky dome, fog, lights and particles. `src/world-props.js` has the rounded buildings, trees, palms, lamps, awnings, benches and cars.
+
+Force a preview with URL params: `?time=21:00&weather=rain`, optionally with `&date=2026-07-15`. The weather options are `clear`, `cloudy`, `rain`, `fog`, `haze` and `sandstorm`.
