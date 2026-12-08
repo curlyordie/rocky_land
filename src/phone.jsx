@@ -9,6 +9,7 @@ import { CityPlanView } from './city-plan-view.jsx';
 import { JournalView } from './journal-view.jsx';
 import { RockyChat } from './rocky-chat.jsx';
 import { StatusBubble } from './bubble.jsx';
+import { pressingNeeds } from './status.js';
 import { pet, rocky } from './world-config.js';
 import rockyPortrait from './assets/rocky-portrait.webp';
 
@@ -33,8 +34,22 @@ export const pageFromPath = pathname => {
   return null;
 };
 
-const moodIcons = { Happy: Smile, Proud: Smile, Motivated: Zap, Curious: Lightbulb, Sad: Frown, Uneasy: Meh, Settled: Smile };
+const moodIcons = { Happy: Smile, Proud: Smile, Motivated: Zap, Curious: Lightbulb, Sad: Frown, Uneasy: Meh, Settled: Smile, Exhausted: BatteryMedium, Tired: BatteryMedium, Thirsty: Droplet, Hungry: Utensils, Lonely: Heart, Asleep: Moon };
 const moodWords = { Happy: 'Happy', Proud: 'Proud', Motivated: 'Fired up', Curious: 'Curious', Sad: 'Low', Uneasy: 'Uneasy', Settled: 'Settled' };
+const needWords = { water: 'Thirsty', food: 'Hungry', sleep: 'Exhausted', company: 'Lonely' };
+
+// The chip: asleep first, then whatever need is nagging him most (from the simulation's own needs), then his mood.
+// "Settled" only shows when nothing is low and nothing is felt strongly.
+export function moodChip(state) {
+  if (!state) return 'Settled';
+  if (state.asleep) return 'Asleep';
+  const need = pressingNeeds(state).rocky;
+  if (need) return needWords[need.kind] ?? 'Settled';
+  const mood = state.life?.mood;
+  if (mood?.strength > 0 && mood.kind !== 'Settled') return moodWords[mood.kind] ?? mood.kind;
+  if (state.energy < 50) return 'Tired';
+  return 'Settled';
+}
 
 // A single line about how he is, from his real mood (and what is behind it).
 export function feeling(state) {
@@ -66,14 +81,13 @@ function Meter({ icon: Icon, label, value, tone }) {
 
 function MoodPage({ state, rockyNow, rickyNow, activity }) {
   if (!state) return <p className="phone-empty">Rocky is waiting for his next visit.</p>;
-  const mood = state.life?.mood;
-  const kind = state.asleep ? 'Asleep' : mood?.strength > 0 ? mood.kind : 'Settled';
-  const MoodIcon = state.asleep ? Moon : moodIcons[kind] ?? Smile;
+  const kind = moodChip(state);
+  const MoodIcon = moodIcons[kind] ?? Smile;
   return <div className="phone-page mood-page">
     <section className="mood-hero">
       <img src={rockyPortrait} alt="" width="64" height="64"/>
       <div>
-        <span className="mood-chip"><MoodIcon size={14}/> {state.asleep ? 'Asleep' : moodWords[kind] ?? kind}</span>
+        <span className="mood-chip"><MoodIcon size={14}/> {kind}</span>
         <p>{feeling(state)}</p>
       </div>
     </section>
