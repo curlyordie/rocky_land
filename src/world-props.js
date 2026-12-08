@@ -84,7 +84,7 @@ export function makeProps({ model, material, customGeo, useTexture, own, glow })
     });
     for (let i = 0; i < 6; i++) {
       const a = tint * 1.7 + i * 1.05;
-      model(parent, octa, glowLeaf[(tint + i) % 3], [x + Math.cos(a) * .78 * s, 1.45 * s + (i % 3) * .3 * s, z + Math.sin(a) * .78 * s], [.09, .14, .09], true);
+      model(parent, octa, glowLeaf[(tint + i) % 3], [x + Math.cos(a) * .6 * s, 1.5 * s + (i % 3) * .3 * s, z + Math.sin(a) * .6 * s], [.1, .15, .1], true);
     }
     glow(parent, glowLeaf[tint % 3], x, z, 2.6 * s, .22, .11);
   }
