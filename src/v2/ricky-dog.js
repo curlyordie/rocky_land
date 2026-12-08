@@ -90,7 +90,7 @@ export function addDetails(root) {
   // Eyebrow dots on the brow, above the eyes.
   for (const side of [-1, 1]) {
     const dot = new THREE.Mesh(new THREE.SphereGeometry(.1, 12, 8), browMat);
-    dot.position.set(4.3, 4.2, -.33 + side * .3);
+    dot.position.set(3.3, 4.02, -.33 + side * .3);
     dot.scale.set(.9, .55, 1.1);
     headFrame.add(dot);
   }
@@ -143,7 +143,6 @@ export function createRicky(rig) {
     walk = mixer.clipAction(THREE.AnimationClip.findByName(gltf.animations, 'Walking'));
     idle.play(); current = idle;
     for (const o of oldMeshes) o.visible = false;
-    window.__DBG = { model, holder, orient, rig }; // TEMP
   }).catch(error => { console.warn('Ricky’s storybook dog did not load', error); for (const o of oldMeshes) o.visible = true; });
   // Called every frame from the game's dog update.
   function update(dt) {
