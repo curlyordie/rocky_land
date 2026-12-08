@@ -145,8 +145,22 @@ export function createRicky(rig) {
     for (const o of oldMeshes) o.visible = false;
   }).catch(error => { console.warn('Ricky’s storybook dog did not load', error); for (const o of oldMeshes) o.visible = true; });
   // Called every frame from the game's dog update.
-  function update(dt) {
+  let sidestep = 0;
+  function update(dt, lead) {
     if (!mixer) return;
+    // Rocky is a wide boulder: when Ricky's spot lands on top of him (Rocky against a wall, or standing still at a stop),
+    // slide the dog to his side so he is never hidden inside Rocky.
+    if (lead) {
+      const d = Math.hypot(rig.group.position.x - lead.x, rig.group.position.z - lead.z);
+      const want = Math.max(0, 1.05 - d);
+      sidestep += (want - sidestep) * (1 - Math.exp(-6 * Math.min(dt, .1)));
+      // Push away from Rocky (towards the street if they are exactly on top of each other), in the dog's local axes.
+      const dx = rig.group.position.x - lead.x, dz = rig.group.position.z - lead.z;
+      const len = Math.hypot(dx, dz);
+      const wx = len > .05 ? dx / len : 0, wz = len > .05 ? dz / len : 1;
+      const r = rig.group.rotation.y, c = Math.cos(r), sn = Math.sin(r);
+      holder.position.set((wx * c - wz * sn) * sidestep, 0, (wx * sn + wz * c) * sidestep);
+    }
     rig.group.getWorldPosition(now);
     const speed = hasLast && dt > 0 ? now.distanceTo(last) / dt : 0;
     last.copy(now); hasLast = true;

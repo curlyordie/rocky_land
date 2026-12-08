@@ -717,7 +717,10 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
       const back=dog.ricky ? 1.3 : .82, side=dog.ricky ? .65 : .35;
       const behind=[x-Math.sin(direction)*back+side,z-Math.cos(direction)*back];
       const layout=inside ? interior() : cityLayout();
-      const follower={point:walkable(behind,layout.bounds,layout.blocks,.18) ? behind : [x,z],heading:direction,moving:residentMoving};
+      // If the spot behind him is blocked (Rocky against a wall), try beside and in front before standing inside him.
+      const options=dog.ricky ? [behind,[x+.95,z+.2],[x-.95,z+.2],[x+.4,z+1.1],[x-.4,z+1.1],[x+.95,z-.8]] : [behind];
+      const free=options.find(spot=>walkable(spot,layout.bounds,layout.blocks,.18));
+      const follower={point:free ?? [x,z],heading:direction,moving:residentMoving};
       dog.update(dt,elapsed,residentMoving,activeRoom && !inside ? null : point(visitor.group),bedtime==='inside' ? null : follower);
     }
     nearDog=false;

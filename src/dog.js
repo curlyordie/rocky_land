@@ -256,7 +256,7 @@ export function createDog(art, reduced, { onReaction } = {}) {
   }
 
   function update(dt, elapsed, leaderMoving, visitor, scheduled=null, ownActivity) {
-    dog.ricky?.update(dt);
+    dog.ricky?.update(dt, leader?.group.position);
     if (!leader) return;
     const still = reduced.matches;
     if (bed) {
