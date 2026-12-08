@@ -103,7 +103,7 @@ export function makeArt() {
     const random=()=>{ seed=(Math.imul(seed,1664525)+1013904223)>>>0; return seed/4294967296; };
     const pixels=ctx.createImageData(size,size);
     for(let i=0;i<pixels.data.length;i+=4) {
-      const n=(kind==='asphalt' ? 118 : 150) + Math.floor((random()-.5)*37);
+      const n=(kind==='asphalt' ? 135 : 156) + Math.floor((random()-.5)*37);
       pixels.data[i]=n;
       pixels.data[i+1]=n+(kind==='asphalt'?3:0);
       pixels.data[i+2]=n+12;
@@ -139,7 +139,7 @@ export function makeArt() {
     map.needsUpdate=true;
     textures.add(map);
     const m=new THREE.MeshStandardMaterial({
-      map, color:kind==='asphalt'?'#7b7f98':'#b3a7b6', roughness:kind==='asphalt'?.6:.82, metalness:.05
+      map, color:kind==='asphalt'?'#8b8ea6':'#b3a7b6', roughness:kind==='asphalt'?.6:.82, metalness:.05
     });
     m.userData.ground=true;
     materials.set(Symbol(),m);
