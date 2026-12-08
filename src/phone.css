@@ -24,7 +24,7 @@
 .activity-panel-content { display:grid; gap:8px; font-size:13px; line-height:1.4 }
 .activity-panel article { display:flex; gap:10px; padding:10px; border-radius:12px; background:#ffffff0d; border:1px solid #ffffff16 }
 .activity-panel article > div { min-width:0; overflow-wrap:anywhere }
-.activity-panel h3 { font-size:13px; color:#ffb595 }
+.activity-panel h3 { margin:0 0 2px; font-size:13px; color:#ffb595 }
 .activity-panel .activity-detail { margin-top:3px; color:#f6edf8 }
 .activity-panel small, .activity-panel a { display:block; margin-top:3px; font-size:12px; color:#e0cfe8 }
 .activity-panel a { width:fit-content; color:#9ce8ff }

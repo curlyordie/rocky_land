@@ -92,11 +92,13 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
   // Asleep, everyone burns through food and water far more slowly.
   const asleep=base.experience?.action==='sleep';
   const slow=asleep ? .3 : 1;
+  // Time in bed still restores energy if one or more scheduled visits are missed.
+  const sleepRecovery=asleep ? (elapsed-1)*actions.sleep.change.energy : 0;
   const ricky={...beginning.ricky,...base.ricky};
   const state={
     ...base, slot, visits:base.visits+1, interests:{...beginning.interests,...base.interests}, beliefs:{...base.beliefs},
     hydration:cap(base.hydration-5*elapsed*slow), fullness:cap(base.fullness-4*elapsed*slow),
-    energy:cap(base.energy-2.5*elapsed), buzz:cap(base.buzz-8*elapsed),
+    energy:cap(base.energy+sleepRecovery-2.5*elapsed), buzz:cap(base.buzz-8*elapsed),
     ricky:{ fullness:cap(ricky.fullness-3*elapsed*slow), water:cap(ricky.water-4*elapsed*slow) },
     pantry:{...beginning.pantry,...base.pantry}
   };

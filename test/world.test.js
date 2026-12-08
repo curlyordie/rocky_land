@@ -167,7 +167,12 @@ test('research fetches a bounded, source-linked venue topic and falls back on fa
 test('world routes stay read-only and artifact types and download headers are safe', async () => {
   const DB = databases.ROUTES;
   const base = 12000 * 12;
-  for (const phase of [3, 4, 5]) await runTick({ DB, AI_MODE: 'mock' }, (base + phase * 12) * SLOT_MS);
+  for (const phase of [3, 4, 5]) {
+    const slot=base+phase*12;
+    await runTick({ DB, AI_MODE: 'mock' }, slot*SLOT_MS);
+    // The mock artifact phases are two hours apart. Keep exhaustion out of this HTTP test.
+    await DB.prepare("UPDATE resident_memory SET state=json_set(state,'$.energy',100) WHERE slot=?").bind(slot).run();
+  }
   const get = (path, method = 'GET') => worker.fetch(new Request('https://local.test' + path, { method }), { DB, LIFE_MODE:'legacy' });
   assert.equal((await get('/api/snapshot', 'POST')).status, 405);
   assert.equal((await get('/api/tick')).status, 404);
