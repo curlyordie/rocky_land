@@ -617,7 +617,8 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     const actor=activeRoom ? indoorRocky : resident;
     if(!actor.group.visible) return null;
     actor.group.getWorldPosition(ndc);
-    ndc.y+=actor.rig ? actor.rig.height*actor.group.scale.y+.08 : 1.43;
+    // The bubble's anchor: the top of his head, with a hair of room so it sits just above it.
+    ndc.y+=actor.rig ? actor.rig.height*actor.group.scale.y-.06 : 1.3;
     if(!activeRoom && blockedView(ndc)) return null;
     ndc.project(camera);
     return ndc.z>-1 && ndc.z<1 && Math.abs(ndc.x)<.94 && Math.abs(ndc.y)<.91 ? actor : null;
