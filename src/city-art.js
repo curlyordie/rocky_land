@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { drawDistrict, rockyBuilding } from './city-growth-art.js';
 import { makeShelfKit } from './shelf-art.js';
 import { stockInterior, stockMarketFront } from './shelf-layouts.js';
+import { makeProps } from './world-props.js';
 import { district, kennel as kennelSpot, landmarks, pet, rocky, wallLayout } from './world-config.js';
 
 const unit = new THREE.BoxGeometry();
@@ -23,7 +24,7 @@ export function makeArt() {
     if (!materials.has(key)) {
       materials.set(key, lit
         ? new THREE.MeshBasicMaterial({ color, toneMapped: false })
-        : new THREE.MeshStandardMaterial({ color, roughness: .82, metalness: .12, flatShading: true }));
+        : new THREE.MeshStandardMaterial({ color, roughness: .74, metalness: .06 }));
     }
     return materials.get(key);
   }
@@ -43,6 +44,7 @@ export function makeArt() {
     textures.add(texture);
     return texture;
   };
+  const props = makeProps({ model, material, customGeo, useTexture, glow, own: m => { materials.set(Symbol(), m); return m; } });
   const shelves = makeShelfKit({ useTexture, customGeo, own: m => { materials.set(Symbol(), m); return m; } });
   let glowTexture;
   function glow(parent, color, x, z, radius, opacity = .31, height = .043) {
@@ -67,11 +69,14 @@ export function makeArt() {
     const canvas = Object.assign(document.createElement('canvas'), {width:1024, height:320});
     const ctx = canvas.getContext('2d');
     ctx.scale(2,2);
-    ctx.fillStyle = '#19172d';
-    ctx.fillRect(0,0,512,160);
+    // A rounded neon plate: dark glass with a glowing tube around the edge.
+    ctx.fillStyle = '#1c1a33';
+    ctx.beginPath(); ctx.roundRect(4,4,504,152,40); ctx.fill();
     ctx.strokeStyle = color;
-    ctx.lineWidth = 4;
-    ctx.strokeRect(7,7,498,146);
+    ctx.lineWidth = 5;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 10;
+    ctx.beginPath(); ctx.roundRect(12,12,488,136,32); ctx.stroke();
     ctx.shadowColor = color;
     ctx.shadowBlur = 7;
     ctx.fillStyle = color;
@@ -84,7 +89,8 @@ export function makeArt() {
       ctx.font = '650 25px monospace';
       ctx.fillText(sub,256,125,456);
     }
-    const m = new THREE.MeshBasicMaterial({map:useTexture(canvas),toneMapped:false});
+    const m = new THREE.MeshBasicMaterial({map:useTexture(canvas),toneMapped:false,alphaTest:.5});
+    m.userData.neonFloor = .8;
     materials.set(Symbol(), m);
     const mesh = model(parent,plane,m,[x,y,z],[w,h,1]);
     mesh.rotation.y = rotation;
@@ -97,7 +103,7 @@ export function makeArt() {
     const random=()=>{ seed=(Math.imul(seed,1664525)+1013904223)>>>0; return seed/4294967296; };
     const pixels=ctx.createImageData(size,size);
     for(let i=0;i<pixels.data.length;i+=4) {
-      const n=(kind==='asphalt' ? 94 : 139) + Math.floor((random()-.5)*37);
+      const n=(kind==='asphalt' ? 118 : 150) + Math.floor((random()-.5)*37);
       pixels.data[i]=n;
       pixels.data[i+1]=n+(kind==='asphalt'?3:0);
       pixels.data[i+2]=n+12;
@@ -133,8 +139,9 @@ export function makeArt() {
     map.needsUpdate=true;
     textures.add(map);
     const m=new THREE.MeshStandardMaterial({
-      map, color:kind==='asphalt'?'#797f99':'#9691a6', roughness:kind==='asphalt'?.56:.80, metalness:.05
+      map, color:kind==='asphalt'?'#7b7f98':'#b3a7b6', roughness:kind==='asphalt'?.6:.82, metalness:.05
     });
+    m.userData.ground=true;
     materials.set(Symbol(),m);
     const mesh=model(parent,plane,m,[x,y,z],[w,d,1]);
     mesh.rotation.x=-Math.PI/2;
@@ -143,6 +150,7 @@ export function makeArt() {
     const light=new THREE.PointLight(color,power,range,2);
     light.position.set(x,y,z);
     scene.add(light);
+    (scene.userData.lamps ??= []).push(light);
   }
   function rod(parent, color, a, b, thickness = .045) {
     const delta = new THREE.Vector3(...b).sub(new THREE.Vector3(...a));
@@ -150,6 +158,14 @@ export function makeArt() {
     const mesh = model(parent,unit,color,middle,[thickness,delta.length(),thickness]);
     mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());
   }
+  const pane = (() => {
+    const s = new THREE.Shape(), r = .2;
+    s.moveTo(-.5+r,-.5); s.lineTo(.5-r,-.5); s.quadraticCurveTo(.5,-.5,.5,-.5+r); s.lineTo(.5,.5-r);
+    s.quadraticCurveTo(.5,.5,.5-r,.5); s.lineTo(-.5+r,.5); s.quadraticCurveTo(-.5,.5,-.5,.5-r);
+    s.lineTo(-.5,-.5+r); s.quadraticCurveTo(-.5,-.5,-.5+r,-.5);
+    return customGeo(new THREE.ShapeGeometry(s, 3));
+  })();
+  // Rounded window panes in soft frames with a pale sill. Some glow warm, some cool, some in the building's own colour.
   function windows(group, width, depth, levels, color, seed) {
     for (let face = 0; face < 4; face++) {
       const wall = new THREE.Group();
@@ -158,20 +174,15 @@ export function makeArt() {
       wall.rotation.y = face * Math.PI / 2;
       group.add(wall);
       const span = face % 2 ? depth : width;
-      const count = Math.max(2, Math.floor(span / 1.35));
+      const count = Math.max(2, Math.floor(span / 1.55));
       for (let level = 0; level < levels; level++) {
         const y = .99 + level * 1.21;
         for (let i = 0; i < count; i++) {
-          const x = ((i + .5) / count - .5) * span * .93;
+          const x = ((i + .5) / count - .5) * span * .86;
           const tint = (seed + i * 7 + level * 13 + face * 3) % 6;
-          block(wall, ink,x,y,.015,.92,.77,.08);
-          block(wall, tint > 2 ? color : windowColors[tint],x,y,.068,.72,.59,.02,true);
-          block(wall, '#383450',x+.13,y,.086,.063,.61,.045);
-          if(tint===1 || tint===3) {
-            block(wall,'#66596d',x-.16,y-.14,.091,.29,.20,.019);
-            block(wall,'#9c8da5',x-.23,y+.18,.095,.21,.055,.028);
-          }
-          block(wall, '#4d4564',x,y-.42,.11,1.03,.10,.19);
+          model(wall, props.soft, '#2b2942', [x,y,.03], [.84,.72,.1]);
+          model(wall, pane, tint > 2 ? color : windowColors[tint], [x,y,.085], [.66,.54,1], true);
+          model(wall, props.soft, '#e6d6dc', [x,y-.4,.08], [.9,.07,.16]);
         }
       }
     }
@@ -304,103 +315,99 @@ export function makeArt() {
     sign(group,'ROCKY’S','CHALK WALL · GALLERY',place.color,0,h+.78,.16,3.4,1.0);
     wallScreens = { board, gallery };
   }
+  // Softer wall colours for the outdoor shells: readable in daylight, rich under neon at night.
+  const wallTone = { relay: '#55639c', university: '#6c67a8', kitchen: '#a85d74', pub: '#9c6258', diner: '#4d8c9c', market: '#4f8a78' };
+  const tone = (hex, amount) => '#' + new THREE.Color(hex).lerp(new THREE.Color(amount > 0 ? '#fff4ec' : '#151325'), Math.abs(amount)).getHexString();
   function building(parent, id, place, seed) {
     if (place.theme === 'home') return hut(parent, place);
     if (place.theme === 'wall') return void chalkWall(parent, place);
     const [x,z] = place.center;
     const [w,d,h] = place.size;
+    const walls = wallTone[id] ?? place.walls;
+    const trim = tone(walls, .42), base = tone(walls, -.45);
     const group = new THREE.Group();
     group.position.set(x,0,z);
     parent.add(group);
-    block(group,'#29273c',0,.15,0,w+.52,.30,d+.52);
-    block(group,place.walls,0,h/2,0,w,h,d);
-    block(group,'#27243d',0,h+.12,0,w+.26,.26,d+.28);
-    block(group,'#565272',0,h+.29,0,w-.19,.10,d-.2);
+    const round = id === 'diner' ? .9 : .38;
+    props.slab(group,'#3a3550',0,.13,0,w+.5,.26,d+.5,.13);
+    props.slab(group,walls,0,h/2+.1,0,w,h-.2,d,round);
+    props.slab(group,base,0,.62,0,w+.05,.98,d+.05,Math.min(round,.45));
+    // A pale cornice and a lighter band between the shop floor and the flats above.
+    props.slab(group,trim,0,h+.02,0,w+.34,.24,d+.34,Math.min(round+.12,.6));
+    props.slab(group,trim,0,1.72,0,w+.1,.1,d+.1,Math.min(round,.4));
     windows(group,w,d,Math.min(5,Math.floor(h/1.15)),place.color,seed);
-    for(let level=1.7;level<h-.32;level+=1.21) {
-      block(group,'#4b435e',0,level,d/2+.019,w,.094,.14);
-      block(group,'#4b435e',w/2+.019,level,0,.14,.094,d);
-    }
-    for(const offset of [-.16,0,.16]) {
-      const px=w/2+.12, pz=-d/2+.55+offset;
-      rod(group,'#66637d',[px,.25,pz],[px,h-.58,pz],.049);
-      rod(group,'#66637d',[px,h-.58,pz],[px,h+.09,pz+.30],.049);
-    }
-
+    // Neon piping along the top edge.
     for (const side of [-1,1]) {
-      block(group,'#29253a',side*(w/2-.25),h/2,0,.23,h+.25,d+.2);
-      block(group,'#29253a',0,h/2,side*(d/2-.21),w+.18,h+.25,.23);
-      // The front and back trim make each roof legible from the game camera.
-      block(group,place.color,0,h+.19,side*(d/2+.16),w+.19,.065,.07,true);
-      block(group,place.color,side*(w/2+.16),h+.19,0,.07,.065,d+.19,true);
+      props.pill(group,place.color,0,h+.16,side*(d/2+.17),w-.3,.06,.06,true);
+      props.pill(group,place.color,side*(w/2+.17),h+.16,0,.06,.06,d-.3,true);
     }
     const facade = new THREE.Group();
     facade.position.set(place.front[0]*w/2,0,place.front[1]*d/2);
     facade.rotation.y=Math.atan2(place.front[0],place.front[1]);
     group.add(facade);
     const span = place.front[0] ? d : w;
-    block(facade,'#1e1d32',0,.94,.09,1.53,1.88,.24);
-    block(facade,place.color,0,.13,.27,1.71,.085,.24,true);
-    block(facade,place.color,-.64,1.02,.24,.06,1.74,.10,true);
-    block(facade,place.color,.64,1.02,.24,.06,1.74,.10,true);
-    block(facade,'#6b668a',.27,.9,.32,.07,.29,.08);
-    block(facade,'#424663',0,1.18,.25,1.16,.81,.049);
-    block(facade,'#717e92',0,1.20,.279,.035,.82,.018);
-    block(facade,place.color,.71,1.05,.28,.13,.28,.06,true);
-    block(facade,'#272338',0,.1,.42,2.50,.2,.74);
-    block(facade,'#2c293d',0,2.16,.53,Math.min(span-.25,4.7),.17,1.19);
-    block(facade,place.color,0,2.14,1.12,Math.min(span-.25,4.7),.07,.06,true);
+    // Arched doorway with a lit frame and a striped awning.
+    props.slab(facade,'#221f36',0,.98,.06,1.56,1.96,.24,.4);
+    props.slab(facade,'#4a5274',0,1.0,.15,1.18,1.66,.06,.3);
+    props.pill(facade,place.color,-.66,1.0,.2,.06,1.7,.08,true);
+    props.pill(facade,place.color,.66,1.0,.2,.06,1.7,.08,true);
+    props.pill(facade,place.color,0,.12,.3,1.7,.07,.2,true);
+    props.pill(facade,'#f1d9c4',.32,.92,.22,.06,.24,.06);
+    props.slab(facade,'#2f2b44',0,.08,.5,2.5,.16,.8,.08);
+    props.awning(facade,place.color,0,2.42,.2,Math.min(span-.6,3.4),.85);
     sign(facade,place.sign,place.suffix,place.color,0,Math.min(h-.49,3.14),.24,
-      Math.min(span-.35,5.7),1.01);
-
+      Math.min(span-.35,5.2),.95);
     if (place.front[1] <= 0 || id==='diner') {
-      // A second sign on the visible city side marks the same building.
       const back = id==='diner' ? -1 : 1;
-      sign(group,place.sign,place.suffix,place.color,0,h-.52,back*(d/2+.12),Math.min(w-.15,5.6),.96,back===-1?Math.PI:0);
+      sign(group,place.sign,place.suffix,place.color,0,h-.6,back*(d/2+.07),Math.min(w-.6,5.2),.9,back===-1?Math.PI:0);
     }
     glow(parent,place.color,...place.stop,5.6,.45);
-    for (let i = 0; i < 3; i++) {
-      block(group,'#35334d',w*.25-i*.71,h+.53,-d*.28,.48,.44,.67);
-      for (let j = 0; j < 3; j++) block(group,'#676382',w*.25-i*.71,h+.77,-d*.28-.19+j*.18,.42,.025,.06);
-    }
+    // Rooftop clutter, kept to a few soft shapes.
+    props.slab(group,'#6a6380',w*.3,h+.4,-d*.25,.8,.42,.6,.12);
+    props.pill(group,'#8a84a0',w*.3,h+.62,-d*.25,.5,.04,.4);
 
     switch (id) {
       case 'relay':
-        block(group,'#343458',-.85,h+.42,-.72,w*.64,.65,d*.51);
-        sign(group,'ONLINE','',place.color,-.85,h+.69,-.72+d*.255+.02,2.38,.53);
-        antenna(group,place.color,-2,h+.76,-1.5);
-        block(group,place.color,-w/2-.09,2.22,0,.1,2.24,.17,true);
-        sign(group,'24 H','ACCESS',place.color,w/2+.14,h-.91,-.9,2.21,1.04,Math.PI/2);
-        block(group,'#41476f',w*.31,h+.68,d*.15,1.67,.83,1.56);
+        props.slab(group,tone(walls,.15),-.85,h+.8,-.72,w*.56,1.25,d*.5,.4);
+        props.pill(group,place.color,-.85,h+1.46,-.72,w*.56-.2,.06,d*.5-.2,true);
+        sign(group,'ONLINE','',place.color,-.85,h+.82,-.72+d*.25+.04,2.2,.5);
+        antenna(group,place.color,-2.2,h+1.4,-1.3);
+        sign(group,'24 H','ACCESS',place.color,w/2+.12,h-.95,-.9,2.0,.95,Math.PI/2);
+        props.waterTank(group,w*.32,h+.15,d*.12);
         break;
-      case 'university':
-        block(group,'#403e61',-1.5,h+.66,-.88,4.9,1.2,3.8);
-        block(group,'#6c6790',-1.5,h+1.29,-.88,5.16,.17,4.04);
-        block(group,place.color,-1.5,h+1.30,1.17,4.92,.065,.06,true);
-        for (let i=0;i<5;i++) block(group,place.color,-3.25+i*.85,h+.75,1.035,.44,.42,.07,true);
-        antenna(group,place.color,-2.5,h+1.4,-1.4);
-        const dish=model(group,customGeo(new THREE.SphereGeometry(.80,9,5,0,Math.PI*2,0,Math.PI*.45)),
-          '#8c81b0',[1.27,h+.38,1.4],[1,1,.48]);
+      case 'university': {
+        // A little observatory: a drum, a dome and a lit slit.
+        props.post(group,trim,-1.6,h+.1,-.6,1.45,.8);
+        model(group,props.dome,'#d7d0ea',[-1.6,h+.9,-.6],[1.42,1.3,1.42]);
+        props.pill(group,place.color,-1.6,h+1.55,.1,.16,1.1,.18,true).rotation.x=-.55;
+        for (let i=0;i<6;i++) props.pill(group,place.color,-3.1+i*.6,h+.55,-.6+1.46,.07,.4,.04,true);
+        const dish=model(group,customGeo(new THREE.SphereGeometry(.8,16,8,0,Math.PI*2,0,Math.PI*.45)),'#c5bedc',[2.4,h+.5,1.2],[1,1,.48]);
         dish.rotation.x=.97;
-        block(group,place.color,1.27,h+.55,1.72,.11,.11,.14,true);
-        antenna(group,'#fe98bd',3.4,h+.3,-1);
+        props.post(group,'#7a7598',2.4,h+.1,1.2,.06,.5);
+        antenna(group,'#fe98bd',3.5,h+.3,-1.6);
         break;
+      }
       case 'kitchen':
+        // A soft barrel roof under a run of paper lanterns.
+        model(group,props.dome,tone(walls,.2),[0,h+.12,0],[w/2+.1,.95,d/2+.1]);
         for (let i = 0; i < 5; i++) {
           lantern(facade,i%2 ? '#ffc479' : place.color,-2.3+i*1.16,1.85,.97);
           lantern(group,place.color,-2.3+i*1.16,2.06,d/2+.44);
         }
-        block(group,'#784356',1.58,h+.34,.14,.65,.59,.72);
-        block(group,'#bc6976',1.58,h+.66,.14,.83,.12,.89);
         break;
-      case 'pub':
-        for (let n=0;n<3;n++) {
-          const lx=-3+n*.53;
-          block(group,'#292137',lx,h+.29,.61,.27,.50,1.84).rotation.z=.16;
-          block(group,'#dc8358',lx,h+.55,.61,.19,.04,1.69,true).rotation.z=.16;
+      case 'pub': {
+        // Pitched roof and a chimney, like an old corner local.
+        const pitch=.5;
+        for (const side of [-1,1]) {
+          const roof=props.slab(group,'#5b3f52',0,h+.62,side*d/4.3,w+.35,.16,d/2+.5,.07);
+          roof.rotation.x=side*pitch;
         }
+        for (const side of [-1,1]) gable(group,tone(walls,.18),side*(w/2-.02),h+.1,0,d,1.05,side).rotation.y=side*Math.PI/2;
+        props.post(group,'#7a5450',-w*.3,h+.4,.3,.28,1.3);
+        props.post(group,'#4a3444',-w*.3,h+1.66,.3,.33,.14);
         for (const sx of [-3,3]) lantern(facade,place.color,sx,1.88,.53);
         break;
+      }
       case 'market': {
         // Glass shopfront with stocked shelves behind it, trolleys out front and fruit crates by the door.
         const front = d/2;
@@ -413,16 +420,17 @@ export function makeArt() {
           block(group,'#9aa7b6',cx,.62,front+.8,.34,.04,.06);
           for (const wz of [-.2,.2]) block(group,ink,cx,.06,front+1.05+wz,.32,.08,.06);
         }
-        sign(group,'OPEN','24/7',place.color,w/2+.12,h-.9,-.6,1.6,.62,Math.PI/2);
-        sign(group,'NIGHT OWL','SUPERMARKET',place.color,-w/2-.12,h-.9,-.6,2.6,.72,-Math.PI/2);
-        block(group,'#2d3c3a',0,h+.4,-.5,w*.5,.5,d*.4);
+        sign(group,'OPEN','24/7',place.color,w/2+.1,h-.9,-.6,1.5,.6,Math.PI/2);
+        sign(group,'NIGHT OWL','SUPERMARKET',place.color,-w/2-.1,h-.9,-.6,2.5,.7,-Math.PI/2);
+        props.slab(group,tone(walls,.25),0,h+.35,-.5,w*.5,.5,d*.4,.2);
+        props.planter(group,w/2-.55,front+.45,.9,.4,'#ffd36b');
         break;
       }
       case 'diner':
-        model(group,customGeo(new THREE.CylinderGeometry(.68,.81,.82,8)), '#4d6786',[.37,h+.56,.75]);
-        model(group,customGeo(new THREE.CylinderGeometry(.75,.75,.07,8)),place.color,[.37,h+.66,.75],[1,1,1],true);
-        block(group,'#6a8892',0,h+.25,0,w+.27,.19,d+.34);
-        antenna(group,place.color,0,h+.34,1.44);
+        model(group,customGeo(new THREE.CylinderGeometry(.68,.81,.82,16)), '#5e7d98',[.37,h+.56,.75]);
+        model(group,customGeo(new THREE.CylinderGeometry(.75,.75,.07,24)),place.color,[.37,h+.66,.75],[1,1,1],true);
+        props.slab(group,'#c9d6dc',0,1.2,0,w+.12,.12,d+.12,.85);
+        antenna(group,place.color,-.8,h+.2,-.9);
         break;
     }
   }
@@ -432,11 +440,7 @@ export function makeArt() {
     block(group,color,x,y+1.36,z,.16,.12,.16,true);
   }
   function streetLamp(parent,x,z,color,side = 1) {
-    block(parent,'#3c415a',x,1.23,z,.11,2.45,.12);
-    block(parent,'#77768c',x,.18,z,.20,.32,.20);
-    block(parent,'#3c415a',x+side*.27,2.39,z,.66,.097,.13);
-    block(parent,color,x+side*.55,2.34,z,.33,.057,.18,true);
-    glow(parent,color,x+side*.52,z,4.9,.30);
+    props.lamp(parent,x,z,color,side);
   }
   function street(parent) {
     const [w,d] = district.bounds.map(value => value * 2);
@@ -455,75 +459,79 @@ export function makeArt() {
       [14.65,7.08,'#623953'],[16.73,4.52,'#3d6768']];
     for (const [x,z,color] of reflections) {
       for(let i=0;i<5;i++) {
-        const patch=block(parent,color,x+(i%2)*.24,.116+i*.001,z+i*.25,.30+(i%3)*.31,.01,.085,true);
+        const patch=props.pill(parent,color,x+(i%2)*.24,.116+i*.001,z+i*.25,.30+(i%3)*.31,.01,.085,true);
         patch.rotation.y=(i-2)*.06;
       }
     }
     for (const side of [-1,1]) {
       for (const row of [-1,1]) {
         const cx=side*(side>0 ? 8.7 : 10.7);
-        block(parent,pavement,cx,.043,row*7.55,side>0 ? 12.3 : 16.15,.085,9.95);
+        props.slab(parent,'#5a5670',cx,.043,row*7.55,side>0 ? 12.3 : 16.15,.085,9.95,.04);
         groundSurface(parent,'paving',cx,row*7.55,side>0 ? 12.3 : 16.15,9.95,.087);
-        block(parent,'#827187',cx,.052,row*2.59,side>0 ? 12.3 : 16.15,.10,.09);
-        for(let i=0;i<5;i++) block(parent,'#555065',side*(3.34+i*1.78),.09,row*2.98,1.52,.01,.065);
+        props.slab(parent,'#b9a8bc',cx,.06,row*2.59,side>0 ? 12.3 : 16.15,.1,.12,.05);
+        for(let i=0;i<5;i++) props.pill(parent,'#e9e0ee',side*(3.34+i*1.78),.09,row*2.98,1.52,.012,.07);
       }
-      for(let n=0;n<10;n++) block(parent,n%2 ? '#6a536f' : '#7c5d77',side*(3.21+n*1.16),.029,.04,.52,.015,.05);
+      for(let n=0;n<10;n++) props.pill(parent,'#e8c9a0',side*(3.21+n*1.16),.029,.04,.52,.012,.06);
       for(let i=0;i<6;i++) {
-        block(parent,'#968194',side*2.83,.03,-1.52+i*.59,.75,.012,.28);
-        block(parent,'#968194',-1.52+i*.59,.03,side*2.83,.28,.012,.75);
+        props.pill(parent,'#ece4f0',side*2.83,.03,-1.52+i*.59,.75,.012,.28);
+        props.pill(parent,'#ece4f0',-1.52+i*.59,.03,side*2.83,.28,.012,.75);
       }
     }
+    // Round bollards with little lit caps where the side streets meet the square.
     for(const side of [-1,1]) {
       for(const z of [-12.5,12.5]) {
         for(let i=0;i<4;i++) {
           const x=side*(2.04+i*.52);
-          block(parent,'#323244',x,.30,z,.11,.59,.13);
-          block(parent,'#ffae70',x,.53,z,.105,.08,.14,true);
+          props.post(parent,'#4a4862',x,0,z,.07,.52);
+          model(parent,props.ball,'#ffae70',[x,.56,z],[.085,.085,.085],true);
         }
       }
     }
+    // The north gate: a neon arch over the road instead of a signboard.
     for(const side of [-1,1]) {
-      block(parent,'#55526a',side*2.65,2.48,-9.7,.15,4.96,.20);
-      block(parent,'#ac7a74',side*2.65,2.23,-9.7,.18,.80,.23,true);
-      glow(parent,'#8ddfee',side*2.6,-9.7,5,.37);
+      props.post(parent,'#4e4a68',side*2.65,0,-9.7,.17,2.5);
+      props.post(parent,'#6a6488',side*2.65,0,-9.7,.26,.3);
+      glow(parent,side<0?'#ff8fc4':'#8ddfee',side*2.6,-9.7,5,.37);
     }
-    block(parent,'#303044',0,4.91,-9.7,5.46,.18,.25);
-    sign(parent,'NEON WARD','NIGHT TRANSIT', '#9ce5e9',0,4.58,-9.54,4.8,1.02);
+    const arch=customGeo(new THREE.TorusGeometry(2.65,.15,10,48,Math.PI));
+    model(parent,arch,'#4e4a68',[0,2.5,-9.7]);
+    model(parent,customGeo(new THREE.TorusGeometry(2.65,.05,8,48,Math.PI)),'#ff8fc4',[0,2.5,-9.54],[1,1,1],true);
+    model(parent,customGeo(new THREE.TorusGeometry(2.42,.035,8,48,Math.PI)),'#8ddfee',[0,2.5,-9.54],[1,1,1],true);
     for (const [x,z,c,s] of [[-15,-2.8,'#ff91a8',1],[-4.2,-2.7,'#67dffe',1],
       [4.15,-2.72,'#a9a2ff',-1],[13.35,-2.7,'#a9a2ff',-1],[-13.6,2.76,'#ffae6c',1],
       [-4.1,2.75,'#ffae6c',1],[4.1,2.74,'#ff759c',-1],[13.62,3.22,'#76e3d1',-1]]) streetLamp(parent,x,z,c,s);
+    // Vending machines, rounded off.
     for (const [x,z,c] of [[-4.3,5,'#ff9956'],[4,5.8,'#ff7fa4'],[-4.1,-5.6,'#7de4f7'],[4.1,-8.4,'#b599ff'],[15.8,9,'#61dfc6']]) {
-      block(parent,'#29263a',x,.49,z,.72,.90,.47);
-      block(parent,'#47415d',x,.74,z+.25,.57,.34,.13);
-      block(parent,c,x,.75,z+.33,.39,.17,.026,true);
-      block(parent,'#53445b',x,.27,z+.25,.23,.06,.09);
+      props.slab(parent,'#3a3652',x,.5,z,.72,1.0,.5,.1);
+      props.slab(parent,'#5a5478',x,.76,z+.24,.56,.36,.06,.04);
+      props.pill(parent,c,x,.76,z+.28,.42,.2,.02,true);
+      props.pill(parent,c,x,1.02,z+.26,.6,.05,.04,true);
     }
-    for (const [x,z] of [[-18.75,4.1],[-17,-7],[5,10.8],[5.1,-10.6],[16.5,8.7],[-4.1,9.6]]) {
-      block(parent,'#524458',x,.25,z,.94,.42,.97);
-      model(parent,customGeo(new THREE.CylinderGeometry(.067,.11,.82,5)),'#79586e',[x,.76,z]);
-      model(parent,customGeo(new THREE.IcosahedronGeometry(.54,0)),'#73558f',[x,1.33,z],[1,1.18,.95]);
-      model(parent,customGeo(new THREE.IcosahedronGeometry(.38,0)),'#89608f',[x+.28,1.46,z-.07]);
-    }
+    // Street trees, palms, planters and benches.
+    [[-18.75,4.1],[-17,-7],[5,10.8],[5.1,-10.6],[16.5,8.7],[-4.1,9.6]].forEach(([x,z],i) => props.tree(parent,x,z,1,i));
+    for (const [x,z,s,l] of [[-5.3,-3.75,1.05,.4],[3.2,-3.85,1,2.2],[-3.7,6.0,.95,1.3],[3.7,6.3,1.1,3.8],[-19.2,-3.5,1.15,.9],[13.9,-3.85,.95,2.8]]) props.palm(parent,x,z,s,l);
+    props.planter(parent,-13.2,-3.8,1.6,.42,'#ff9bd2');
+    props.planter(parent,5.4,-4.12,1.4,.42,'#ffd36b');
+    props.planter(parent,-5.45,9.3,.45,1.3,'#8ddfee');
+    props.bench(parent,-7.7,-3.65,0,'#d79a72');
+    props.bench(parent,11.4,-3.9,0,'#8fb6cf');
+    props.bench(parent,-8.2,4.05,Math.PI,'#c48fbe');
+    props.bench(parent,7.6,4.35,Math.PI,'#d79a72');
     for(const [x,z] of [[-16,1.02],[10.35,-.95],[-5.6,1.43],[12.5,10.45]]) {
-      block(parent,'#504661',x,.026,z,.75,.019,.52);
-      for(let i=0;i<4;i++) block(parent,'#201e30',x-.25+i*.16,.04,z,.05,.018,.39);
+      model(parent,props.cylinder,'#504661',[x,.026,z],[.36,.02,.36]);
+      model(parent,props.cylinder,'#2a2840',[x,.034,z],[.28,.01,.28]);
     }
-    for (const [x,z,c] of [[-7.8,1.32,'#84599c'],[11.8,-1.4,'#616b9d'],[1.37,-8.75,'#756180']]) {
-      block(parent,'#1d1b2c',x,.22,z,2.11,.35,.88);
-      block(parent,c,x,.37,z,2.11,.39,.88);
-      block(parent,'#4e647e',x-.23,.62,z,.98,.32,.71);
-      block(parent,'#ffbe8b',x+.96,.32,z,.07,.17,.61,true);
-      block(parent,'#ed5773',x-1.03,.29,z,.05,.16,.60,true);
-      glow(parent,c,x,z,3.7,.26);
+    for (const [x,z,c,r] of [[-7.8,1.32,'#e98aa8',0],[11.8,-1.4,'#7fb2d8',Math.PI],[1.37,-8.75,'#f2c46d',0]]) {
+      props.car(parent,x,z,c,r);
+      glow(parent,c,x,z,3.4,.2);
     }
+    // Fairy lights strung between posts over the west side street.
     for (const [x,z] of [[-15.8,-3.2],[-5,-3.2],[-5,3.3],[12.5,-3.2]]) {
-      block(parent,'#3d3853',x,2.00,z,.085,4,.09);
-      block(parent,'#84718c',x,3.89,z,.22,.10,.22);
+      props.post(parent,'#4e4a68',x,0,z,.06,3.9);
+      model(parent,props.ball,'#ffd59c',[x,3.95,z],[.1,.1,.1],true);
     }
-    for(const offset of [-.18,0,.18]) {
-      const a=[-15.8,3.90,-3.2+offset], b=[-10.4,3.19,-3.2+offset], c=[-5,3.90,-3.2+offset];
-      rod(parent,'#26223c',a,b); rod(parent,'#26223c',b,c);
-    }
+    props.stringLights(parent,[-15.8,3.85,-3.2],[-10.4,3.85,-3.2],['#ffd59c','#ff8fc4','#8ddfee']);
+    props.stringLights(parent,[-10.4,3.85,-3.2],[-5,3.85,-3.2],['#ffd59c','#ff8fc4','#8ddfee']);
   }
   const gardenLeaves=customGeo(new THREE.IcosahedronGeometry(1,0));
   function garden(items, slot) {
@@ -664,32 +672,41 @@ export function makeArt() {
     return {group,oars};
   }
   // avoid: rectangles (districts Rocky has opened) the distant skyline must not stand in.
+  // Distant towers in a few soft silhouettes: rounded slabs, round towers, stepped tops and spires, with lit window strips.
   function skyline(parent, avoid = []) {
     const clash=(x,z,w,d)=>avoid.some(([l,t,r,b])=>x+w/2>l-2 && x-w/2<r+2 && z+d/2>t-2 && z-d/2<b+2);
     let seed=27;
     const rand=() => { seed=(Math.imul(seed,1664525)+1013904223)>>>0; return seed/4294967296; };
-    const distant = ['#23203a','#292642','#302b4b','#25223b'];
+    const distant = ['#2d3052','#35355c','#3b3866','#2f3658'];
+    const strips = ['#ffcf9e','#9be0df','#c7a6ff','#ff9bd2'];
+    const tower = (x,z,width,deep,h,i) => {
+      const color = distant[i%4], y0 = -3;
+      const kind = i % 4;
+      if (kind === 1) props.post(parent,color,x,y0,z,width/2,h);
+      else props.slab(parent,color,x,y0+h/2,z,width,h,deep,Math.min(.7,width*.25));
+      if (kind === 2) props.slab(parent,tone(color,.12),x,y0+h+.6,z,width*.6,1.2,deep*.6,.3);
+      if (kind === 3) {
+        model(parent,props.cone,color,[x,y0+h+1.1,z],[width*.25,2.2,width*.25]);
+        model(parent,props.ball,'#ff5d7a',[x,y0+h+2.3,z],[.12,.12,.12],true);
+      }
+      const front = kind === 1 ? width/2 : deep/2;
+      for (let floor=1;floor<h-2;floor+=1.3) {
+        if((i%2===0 || rand()>.45)) props.pill(parent,strips[(i+Math.floor(floor))%4],x,y0+floor+1,z+front+.03,width*.5,.09,.04,true);
+      }
+    };
     for (let i=0;i<36;i++) {
       const x=-56+i*3.16+(rand()-.5)*1.2;
       const depth=-21-rand()*18;
       const h=5+rand()*11;
       const width=1.8+rand()*2.45;
       const deep=2.4+rand()*2.8;
-      const skip=clash(x,depth,width,deep);
-      if(!skip) block(parent,distant[i%4],x,h/2-3,depth,width,h,deep);
-      for (let floor=1;floor<h-2;floor+=1.3) {
-        if((i%2===0 || rand()>.45) && !skip) block(parent,i%5===0?'#49395f':'#373151',x,floor-2,depth+2.62,width*.55,.10,.04,true);
-      }
+      if(!clash(x,depth,width,deep)) tower(x,depth,width,deep,h,i);
     }
     for (let i=0;i<11;i++) {
       const z=-17+i*3.5;
       const h=5+rand()*8;
       const x=-25-rand()*5;
-      if(!clash(x,z,3.8,3.2)) block(parent,distant[i%4],x,h/2-3,z,3.8,h,3.2);
-    }
-    for(let i=0;i<22;i++) {
-      const x=-42+rand()*83, y=6+rand()*14, z=-40-rand()*13;
-      block(parent,i%4===0?'#ac6a91':'#656080',x,y,z,.05,.055,.05,true);
+      if(!clash(x,z,3.8,3.2)) tower(x,z,3.4,3.2,h,i+1);
     }
   }
   function light(scene) {
@@ -699,6 +716,7 @@ export function makeArt() {
     const rim = new THREE.DirectionalLight('#9285ff',.9);
     rim.position.set(2,8,-12);
     scene.add(fill,key,rim);
+    scene.userData.lights = { fill, key, rim };
   }
   function bake(root) {
     root.updateMatrixWorld(true);
@@ -746,6 +764,8 @@ export function makeArt() {
     kennel(set);
     scene.userData.home = home;
     scene.userData.wall = wallScreens;
+    scene.userData.set = set;
+    scene.userData.keepLit = [home?.lights, wallScreens?.board?.material, wallScreens?.gallery?.material].filter(Boolean);
     lampLight(scene,-9.7,2.3,-3.0,'#64e8fc',13,13);
     lampLight(scene,9.5,2.4,2.7,'#f697aa',12,14);
     lampLight(scene,0,5.2,-4,'#88b8ec',7.0,12);
@@ -770,6 +790,7 @@ export function makeArt() {
     scene.userData.skyline?.removeFromParent();
     scene.userData.skyline = sky;
     scene.add(sky, group);
+    scene.userData.grown = [group];
     if (previous) {
       previous.group.removeFromParent();
       for (const [key, m] of materials) if (previous.m.has(m)) { m.dispose(); materials.delete(key); }
