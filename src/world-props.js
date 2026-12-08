@@ -70,7 +70,8 @@ export function makeProps({ model, material, customGeo, useTexture, own, glow })
   let seed = 11;
   const rand = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
   // A faceted low-poly tree: angular trunk, stacked icosahedron canopy, a few glowing leaf shards.
-  function tree(parent, x, z, scale = 1, tint = 0) {
+  // pad: false leaves out the glow pool underneath (callers batching many trees draw their pools together).
+  function tree(parent, x, z, scale = 1, tint = 0, pad = true) {
     const s = scale;
     slab(parent, '#2a2b3d', x, .2, z, .9 * s, .4, .9 * s, .2);
     pill(parent, '#3d7a3a', x, .41, z, .8 * s, .03, .8 * s);
@@ -86,7 +87,7 @@ export function makeProps({ model, material, customGeo, useTexture, own, glow })
       const a = tint * 1.7 + i * 1.05;
       model(parent, octa, glowLeaf[(tint + i) % 3], [x + Math.cos(a) * .6 * s, 1.5 * s + (i % 3) * .3 * s, z + Math.sin(a) * .6 * s], [.1, .15, .1], true);
     }
-    glow(parent, glowLeaf[tint % 3], x, z, 2.6 * s, .22, .11);
+    if (pad) glow(parent, glowLeaf[tint % 3], x, z, 2.6 * s, .22, .11);
   }
   // A clipped hedge with leafy clumps breaking up its top.
   function hedge(parent, x, z, w, d, rotation = 0) {

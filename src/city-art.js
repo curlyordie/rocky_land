@@ -5,6 +5,7 @@ import { drawDistrict, rockyBuilding } from './city-growth-art.js';
 import { makeShelfKit } from './shelf-art.js';
 import { stockInterior, stockMarketFront } from './shelf-layouts.js';
 import { makeProps } from './world-props.js';
+import { drawLand } from './terrain-art.js';
 import { venueLayout } from './venues.js';
 import { district, kennel as kennelSpot, landmarks, pet, rocky, wallLayout } from './world-config.js';
 
@@ -13,7 +14,6 @@ const circle = new THREE.CircleGeometry(1, 32);
 const plane = new THREE.PlaneGeometry(1, 1);
 const ink = '#17172b';
 const pavement = '#424254';
-const lakeRect = [11.7,-25.15,33.3,-11.3];
 const windowColors = ['#ffcba4', '#ae9acb', '#9be0df', '#515776'];
 
 export function makeArt() {
@@ -514,105 +514,70 @@ export function makeArt() {
   function streetLamp(parent,x,z,color,side = 1) {
     props.lamp(parent,x,z,color,side);
   }
+  // The town centre: the crossroads of the avenue and Lake Road, pavements, verges, lamps and street life.
+  // Roads, the paved core and the ground itself are drawn by drawLand.
   function street(parent) {
-    const [w,d] = district.bounds.map(value => value * 2);
-    block(parent,'#100f20',0,-.53,0,w+.75,.97,d+.75);
-    block(parent,'#4d4362',0,-.15,0,w+.82,.12,d+.83);
-    block(parent,'#29283c',0,-.10,0,w,.20,d);
-    block(parent,'#665378',0,-.09,d/2+.28,w+.40,.055,.07,true);
-    block(parent,'#504067',w/2+.27,-.09,0,.08,.055,d+.40,true);
-    groundSurface(parent,'asphalt',0,0,w,d,.014);
-    groundSurface(parent,'asphalt',0,-18.4,4.7,11.0,-.01);
-    groundSurface(parent,'asphalt',0,18.15,4.7,10.1,-.01);
-    groundSurface(parent,'asphalt',-24.4,0,10,4.8,-.01);
-    groundSurface(parent,'asphalt',24.45,0,10,4.8,-.01);
-    // Muted, broken reflections on the asphalt beneath the storefronts.
-    const reflections=[[-11,-1.62,'#38586d'],[8.3,-1.5,'#514477'],[-4.25,5.6,'#624951'],
-      [14.65,7.08,'#623953'],[16.73,4.52,'#3d6768']];
-    for (const [x,z,color] of reflections) {
-      for(let i=0;i<5;i++) {
-        const patch=props.pill(parent,color,x+(i%2)*.24,.116+i*.001,z+i*.25,.30+(i%3)*.31,.01,.085,true);
-        patch.rotation.y=(i-2)*.06;
-      }
-    }
-    for (const side of [-1,1]) {
-      for (const row of [-1,1]) {
-        const cx=side*(side>0 ? 8.7 : 10.7);
-        props.slab(parent,'#5a5670',cx,.043,row*7.55,side>0 ? 12.3 : 16.15,.085,9.95,.04);
-        groundSurface(parent,'paving',cx,row*7.55,side>0 ? 12.3 : 16.15,9.95,.087);
-        props.slab(parent,'#b9a8bc',cx,.06,row*2.59,side>0 ? 12.3 : 16.15,.1,.12,.05);
-        for(let i=0;i<5;i++) props.pill(parent,'#e9e0ee',side*(3.34+i*1.78),.09,row*2.98,1.52,.012,.07);
-      }
-      for(let n=0;n<10;n++) props.pill(parent,'#5ce1ff',side*(3.21+n*1.16),.029,.04,.6,.012,.05,true);
-      for(let i=0;i<6;i++) {
-        props.pill(parent,'#ece4f0',side*2.83,.03,-1.52+i*.59,.75,.012,.28);
-        props.pill(parent,'#ece4f0',-1.52+i*.59,.03,side*2.83,.28,.012,.75);
-      }
-    }
-    // Hex bollards with lit caps where the side streets meet the square.
-    for(const side of [-1,1]) {
-      for(const z of [-12.5,12.5]) {
-        for(let i=0;i<4;i++) {
-          const x=side*(2.04+i*.52);
-          props.post(parent,'#2a2b3d',x,0,z,.08,.52);
-          props.post(parent,'#ffae70',x,.52,z,.085,.05,true);
-        }
-      }
-    }
-    // The north gate: an angular neon portal over the road.
-    const gate=[[-2.65,0],[-2.65,3.7],[-1.75,4.6],[1.75,4.6],[2.65,3.7],[2.65,0]];
-    for(let i=0;i<gate.length-1;i++) {
-      const [ax,ay]=gate[i], [bx,by]=gate[i+1];
-      props.tube(parent,'#2a2b3d',[ax,ay,-9.7],[bx,by,-9.7],.34);
-      props.tube(parent,'#ff4fd8',[ax,ay,-9.5],[bx,by,-9.5],.06);
-      props.tube(parent,'#5ce1ff',[ax*.9,ay*.94,-9.5],[bx*.9,by*.94,-9.5],.035);
-    }
-    for(const side of [-1,1]) glow(parent,side<0?'#ff4fd8':'#5ce1ff',side*2.6,-9.7,5,.37);
-    for (const [x,z,c,s] of [[-15,-2.8,'#ff91a8',1],[-4.2,-2.7,'#67dffe',1],
-      [4.15,-2.72,'#a9a2ff',-1],[13.35,-2.7,'#a9a2ff',-1],[-13.6,2.76,'#ffae6c',1],
-      [-4.1,2.75,'#ffae6c',1],[4.1,2.74,'#ff759c',-1],[13.62,3.22,'#76e3d1',-1]]) streetLamp(parent,x,z,c,s);
-    // Vending machines.
-    for (const [x,z,c] of [[-4.3,5,'#ff9956'],[4,5.8,'#ff7fa4'],[-4.1,-5.6,'#7de4f7'],[4.1,-8.4,'#b599ff'],[15.8,9,'#61dfc6']]) {
-      block(parent,'#1d1e2e',x,.55,z,.74,1.1,.52);
-      block(parent,'#2f3150',x,.78,z+.25,.58,.4,.04);
-      block(parent,c,x,.78,z+.28,.46,.24,.02,true);
-      block(parent,c,x,1.12,z+.27,.74,.05,.03,true);
-    }
-    // Grass verges along the kerbs, broken at crossings and doorways, with trees and palms in them.
-    for (const [a,b,z] of [[-18.6,-12.2,-3.0],[-8.9,-3.5,-3.0],[3.5,7.1,-3.0],[9.9,13.3,-3.0],
-      [-18.6,-3.5,3.0],[3.5,14.7,3.0]]) props.grass(parent,(a+b)/2,z,b-a,.75,.1,Math.round((b-a)*7));
-    for (const [x,z,s] of [[-16.5,-3.0,1.1],[-7.0,-3.0,1],[5.6,-3.0,1.05],[11.9,-3.0,.95],[-16.2,3.0,1],[-9.4,3.0,1.15],[6.4,3.0,1],[11.2,3.0,1.1]])
+    // Grass verges with trees along the avenue pavements, broken at doorways and the crossroads.
+    for (const [a,b,z] of [[-15.6,-15.0,-4.5],[-5.4,-3.4,-4.5],[3.3,4.2,-4.5],[14.4,15.2,-4.5],[20.4,21.4,-4.5],
+      [-15.6,-15.0,4.5],[-5.6,-3.4,4.5],[3.3,4.0,4.5],[13.2,15.4,4.5],[19.8,21.4,4.5]]) props.grass(parent,(a+b)/2,z,b-a+.6,.7,.1,8);
+    for (const [x,z,s] of [[-15.3,-4.5,1.05],[-4.4,-4.5,1],[14.8,-4.5,.95],[20.9,-4.5,1],[-15.3,4.5,1],[-4.5,4.5,1.1],[14.3,4.5,1],[20.6,4.5,1.05]])
       props.tree(parent,x,z,s,Math.round(x*3)&7);
-    [[-18.75,4.1],[-17,-7],[5,10.8],[5.1,-10.6],[16.5,8.7],[-4.1,9.6]].forEach(([x,z],i) => props.tree(parent,x,z,1.1,i));
-    for (const [x,z,s,l] of [[-5.3,-3.75,1.1,.4],[3.2,-3.85,1.05,2.2],[-3.7,6.0,1,1.3],[3.7,6.3,1.15,3.8],[-19.2,-3.5,1.2,.9],[13.9,-3.85,1,2.8]]) props.palm(parent,x,z,s,l);
-    // Hedges hugging the building fronts.
-    for (const [x,z,w] of [[-13.6,-4.35,2.0],[-7.4,-4.35,1.8],[11.9,-4.65,2.6],[11.1,4.6,3.4],[-12.0,4.25,3.6]]) props.hedge(parent,x,z,w,.45);
-    // Flower beds by the chalk wall and at the quiet end of the ward.
-    props.flowers(parent,7.2,11.6,2.6,1.1);
-    props.flowers(parent,-7.6,11.7,2.4,1.0,['#ffd23f','#ff4fd8','#5ce1ff']);
-    props.flowers(parent,-4.4,-10.6,1.8,2.2,['#ff4f8b','#ffd23f']);
-    props.planter(parent,-13.2,-3.8,1.6,.42,'#ff4f8b');
-    props.planter(parent,5.4,-4.12,1.4,.42,'#ffd23f');
-    props.planter(parent,-5.45,9.3,.45,1.3,'#5ce1ff');
-    props.bench(parent,-7.7,-3.65,0,'#ff4fd8');
-    props.bench(parent,11.4,-3.9,0,'#5ce1ff');
-    props.bench(parent,-8.2,4.05,Math.PI,'#ffd23f');
-    props.bench(parent,7.6,4.35,Math.PI,'#ff4fd8');
-    for(const [x,z] of [[-16,1.02],[10.35,-.95],[-5.6,1.43],[12.5,10.45]]) {
-      props.post(parent,'#3a3c55',x,0,z,.36,.03);
-      props.post(parent,'#1d1e2e',x,.02,z,.28,.02);
+    for (const [x,z,s,l] of [[-3.0,-6.0,1.05,.4],[3.2,-12.2,1.05,2.2],[-3.1,-12.2,1,1.3],[3.0,6.0,1.1,3.8]]) props.palm(parent,x,z,s,l);
+    props.hedge(parent,-3.2,-9.0,.5,3.6);
+    props.hedge(parent,3.2,-9.0,.5,3.6);
+    props.planter(parent,-13.6,-3.95,1.6,.42,'#ff4f8b');
+    props.planter(parent,5.0,-3.95,1.4,.42,'#ffd23f');
+    props.planter(parent,12.4,3.95,1.4,.42,'#5ce1ff');
+    props.bench(parent,-7.0,-4.0,Math.PI,'#ff4fd8');
+    props.bench(parent,12.6,-4.0,Math.PI,'#5ce1ff');
+    props.bench(parent,-6.6,4.0,0,'#ffd23f');
+    props.bench(parent,4.9,4.0,0,'#ff4fd8');
+    // Zebra crossings on all four arms of the crossroads.
+    for (const side of [-1,1]) for(let i=0;i<6;i++) {
+      props.pill(parent,'#ece4f0',side*3.3,.075,-1.52+i*.59,.75,.012,.28);
+      props.pill(parent,'#ece4f0',-1.52+i*.59,.075,side*3.1,.28,.012,.75);
     }
-    for (const [x,z,c,r] of [[-7.8,1.32,'#ff2f6d',0],[11.8,-1.4,'#2a6cff',Math.PI],[1.37,-8.75,'#ffd23f',0]]) {
+    for (let n=0;n<14;n++) for (const side of [-1,1]) props.pill(parent,'#5ce1ff',side*(4.4+n*1.25),.07,0,.6,.012,.05,true);
+    // Kerbside parking along the avenue.
+    for (const [x,z,c,r] of [[-12.5,1.55,'#ff2f6d',0],[11.8,-1.55,'#2a6cff',Math.PI],[19.5,1.55,'#ffd23f',0]]) {
       props.car(parent,x,z,c,r);
       glow(parent,c,x,z,3.4,.2);
     }
-    // Fairy lights strung between posts over the west side street.
-    for (const [x,z] of [[-15.8,-3.2],[-5,-3.2],[-5,3.3],[12.5,-3.2]]) {
+    // Vending machines tucked against the shop walls.
+    for (const [x,z,c,r] of [[-5.3,-5.3,'#7de4f7',Math.PI],[13.8,-5.3,'#b599ff',Math.PI],[-5.6,5.4,'#ff9956',0],[14.2,5.4,'#61dfc6',0]]) {
+      const g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=r; parent.add(g);
+      block(g,'#1d1e2e',0,.55,0,.74,1.1,.52);
+      block(g,'#2f3150',0,.78,.25,.58,.4,.04);
+      block(g,c,0,.78,.28,.46,.24,.02,true);
+      block(g,c,0,1.12,.27,.74,.05,.03,true);
+    }
+    for (const [x,z,c,s] of [[-13.8,-3.4,'#ff91a8',1],[-2.9,-3.4,'#67dffe',1],[2.9,-3.4,'#a9a2ff',-1],[16.2,-3.4,'#a9a2ff',-1],
+      [-14.2,3.4,'#ffae6c',1],[-2.9,3.4,'#ffae6c',1],[2.9,3.4,'#ff759c',-1],[21.2,3.4,'#76e3d1',-1],
+      [-2.9,-13.6,'#67dffe',1],[2.9,-19.5,'#a9a2ff',-1],[-2.9,9.6,'#ffd28c',1],[2.9,9.6,'#ff91a8',-1],
+      [-21,-3.2,'#76e3d1',1],[-27,3.2,'#ffae6c',-1],[25.5,-3.2,'#67dffe',1],[36,3.2,'#a9a2ff',-1],[42,-3.2,'#ff91a8',1],[-40,-3.2,'#76e3d1',1],[-46,3.2,'#ff759c',-1]]) streetLamp(parent,x,z,c,s);
+    // The north gate: an angular neon portal over Lake Road where it leaves the centre.
+    const gate=[[-2.65,0],[-2.65,3.7],[-1.75,4.6],[1.75,4.6],[2.65,3.7],[2.65,0]];
+    for(let i=0;i<gate.length-1;i++) {
+      const [ax,ay]=gate[i], [bx,by]=gate[i+1];
+      props.tube(parent,'#2a2b3d',[ax,ay,-13.2],[bx,by,-13.2],.34);
+      props.tube(parent,'#ff4fd8',[ax,ay,-13.0],[bx,by,-13.0],.06);
+      props.tube(parent,'#5ce1ff',[ax*.9,ay*.94,-13.0],[bx*.9,by*.94,-13.0],.035);
+    }
+    for(const side of [-1,1]) glow(parent,side<0?'#ff4fd8':'#5ce1ff',side*2.6,-13.2,5,.37);
+    // Fairy lights over the west end of the avenue.
+    for (const [x,z] of [[-15.8,-3.6],[-5,-3.6],[-5,3.6],[-15.8,3.6]]) {
       props.post(parent,'#2a2b3d',x,0,z,.07,3.9);
       props.post(parent,'#ffd59c',x,3.9,z,.09,.08,true);
     }
-    props.stringLights(parent,[-15.8,3.85,-3.2],[-10.4,3.85,-3.2],['#ffd59c','#ff8fc4','#8ddfee']);
-    props.stringLights(parent,[-10.4,3.85,-3.2],[-5,3.85,-3.2],['#ffd59c','#ff8fc4','#8ddfee']);
+    props.stringLights(parent,[-15.8,3.85,-3.6],[-10.4,3.85,3.6],['#ffd59c','#ff8fc4','#8ddfee']);
+    props.stringLights(parent,[-10.4,3.85,-3.6],[-5,3.85,3.6],['#ffd59c','#ff8fc4','#8ddfee']);
+    // Wall Square: paving, planters, trees and benches around the chalk wall.
+    groundSurface(parent,'paving',0,16.4,16,11.6,.04);
+    for (const sx of [-1,1]) {
+      props.tree(parent,sx*6.8,12.4,1.05,sx>0?2:4);
+      props.tree(parent,sx*6.8,19.6,1,sx>0?1:3);
+      props.planter(parent,sx*6.6,16,.45,2.2,sx>0?'#ff4fd8':'#5ce1ff');
+    }
   }
   const gardenLeaves=customGeo(new THREE.IcosahedronGeometry(1,0));
   function garden(items, slot) {
@@ -645,82 +610,6 @@ export function makeArt() {
     return group;
   }
 
-  function lakeside(parent) {
-    block(parent,'#48495d',0,-.14,-12.4,38.8,.41,2.24);
-    groundSurface(parent,'paving',0,-12.4,38.8,2.24,.070);
-    for(const side of [-1,1]) {
-      block(parent,'#4e5265',side*10.50,.20,-13.36,18.05,.49,.25);
-      for(let i=0;i<22;i++) {
-        const x=side*(1.71+i*.78);
-        block(parent,i%3===0?'#747281':'#555671',x,.28,-13.41,.77,.22,.30);
-        if(i%3===0) for(let r=0;r<4;r++) {
-          const blade=block(parent,r%2?'#507373':'#3b565e',x+r*.061,.36+r*.04,-13.75,.036,.47+r*.09,.036);
-          blade.rotation.z=side*(-.19+r*.075);
-        }
-      }
-    }
-    for(let plank=0;plank<19;plank++){
-      block(parent,['#6a5a58','#75645e','#625454'][plank%3],0,.047,-13.23-plank*.274,2.88,.112,.25);
-    }
-    for(const z of [-13.15,-15.1,-17.12,-18.19]) for(const x of [-1.32,1.32]) {
-      block(parent,'#494558',x,.39,z,.135,1.05,.15);
-      block(parent,'#caa886',x,.94,z,.19,.11,.19);
-      if(z===-15.1 || z===-18.19) {
-        block(parent,x<0?'#ffc38e':'#86e4ea',x,1.034,z,.13,.071,.13,true);
-        glow(parent,x<0?'#ffc38e':'#74d5e1',x,z,2.6,.39,.115);
-      }
-    }
-    for(const side of [-1,1]) {
-      block(parent,'#596071',side*2.21,1.19,-12.76,.13,2.42,.15);
-    }
-    sign(parent,'MERCURY LAKE','NORTH PIER','#8be0df',0,2.01,-12.72,4.56,1);
-    for(let i=0;i<17;i++) {
-      const x=-19+i*2.35;
-      const h=2.0+(i*9%11)*.37;
-      model(parent,customGeo(new THREE.ConeGeometry(1.26+(i%3)*.48,h,5)),
-        i%2?'#273940':'#303850',[x,h/2-.25,-24.83-(i%3)*.62]);
-      if(i%5===0) {
-        block(parent,'#638082',x,.68,-24.10,.08,1.45,.08);
-        block(parent,'#f3af82',x,1.43,-24.10,.16,.12,.13,true);
-        glow(parent,'#ffc38e',x,-23.65,4.0,.38,-.056);
-      }
-    }
-  }
-  function waterSurface(scene) {
-    const clock={value:0};
-    const material=new THREE.ShaderMaterial({
-      uniforms:{clock},
-      vertexShader:`
-        varying vec3 worldPosition;
-        void main() {
-          worldPosition=(modelMatrix*vec4(position,1.0)).xyz;
-          gl_Position=projectionMatrix*viewMatrix*vec4(worldPosition,1.0);
-        }`,
-      fragmentShader:`
-        varying vec3 worldPosition;
-        uniform float clock;
-        void main() {
-          vec2 q=worldPosition.xz-vec2(22.5,0.);
-          float low=sin(q.x*1.2+q.y*3.8+clock*.82);
-          float current=sin(q.x*.65-q.y*12.0+clock*1.25+low*.78);
-          float grain=sin(q.x*5.6+q.y*26.0+clock*1.7);
-          float broken=.35+.65*pow(sin(q.x*3.1+q.y*7.2+current*1.7)*.5+.5,2.);
-          float light=exp(-abs(q.x+sin(q.y*5.8)*.18)*.51)*exp(-abs(q.y+17.5)*.19);
-          float glow=exp(-abs(q.x-10.)*.63)*exp(-abs(q.y+23.0)*.24);
-          float reflection=pow(clamp((current+grain*.22)*.5+.5,0.,1.),9.)*broken;
-          vec3 water=mix(vec3(.018,.035,.063),vec3(.025,.077,.091),.42+low*.19);
-          water+=vec3(.09,.26,.29)*reflection*(.11+light);
-          water+=vec3(.27,.15,.08)*glow*reflection;
-          gl_FragColor=vec4(water,1.);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }`
-    });
-    materials.set(Symbol(),material);
-    const mesh=model(scene,plane,material,[22.5,-.086,-19.0],[20.5,11.86,1]);
-    mesh.rotation.x=-Math.PI/2;
-    return clock;
-  }
   function rowboat() {
     const group=new THREE.Group();
     const outline=new THREE.Shape();
@@ -776,19 +665,13 @@ export function makeArt() {
         if((i%2===0 || rand()>.45)) props.pill(parent,strips[(i+Math.floor(floor))%4],x,y0+floor+1,z+front+.03,width*.5,.08,.04,true);
       }
     };
-    for (let i=0;i<36;i++) {
-      const x=-56+i*3.16+(rand()-.5)*1.2;
-      const depth=-21-rand()*18;
-      const h=5+rand()*11;
-      const width=1.8+rand()*2.45;
-      const deep=2.4+rand()*2.8;
-      if(!clash(x,depth,width,deep)) tower(x,depth,width,deep,h,i);
-    }
-    for (let i=0;i<11;i++) {
-      const z=-17+i*3.5;
-      const h=5+rand()*8;
-      const x=-25-rand()*5;
-      if(!clash(x,z,3.8,3.2)) tower(x,z,3.4,3.2,h,i+1);
+    // A ring of towers out past the edge of town, so the skyline shows over the rooftops in every direction.
+    for (let i=0;i<54;i++) {
+      const a=i/54*Math.PI*2+(rand()-.5)*.05;
+      const r=74+rand()*12;
+      const x=Math.sin(a)*r, z=-2+Math.cos(a)*r*.9;
+      const h=9+rand()*16;
+      tower(x,z,2.4+rand()*2.6,2.6+rand()*2.8,h,i);
     }
   }
   function light(scene) {
@@ -819,6 +702,22 @@ export function makeArt() {
       }
     }
   }
+  // Many glow pools of one colour as a single instanced mesh (one material, one draw call).
+  function glowBatch(parent, color, spots, opacity = .22) {
+    glow(new THREE.Group(), color, 0, 0, 1, opacity);
+    const m = new THREE.MeshBasicMaterial({ map: glowTexture, color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending });
+    materials.set(Symbol(), m);
+    const geo = customGeo(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
+    const mesh = new THREE.InstancedMesh(geo, m, spots.length);
+    const matrix = new THREE.Matrix4();
+    spots.forEach(([x, y, z, r], i) => mesh.setMatrixAt(i, matrix.makeScale(r, 1, r).setPosition(x, y, z)));
+    mesh.frustumCulled = false;
+    (parent.userData.set ?? parent).add(mesh);
+    return mesh;
+  }
+  const landKit = { model, block, sign, glow, glowBatch, material, customGeo, useTexture, gable, props,
+    own: m => { materials.set(Symbol(), m); return m; },
+    surfaceTexture: kind => kind === 'asphalt' ? (roadTexture ??= groundTexture('asphalt')) : (tileTexture ??= groundTexture('paving')) };
   function city() {
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#202738');
@@ -828,19 +727,11 @@ export function makeArt() {
     scene.add(set);
     const sky = new THREE.Group();
     scene.add(sky);
-    skyline(sky, [lakeRect]);
+    skyline(sky);
     bake(sky);
     scene.userData.skyline = sky;
     street(set);
-    const shore=new THREE.Group();
-    shore.position.x=22.5;
-    shore.scale.x=.53;
-    set.add(shore);
-    lakeside(shore);
-    sign(set,'LAKESIDE','GARDEN','#a5d59d',16.23,.82,-13.18,1.27,.48);
-    block(set,'#555264',15.75,.39,-13.19,.059,.72,.07);
-    block(set,'#555264',16.71,.39,-13.19,.059,.72,.07);
-    scene.userData.waterClock=waterSurface(scene);
+    scene.userData.waterClock=drawLand(landKit,set,scene);
     let home = null;
     Object.entries(landmarks).filter(([,place])=>!place.outdoor).forEach(([id,place],i) => { home = building(set,id,place,i+3) ?? home; });
     kennel(set);
@@ -851,7 +742,7 @@ export function makeArt() {
     scene.userData.keepLit = [home?.lights, wallScreens?.board?.material, wallScreens?.gallery?.material].filter(Boolean);
     lampLight(scene,-9.7,2.3,-3.0,'#64e8fc',13,13);
     lampLight(scene,9.5,2.4,2.7,'#f697aa',12,14);
-    lampLight(scene,0,5.2,-4,'#88b8ec',7.0,12);
+    lampLight(scene,0,5.2,-6,'#88b8ec',7.0,12);
     bake(set);
     return scene;
   }
@@ -869,7 +760,7 @@ export function makeArt() {
     for (const place of places) rockyBuilding(kit, group, place);
     bake(group);
     const sky = new THREE.Group();
-    skyline(sky, [lakeRect,...districts.map(d => d.rect)]);
+    skyline(sky);
     bake(sky);
     scene.userData.skyline?.removeFromParent();
     scene.userData.skyline = sky;

@@ -1,6 +1,9 @@
-export const gardenPlots = [[13.4,-13.03],[15.1,-13.02],[17.2,-13.03],[19.3,-13.05],[24.4,-13.05],[26.2,-13.05],[28.2,-13.05],[30,-13.05]];
-export const dogStops = { wall:[1.5,8.7], garden:[16.9,-12.04], home:[-15.15,5.45], relay:[-7.2,-2.6],
-  pub:[-5.3,5.4], market:[17.6,-4.6], lake:[22,-14.1], university:[8,-3.05], diner:[16.8,5.2] };
+import { lookout as lookoutSpot } from './world-map.js';
+// Rocky's beds in the Lakeside Garden: two rows of four inside the fence.
+export const gardenPlots = [[5,-19.9],[7,-19.9],[9,-19.9],[11,-19.9],[5,-18.1],[7,-18.1],[9,-18.1],[11,-18.1]];
+// Where Ricky goes when he heads somewhere on his own: just off each place's doorstep.
+export const dogStops = { wall:[1.5,18.0], garden:[9.6,-16.2], home:[-23.4,11.9], relay:[-7.2,-3.4],
+  pub:[-7.4,3.6], market:[19.2,-3.4], lake:[21,-23.6], university:[7.6,-3.4], diner:[16.2,3.6], lookout:[lookoutSpot.ricky[0],lookoutSpot.ricky[1]] };
 
 export const WORLD_SLOT_MS = 600000;
 export const STUDY_END = 105;
@@ -12,7 +15,7 @@ export const activityWindows = {
   talkDog: [55,140], walkDog: [52,215], garden: [50,180],
   make: [55,215], compose: [55,180], quiet: [40,175],
   beer: [48,77], coffee: [48,77], water: [48,77],
-  soup: [48,95], burger: [48,95]
+  soup: [48,95], burger: [48,95], lookout: [50,230]
 };
 
 export function activityPhase(action, seconds) {

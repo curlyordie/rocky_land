@@ -245,7 +245,7 @@ function hillAt(x, z) {
 function rimAt(x, z) {
   const [l, t, r, b] = mapBounds;
   const out = Math.max(l + 4 - x, x - (r - 4), t + 4 - z, z - (b - 4), 0);
-  return out * out * .05;
+  return Math.min(4.5, out * out * .035);
 }
 // How strongly the ground is held flat here (0 free, 1 flat), and to what height (always 0: the town is built level).
 function flatness(x, z) {
@@ -350,7 +350,7 @@ export function treeSpots(blocked = () => false) {
   for (const park of parks) {
     if (!park.density) continue;
     const [l, t, r, b] = park.rect;
-    const tries = Math.round((r - l) * (b - t) / 22 * park.density);
+    const tries = Math.round((r - l) * (b - t) / 8 * park.density);
     for (let i = 0; i < tries; i++) {
       const p = [l + rand() * (r - l), t + rand() * (b - t)];
       const kind = rand();
@@ -360,7 +360,7 @@ export function treeSpots(blocked = () => false) {
       let near = false;
       for (const road of roads) if (inBox(road.box, p) && nearestOnLine(road.line, p).distance < road.width / 2 + 1.3) { near = true; break; }
       if (near || districtZones.some(zone => inBox(zone, p, 1)) || inBox(downtown, p, -2)) continue;
-      if (spots.some(s => Math.hypot(s.x - p[0], s.z - p[1]) < 2.4)) continue;
+      if (spots.some(s => Math.hypot(s.x - p[0], s.z - p[1]) < 2.1)) continue;
       spots.push({ x: p[0], z: p[1], scale, kind: kind < .16 ? 'palm' : kind < .27 ? 'bush' : 'tree', tint: Math.floor(rand() * 5) });
     }
   }
