@@ -44,12 +44,12 @@ function Lesson({ item, now = false }) {
   return <article className={'learn-card' + (now ? ' now' : '') + (item.kind === 'skim' ? ' skim' : '')}>
     <header><span>{now ? 'Learning now' : item.kindLabel}{item.place && ` · ${item.place}`}</span><time>{ago(item.at)}</time></header>
     <h3>{item.topic}</h3>
-    <p className="learn-q">“{item.question}”</p>
+    {item.question && <p className="learn-q">“{item.question}”</p>}
     <p>{item.summary}</p>
     {item.reaction && item.kind !== 'skim' && <p className="learn-reaction">{item.reaction}</p>}
     <footer>
       {item.parent && <span><GitBranch size={11}/> from {item.parent}</span>}
-      <span className="learn-sure" title="How sure he is">{Math.round((item.confidence ?? 0) * 100)}% sure</span>
+      {Number.isFinite(item.confidence) && <span className="learn-sure" title="How sure he is">{Math.round(item.confidence * 100)}% sure</span>}
       {item.url && <a href={item.url} target="_blank" rel="noopener noreferrer">{item.source?.split(' · ')[0] ?? 'Source'} <ArrowUpRight size={11}/></a>}
     </footer>
   </article>;
@@ -60,13 +60,13 @@ export function LearningView() {
   if (!data) return <p className="phone-empty">{error ? 'His notebook is out of reach right now.' : 'Opening his notebook…'}</p>;
   const { now, recent, topics, faded, questions, growth, stats } = data;
   const past = recent.filter(item => item.id !== now?.id);
-  if (!recent.length) return <p className="phone-empty">Rocky hasn’t had a learning session yet. He picks his own questions, so give him a bit.</p>;
+  if (!recent.length) return <p className="phone-empty">There are no saved learning notes yet.</p>;
   return <div className="phone-page learning-page">
     {now ? <Lesson item={now} now/> : <section className="learn-idle">
-      <GraduationCap size={16}/><p>Not studying right now. Last session was {recent[0].topic}, {ago(recent[0].at)}.</p>
+      <GraduationCap size={16}/><p>Last entry · {recent[0].topic}, {ago(recent[0].at)}</p>
     </section>}
 
-    <p className="learn-stats">{stats.today} lesson{stats.today === 1 ? '' : 's'} today · {stats.topics} topics · deepest {stats.deepest}</p>
+    {stats.lessons > 0 && <p className="learn-stats">{stats.today} lesson{stats.today === 1 ? '' : 's'} today · {stats.topics} topics · deepest {stats.deepest}</p>}
 
     {growth.length > 0 && <section aria-label="How learning changed him">
       <h3 className="learn-h">How it’s changing him</h3>
@@ -76,19 +76,19 @@ export function LearningView() {
       })}</ul>
     </section>}
 
-    <section aria-label="Recent discoveries">
+    {past.length > 0 && <section aria-label="Recent discoveries">
       <h3 className="learn-h">Recent discoveries</h3>
       <div className="learn-list">{past.slice(0, 6).map(item => <Lesson key={item.id} item={item}/>)}</div>
-    </section>
+    </section>}
 
-    <section aria-label="What he knows">
+    {(topics.length > 0 || faded.length > 0) && <section aria-label="What he knows">
       <h3 className="learn-h">What he knows</h3>
       <ul className="learn-topics">{topics.slice(0, 14).map(topic => <li key={topic.slug}>
         <div><b>{topic.label}</b>{topic.parentLabel && <small><GitBranch size={10}/> {topic.parentLabel}</small>}</div>
         <Depth value={topic.depth}/>
       </li>)}</ul>
       {faded.length > 0 && <p className="learn-faded">Drifted away from: {faded.map(item => item.label).join(', ')}</p>}
-    </section>
+    </section>}
 
     {questions.length > 0 && <section aria-label="Questions he still has">
       <h3 className="learn-h">Still wondering</h3>

@@ -1,19 +1,22 @@
 // Rocky's learning loop: the parts that touch D1, Wikipedia and Workers AI. The pure logic lives in learning-core.js.
 // A session: pick a question himself, read a page about it, distill what he learned (AI when the learning share allows,
 // otherwise for free), save it to his knowledge store, then let it change him.
-import { landmarks } from '../src/world-config.js';
+import { landmarks, cityLocation } from '../src/world-config.js';
+import { STUDY_END, WORLD_SLOT_MS } from '../src/life-world.js';
 import { articleUrl, wikiJson } from './wiki.js';
 import { reserveLookup } from './research.js';
 import { availability, neuronsFor, paused, prepareChatLedger, runModel, structuredValue, totalUsed, validPolicy } from './ai.js';
 import { operator } from './operator.js';
 import { ensureKnowledge, researchStatements } from './memory.js';
 import { interestLabels, noteLearning, hobbies as hobbyDefs } from './interests.js';
+import { recentSessions } from './resident.js';
 import {
   activityFor, chooseCuriosity, decayed, questionQuery, topicLabel, laterSentences, extractLesson, fadedTopics, growFromLesson, kindNames, learnSpot, learningPolicy,
   lessonPrompt, lessonSchema, lessonThought, slugify, validLesson
 } from './learning-core.js';
 
-const SLOT_MS = 600000;
+const SLOT_MS = WORLD_SLOT_MS;
+const RECENT_LIMIT = 16;
 const stamp = slot => new Date(slot * SLOT_MS).toISOString();
 const schema = [
   `CREATE TABLE IF NOT EXISTS rocky_topics (slug TEXT PRIMARY KEY, name TEXT NOT NULL, label TEXT, area TEXT, depth INTEGER NOT NULL DEFAULT 0,
@@ -245,20 +248,15 @@ export async function afterLearning(db, session, slot, now) {
   return notes;
 }
 
-// The public shape of /api/rocky/learning.
-export async function learningProfile(db, now = Date.now()) {
-  const empty = { updatedAt: new Date(now).toISOString(), now: null, recent: [], topics: [], faded: [], questions: [], growth: [], stats: { lessons: 0, today: 0, topics: 0, aiToday: 0, neuronsToday: 0, share: learningPolicy.shareNeurons } };
-  if (!await ensureLearning(db)) return empty;
-  const slotNow = Math.floor(now / SLOT_MS);
-  const [recent, topics, questions, growth, links, counts, latest, spend] = await Promise.all([
-    db.prepare(`SELECT l.*, t.name, t.label, t.depth FROM rocky_learnings l LEFT JOIN rocky_topics t ON t.slug = l.topic ORDER BY l.slot DESC, l.id DESC LIMIT 16`).all(),
+async function learningNotebook(db, slotNow) {
+  const [recent, topics, questions, growth, links, counts, spend] = await Promise.all([
+    db.prepare(`SELECT l.*, t.name, t.label, t.depth FROM rocky_learnings l LEFT JOIN rocky_topics t ON t.slug = l.topic ORDER BY l.slot DESC, l.id DESC LIMIT ?`).bind(RECENT_LIMIT).all(),
     db.prepare('SELECT * FROM rocky_topics ORDER BY last_slot DESC LIMIT 120').all(),
     db.prepare(`SELECT q.question, q.asked_slot, t.label, t.name FROM rocky_questions q LEFT JOIN rocky_topics t ON t.slug = q.topic WHERE q.status = 'open' ORDER BY q.id DESC LIMIT 6`).all(),
     db.prepare('SELECT slot, kind, text FROM rocky_growth ORDER BY slot DESC, id DESC LIMIT 14').all(),
     db.prepare('SELECT a, b FROM rocky_topic_links WHERE a IN (SELECT slug FROM rocky_topics) AND b IN (SELECT slug FROM rocky_topics)').all(),
     db.prepare(`SELECT COUNT(*) AS lessons, SUM(CASE WHEN slot > ? THEN 1 ELSE 0 END) AS today, SUM(CASE WHEN slot > ? AND ai = 1 THEN 1 ELSE 0 END) AS ai_today,
       COUNT(DISTINCT CASE WHEN slot > ? THEN slot END) AS sessions FROM rocky_learnings`).bind(slotNow - 144, slotNow - 144, slotNow - 144).first(),
-    db.prepare('SELECT MAX(slot) AS slot FROM ticks').first().catch(() => null),
     db.prepare("SELECT COALESCE(SUM(reserved),0) AS used FROM chat_usage WHERE utc_day = date('now') AND visitor = ?").bind(learningPolicy.visitor).first().catch(() => null)
   ]);
   const rows = recent.results ?? [];
@@ -269,13 +267,10 @@ export async function learningProfile(db, now = Date.now()) {
     parent: topic.parent, links: (linked.get(topic.slug) ?? []).length, lastAt: stamp(topic.last_slot) }));
   const byStrength = (a, b) => b.strength - a.strength || b.depth - a.depth;
   const names = new Map(all.map(topic => [topic.slug, topic.label]));
-  const shape = row => ({ id: row.id, at: stamp(row.slot), topic: row.label ?? row.name ?? row.topic, depth: row.depth ?? 1, kind: row.kind, kindLabel: kindNames[row.kind] ?? row.kind,
+  const shape = row => ({ id: row.id, slot: row.slot, at: stamp(row.slot), topic: row.label ?? row.name ?? row.topic, depth: row.depth ?? 1, kind: row.kind, kindLabel: kindNames[row.kind] ?? row.kind,
     question: row.question, summary: row.summary, reaction: row.reaction, reason: row.reason, source: row.source, url: row.url, confidence: row.confidence,
     place: row.place, ai: !!row.ai, parent: row.parent && row.parent !== row.topic ? names.get(row.parent) ?? row.parent.replace(/_/g, ' ') : null });
-  const newest = rows.find(row => row.kind !== 'skim');
   return {
-    updatedAt: new Date(now).toISOString(),
-    now: newest && latest?.slot != null && newest.slot >= latest.slot ? shape(newest) : null,
     recent: rows.map(shape),
     topics: all.filter(topic => topic.status === 'active').sort(byStrength).slice(0, 24).map(topic => ({ ...topic, parentLabel: topic.parent && topic.parent !== topic.slug ? names.get(topic.parent) ?? null : null })),
     faded: all.filter(topic => topic.status === 'faded').slice(0, 8).map(({ slug, label, depth, lastAt }) => ({ slug, label, depth, lastAt })),
@@ -284,5 +279,56 @@ export async function learningProfile(db, now = Date.now()) {
     stats: { lessons: counts?.lessons ?? 0, today: counts?.today ?? 0, sessions: counts?.sessions ?? 0, topics: all.filter(topic => topic.status === 'active').length,
       deepest: all.reduce((max, topic) => Math.max(max, topic.depth), 0), aiToday: counts?.ai_today ?? 0, neuronsToday: spend?.used ?? 0, share: learningPolicy.shareNeurons }
   };
+}
+
+// Research predates the notebook. Keep those takeaways in the same timeline as the newer lessons.
+async function researchHistory(db) {
+  const { results } = await db.prepare(`SELECT r.*, t.location FROM research r JOIN ticks t USING(slot)
+    ORDER BY r.slot DESC LIMIT ?`).bind(RECENT_LIMIT).all();
+  const sessions = await recentSessions(db, results.map(row => row.slot));
+  return results.map(row => {
+    const session = sessions.get(row.slot);
+    return { id: 'research-' + row.slot, slot: row.slot, at: stamp(row.slot), kind: 'reading',
+      kindLabel: row.fixture ? 'Library note' : 'Research', topic: session?.findings?.[0]?.title ?? row.source.split(' · ')[0],
+      summary: session?.view?.trim() || row.observation, source: row.source, url: row.url,
+      place: landmarks[cityLocation(row.location)]?.name };
+  });
+}
+
+async function lessonsFromSavedVisits(db) {
+  try {
+    const { results } = await db.prepare(`SELECT t.slot, t.location, json_extract(m.state, '$.life.lesson') AS lesson
+      FROM (SELECT slot FROM activity WHERE kind = 'learn' ORDER BY slot DESC LIMIT ?) a
+      JOIN ticks t USING(slot) JOIN resident_memory m USING(slot)
+      WHERE json_extract(m.state, '$.life.lesson.at') = t.slot`).bind(RECENT_LIMIT).all();
+    return results.map(row => {
+      const lesson = JSON.parse(row.lesson);
+      return { id: 'visit-' + row.slot, slot: row.slot, at: stamp(row.slot), topic: lesson.topic,
+        kind: lesson.kind, kindLabel: kindNames[lesson.kind] ?? 'Lesson', question: lesson.question,
+        summary: lesson.summary, url: lesson.url, source: lesson.title, place: landmarks[cityLocation(row.location)]?.name };
+    });
+  } catch (error) {
+    if (!/no such table: (?:main\.)?resident_memory/i.test(error?.message ?? '')) throw error;
+    return [];
+  }
+}
+
+// A lesson is also saved in the world visit. It stays visible if writing the separate notebook was interrupted.
+export async function learningProfile(db, now = Date.now()) {
+  const empty = { recent: [], topics: [], faded: [], questions: [], growth: [], stats: { lessons: 0, today: 0, sessions: 0,
+    topics: 0, deepest: 0, aiToday: 0, neuronsToday: 0, share: learningPolicy.shareNeurons } };
+  const [notebook, research, visits, latest] = await Promise.all([
+    learningNotebook(db, Math.floor(now / SLOT_MS)).catch(error => { if (missing(error)) return empty; throw error; }),
+    researchHistory(db), lessonsFromSavedVisits(db), db.prepare('SELECT slot, kind FROM activity ORDER BY slot DESC LIMIT 1').first()
+  ]);
+  const recorded = new Set(notebook.recent.filter(item => item.kind !== 'skim').map(item => item.slot));
+  const recovered = visits.filter(item => !recorded.has(item.slot));
+  const supplemented = new Set([...recorded, ...recovered.map(item => item.slot)]);
+  const recent = [...notebook.recent, ...recovered, ...research.filter(item => !supplemented.has(item.slot))]
+    .sort((a, b) => b.slot - a.slot || Number(a.kind === 'skim') - Number(b.kind === 'skim')).slice(0, RECENT_LIMIT);
+  const age = now - latest?.slot * SLOT_MS;
+  const active = latest?.kind === 'learn' && age >= 0 && age < STUDY_END * 1000;
+  return { ...notebook, updatedAt: new Date(now).toISOString(), recent,
+    now: active ? recent.find(item => item.slot === latest.slot && item.kind !== 'skim') ?? null : null };
 }
 

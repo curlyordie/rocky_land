@@ -4,7 +4,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { Miniflare } from 'miniflare';
 import worker from '../worker/index.js';
 import { chooseCuriosity, extractLesson, fadedTopics, growFromLesson, learningPolicy, learnSpot, validLesson } from '../worker/learning-core.js';
-import { learningProfile, reserveLesson } from '../worker/learning.js';
+import { ensureLearning, learningProfile, reserveLesson } from '../worker/learning.js';
 import { runTick, SLOT_MS } from '../worker/simulation.js';
 import { neuronsFor } from '../worker/ai.js';
 import { chooseFreeLife, lifeState, learnWeight } from '../worker/life.js';
@@ -12,7 +12,7 @@ import { beginning } from '../worker/resident.js';
 import { rockyStatus } from '../src/status.js';
 import { composeChat } from '../worker/ricky-chat.js';
 
-const names = ['DAY', 'AI', 'SHARE'];
+const names = ['DAY', 'AI', 'SHARE', 'HISTORY'];
 const runtime = new Miniflare({
   cf: false, enableDevRegistry: false, telemetry: { enabled: false },
   workers: [{ config: { name: 'learning-tests', compatibilityDate: '2025-11-01',
@@ -22,9 +22,11 @@ const runtime = new Miniflare({
 const db = {};
 before(async () => {
   const files = (await readdir(new URL('../migrations/', import.meta.url))).filter(file => file.endsWith('.sql')).sort();
-  const sql = (await Promise.all(files.map(file => readFile(new URL('../migrations/' + file, import.meta.url), 'utf8')))).join('\n').split(';').filter(item => item.trim());
+  const migrations = await Promise.all(files.map(file => readFile(new URL('../migrations/' + file, import.meta.url), 'utf8')));
   for (const name of names) {
     db[name] = await runtime.getD1Database(name);
+    const sql = migrations.filter((_, i) => name !== 'HISTORY' || !files[i].endsWith('_learning.sql'))
+      .join('\n').split(';').filter(item => item.trim());
     await db[name].batch(sql.map(item => db[name].prepare(item)));
   }
 });
@@ -135,6 +137,48 @@ test('learning has its own small slice of the AI budget and never eats into visi
   const DB2 = clocked(db.SHARE, '2026-12-09 12:00:00');
   await db.SHARE.prepare("INSERT INTO chat_usage (request_id, utc_day, visitor, reserved, status) VALUES ('v1', '2026-12-09', 'someone', 4980, 'complete')").run();
   assert.equal(await reserveLesson(DB2, 'learn-x', '2026-12-09'), false, 'stops while the day total is near the floor that protects chat');
+});
+
+test('the Learning API shows older takeaways and recovers a lesson saved only in the world visit', async t => {
+  const DB = db.HISTORY;
+  const start = Date.parse('2026-12-08T04:00:00Z');
+  const slot = start / SLOT_MS;
+  const tick = (at, kind) => [
+    DB.prepare('INSERT INTO ticks VALUES (?, ?, ?)').bind(at, 'relay', new Date(at * SLOT_MS).toISOString()),
+    DB.prepare('INSERT INTO activity VALUES (?, ?, ?)').bind(at, kind, 'A saved visit.')
+  ];
+  const researchUrl = 'https://en.wikipedia.org/wiki/Theremin';
+  await DB.batch([
+    ...tick(slot, 'learn'),
+    DB.prepare('INSERT INTO research VALUES (?, ?, ?, ?, ?)').bind(slot, 'Theremin · Wikipedia', 'An instrument played without touching it.', researchUrl, 0),
+    DB.prepare('CREATE TABLE resident_memory (slot INTEGER PRIMARY KEY, state TEXT NOT NULL)'),
+    DB.prepare('INSERT INTO resident_memory VALUES (?, ?)').bind(slot, JSON.stringify({ session: { view: 'I want to hear someone play it live.' } }))
+  ]);
+  t.mock.method(Date, 'now', () => start + 5000);
+  const response = await worker.fetch(new Request('https://local.test/api/rocky/learning'), { DB });
+  assert.equal(response.status, 200);
+  const archived = await response.json();
+  assert.equal(archived.now.topic, 'Theremin');
+  assert.equal(archived.recent[0].summary, 'I want to hear someone play it live.');
+  assert.equal(archived.recent[0].url, researchUrl);
+  assert.equal(archived.recent[0].confidence, undefined);
+
+  const lesson = { at: slot + 1, kind: 'interest', topic: 'tides', title: 'Tide', question: 'Why are there tides?',
+    summary: 'The Moon’s pull moves the sea.', url: 'https://en.wikipedia.org/wiki/Tide' };
+  const memory = at => DB.prepare('INSERT INTO resident_memory VALUES (?, ?)').bind(at, JSON.stringify({ life: { lesson } }));
+  await DB.batch([...tick(slot + 1, 'learn'), memory(slot + 1), ...tick(slot + 2, 'learn'), memory(slot + 2)]);
+  const recovered = await learningProfile(DB, start + SLOT_MS + 5000);
+  assert.equal(recovered.now, null, 'an earlier lesson is never labeled as the current activity');
+  assert.deepEqual(recovered.recent.map(item => item.topic), ['tides', 'Theremin']);
+  assert.equal(recovered.recent[0].summary, lesson.summary);
+
+  assert.ok(await ensureLearning(DB));
+  await DB.prepare(`INSERT INTO rocky_learnings (slot, topic, kind, question, summary, confidence, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)`).bind(lesson.at, lesson.topic, lesson.kind, lesson.question, lesson.summary, .7,
+    new Date(lesson.at * SLOT_MS).toISOString()).run();
+  const merged = await learningProfile(DB, start + 2 * SLOT_MS + 5000);
+  assert.deepEqual(merged.recent.map(item => item.topic), ['tides', 'Theremin']);
+  assert.equal(merged.recent[0].confidence, .7, 'prefer the full notebook entry for the same visit');
 });
 
 test('a day of world ticks fills his notebook: lessons, deeper topics, branches, open questions, growth and the phone API', async t => {

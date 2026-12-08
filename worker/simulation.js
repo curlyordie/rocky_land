@@ -372,13 +372,14 @@ export async function runTick(env, timestamp) {
   add('INSERT INTO resident_memory VALUES (?, ?)',JSON.stringify(resident));
   add('INSERT INTO activity VALUES (?, ?, ?)',kind,sentence);
   await db.batch(changes);
+  // The lesson is its own batch too: if his notebook can't be written, he still had the visit.
+  let lessonSaved = false;
+  if (lessonRun?.statements.length) {
+    lessonSaved = await db.batch(lessonRun.statements).then(()=>true,error=>{ console.warn('Lesson writes failed',error?.message); return false; });
+  }
   // Now and then Rocky and Ricky chat on their own (templated from his state, no AI). Best effort and separate from the visit.
   if (autonomous) await rickyChatStep(db,{ slot:tick.slot, resident, action:plan.action, location:tick.location });
-  // The lesson is its own batch too: if his notebook can't be written, he still had the visit.
-  if (lessonRun?.statements.length) {
-    const saved = await db.batch(lessonRun.statements).then(()=>true,error=>{ console.warn('Lesson writes failed',error?.message); return false; });
-    if (saved) await afterLearning(db,lessonRun,tick.slot,timestamp).catch(error=>console.warn('Lesson follow-up skipped',error?.message));
-  }
+  if (lessonSaved) await afterLearning(db,lessonRun,tick.slot,timestamp).catch(error=>console.warn('Lesson follow-up skipped',error?.message));
   // Deep-dive bookkeeping is its own batch: a failure here is logged and never costs him the visit he just made.
   if (dives.statements.length) await db.batch(dives.statements).catch(error=>console.warn('Deep dive writes failed',error?.message));
   // Interests and hobbies grow from what was just read. Best effort: it never blocks or fails the visit.
