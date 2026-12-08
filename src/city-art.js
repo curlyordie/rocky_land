@@ -1,3 +1,4 @@
+import { gardenPlots } from './life-world.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { drawDistrict, rockyBuilding } from './city-growth-art.js';
@@ -530,6 +531,37 @@ export function makeArt() {
       rod(parent,'#26223c',a,b); rod(parent,'#26223c',b,c);
     }
   }
+  const gardenLeaves=customGeo(new THREE.IcosahedronGeometry(1,0));
+  function garden(items, slot) {
+    const group=new THREE.Group();
+    for(const [x,z] of gardenPlots) {
+      block(group,'#55635e',x,.11,z,.87,.12,.54);
+      block(group,'#494250',x,.175,z,.74,.051,.42);
+    }
+    for(const {plot,kind,at} of items) {
+      if(!gardenPlots[plot]) continue;
+      const [x,z]=gardenPlots[plot];
+      if(kind==='tree') {
+        const size=slot-at>18 ? 1 : .64;
+        block(group,'#725363',x,.35*size,z,.11,.62*size,.11);
+        model(group,gardenLeaves,'#537f65',[x,.88*size,z],[.36*size,.46*size,.34*size]);
+        model(group,gardenLeaves,'#769877',[x+.13*size,1.16*size,z],[.27*size,.34*size,.25*size]);
+      } else if(kind==='planter') {
+        block(group,'#745866',x,.15,z,.56,.24,.40);
+        block(group,'#454052',x,.274,z,.49,.03,.33);
+        for(let i=0;i<5;i++) {
+          const dx=(i-2)*.082;
+          model(group,gardenLeaves,i%2 ? '#d48ba7' : '#85a678',[x+dx,.39+(i%3)*.06,z+(i%2)*.11],[.068,.14,.069]);
+        }
+      } else {
+        block(group,'#575061',x,.37,z,.075,.70,.075);
+        block(group,'#ffd59c',x,.75,z,.16,.13,.16,true);
+        block(group,'#666079',x,.84,z,.19,.062,.19);
+      }
+    }
+    return group;
+  }
+
   function lakeside(parent) {
     block(parent,'#48495d',0,-.14,-12.4,38.8,.41,2.24);
     groundSurface(parent,'paving',0,-12.4,38.8,2.24,.070);
@@ -711,6 +743,9 @@ export function makeArt() {
     shore.scale.x=.53;
     set.add(shore);
     lakeside(shore);
+    sign(set,'LAKESIDE','GARDEN','#a5d59d',16.23,.82,-13.18,1.27,.48);
+    block(set,'#555264',15.75,.39,-13.19,.059,.72,.07);
+    block(set,'#555264',16.71,.39,-13.19,.059,.72,.07);
     scene.userData.waterClock=waterSurface(scene);
     let home = null;
     Object.entries(landmarks).filter(([,place])=>!place.outdoor).forEach(([id,place],i) => { home = building(set,id,place,i+3) ?? home; });
@@ -1073,7 +1108,7 @@ export function makeArt() {
     return sprite;
   }
   return {
-    city, growCity, room, character, dog, dogBowl, dogTreat, reactionSprite, rowboat,
+    city, growCity, room, character, dog, dogBowl, dogTreat, reactionSprite, rowboat, garden,
     dispose() {
       for (const m of materials.values()) m.dispose();
       for (const geo of geometries) geo.dispose();

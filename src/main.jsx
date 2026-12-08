@@ -193,7 +193,7 @@ function App() {
                   <Link key={id} to={id} className={tab===id ? 'selected' : ''} aria-current={tab===id ? 'page' : undefined}><Icon size={16}/>{label}</Link>
                 )}
               </nav>
-              {tab==='interests' ? <InterestsView Link={Link}/> : tab==='city' ? <CityPlanView/> : tab==='studio' ? <StudioView/> : <Records tab={tab} snapshot={snapshot} status={status}/>}
+              {tab==='interests' ? <InterestsView Link={Link} habits={snapshot?.resident?.life?.habits}/> : tab==='city' ? <CityPlanView/> : tab==='studio' ? <StudioView projects={snapshot?.workshop}/> : <Records tab={tab} snapshot={snapshot} status={status}/>}
             </>}
       </main>
     </div>

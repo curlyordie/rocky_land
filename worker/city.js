@@ -1,3 +1,4 @@
+import { roll } from './life.js';
 // Rocky's city: what he has built, what is going up, and what he is planning next.
 // All decisions are procedural (no AI calls, zero neurons). One small table; every write is an insert or a one-off
 // "finished" stamp, nothing is ever deleted.
@@ -34,7 +35,7 @@ const dayOf = slot => new Date(slot * SLOT_MS).toISOString().slice(0, 10);
 
 export async function loadBuildings(db, { create = false } = {}) {
   try {
-    const rows = await db.prepare('SELECT * FROM city_buildings ORDER BY id LIMIT 200').all();
+    const rows = await db.prepare('SELECT * FROM city_buildings WHERE plot>=0 ORDER BY id LIMIT 200').all();
     return rows.results ?? [];
   } catch (error) {
     if (!missing(error)) throw error;
@@ -105,7 +106,7 @@ async function recentTitles(db, candidate) {
 
 // One tick of city life. Mutates resident.city (plan and log) and returns statements for the tick's batch,
 // plus a sentence for anything worth announcing.
-export async function cityStep(db, { slot, resident, profile, buildings, action }) {
+export async function cityStep(db, { slot, resident, profile, buildings, action, autonomous=false }) {
   const statements = [];
   const news = [];
   const city = resident.city = { plan: null, log: [], ...resident.city };
@@ -118,10 +119,23 @@ export async function cityStep(db, { slot, resident, profile, buildings, action 
     }
   }
   const building = buildings.some(b => b.completed_slot == null);
+  // Give old structures another use by freeing the plot. The completed building remains in the record.
+  if(autonomous && action==='garden' && !building && roll(slot,271)>.89) {
+    const active=new Set((profile?.hobbies ?? []).filter(item=>item.status==='active').map(item=>item.id));
+    const supported=new Set((profile?.interests ?? []).filter(item=>item.score>=growth.interestScore/2).map(item=>item.id));
+    const stale=buildings.find(item=>item.completed_slot!=null && slot-item.completed_slot>432 &&
+      !(item.origin==='hobby' ? active : supported).has(item.interest));
+    if(stale) {
+      statements.push(db.prepare('UPDATE city_buildings SET plot=-id WHERE id=? AND plot>=0').bind(stale.id));
+      news.push(`Took down ${stale.name} and cleared the plot. My interests have moved on.`);
+      city.log=[{slot,text:news.at(-1)},...(city.log ?? [])].slice(0,12);
+      return {statements,news};
+    }
+  }
   const today = dayOf(slot);
   const startedToday = buildings.filter(b => b.utc_day === today).length;
   const full = buildings.length >= growth.maxBuildings || nextPlot(buildings) === null;
-  const awake = action !== 'sleep';
+  const awake = action !== 'sleep' && (!autonomous || ['garden','make','practice'].includes(action));
   if (city.plan && !building && awake && !full && startedToday < growth.perDay && slot - city.plan.plannedSlot >= growth.planTicks) {
     const plan = city.plan;
     const plot = nextPlot(buildings);
@@ -168,7 +182,7 @@ export function publicCity(buildings, slot, resident) {
   const list = buildings.map(b => publicBuilding(b, slot ?? 0));
   const plan = resident?.city?.plan ?? null;
   return {
-    buildings: list,
+    buildings: list, garden:resident?.life?.garden ?? [],
     underConstruction: list.filter(b => b.stage < 4),
     plan: plan ? { name: plan.name, kind: plan.kind, kindLabel: kinds[plan.kind]?.label, interestLabel: plan.interestLabel, origin: plan.origin,
       reason: plan.reason, why: plan.why ?? null, plannedAt: iso(plan.plannedSlot), breaksGroundAfter: iso(plan.plannedSlot + growth.planTicks) } : null,

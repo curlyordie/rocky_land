@@ -40,7 +40,7 @@ export function CityPlanView() {
   const intro = <header className="page-intro inner"><div className="ui-label"><Building2 size={15}/> Built by Rocky</div><h1>His city</h1>
     <p>When an interest sticks or turns into a hobby, Rocky decides to build something for it, picks a plot, and opens new districts when he runs out of room. He’s in charge.</p></header>;
   if (!data) return <>{intro}<div className="empty">{error ? 'Couldn’t reach the city planners just now. Trying again…' : 'Unrolling the plans…'}</div></>;
-  const { buildings, underConstruction, plan, considering, districts, log, rules } = data;
+  const { buildings, underConstruction, plan, considering, districts, log, rules, garden=[] } = data;
   const open = buildings.filter(b => b.stage >= 4);
   return <div className="interests-page city-page">
     {intro}
@@ -83,6 +83,8 @@ export function CityPlanView() {
     <h2 className="mind-heading"><Compass size={15}/> How he decides</h2>
     <p className="mind-note">Every active hobby earns a building, and so does any subject that reaches strength {rules.interestScore} from {rules.interestSources} sources and {Math.round(rules.interestShare * 100)}% of his reading. He picks the kind from what he’s actually been reading (pulsars make an observatory, octopuses an aquarium), names it after a topic, thinks it over for {rules.planMinutes} minutes, then builds: {rules.buildHours[0]}–{rules.buildHours[1]} hours, one site at a time, at most {rules.perDay} new buildings a day, {rules.maxBuildings} in total. No AI is used for any of it.</p>
 
+    <h2 className="mind-heading">Lakeside Garden</h2>
+    <p className="mind-note">{garden.length ? `${garden.length} ${garden.length===1?'addition':'additions'} along the lakeside path. Rocky plants, moves on, and clears space when he feels like a change.` : 'Rocky has room to change the path beside Mercury Lake.'}</p>
     {log.length > 0 && <>
       <h2 className="mind-heading">City log</h2>
       <ol className="decision-feed">{log.map(item => <li key={item.at + item.text}><div className="record-date"><span>{when(item.at)}</span></div><p className="why">{item.text}</p></li>)}</ol>

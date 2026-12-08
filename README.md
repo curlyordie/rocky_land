@@ -196,3 +196,9 @@ The **Interests** tab shows `You asked me to look into…` (with status and the 
 ## Deep dives
 
 Rocky explores real-world stories (events, people, places, teams, companies, scenes) scored for specificity from free Wikipedia signals (`worker/specificity.js`), never broad fields. When one grabs him he adopts it as a single **fascination** and spends most study visits (80%) working through a plan of angles built from the article's sections, specific linked pages, related articles and a Hacker News thread (`worker/deepdive.js`). It lasts 3 to 8 days, then he writes a "what I learned" diary entry and often starts something next to it. Visitor steering still applies: a suggestion seeds a dive (the current one goes on the back burner), an avoid ends it. Everything is free APIs and zero Workers AI. State is in `rocky_dives`, `rocky_dive_angles` and `rocky_leads` (migration 0009; also created on first use) and shows on the Interests tab and in `/api/rocky/interests` under `deepDive`.
+
+## Rocky’s daily life and workshop
+
+The Worker’s `LIFE_MODE=autonomous` enables Rocky’s moods, slow-changing personality, and independent choices. His free time includes outings for his hobbies, making things, sitting with Ricky, and looking after the garden. He journals about actual visits. In **Explore → Thoughts**, you can see how an experience affected him and the latest exchange with Ricky. Chat listens, but visitor requests no longer set his plans in this mode.
+
+Rocky’s **Studio → Workshop** keeps each finished game or zine as a standalone HTML file. To mirror those files to his own GitHub repository, add [the workshop workflow](docs/rocky-workshop.yml) to a separate repository at `.github/workflows/rocky-workshop.yml`. Run **Rocky’s workshop → Run workflow** once from that repository’s **Actions** tab. It checks the published Workshop once an hour and commits each new project as Rocky using that repository’s workflow token.

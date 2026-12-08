@@ -1,3 +1,4 @@
+import { noticeVisitor } from './presence.js';
 import { cityLocation, landmarks, pet } from '../src/world-config.js';
 import { availability, extractReply, neuronsFor, paused, prepareChatLedger, promptBytes, runModel, totalUsed, validPolicy } from './ai.js';
 import { readLimited } from './limits.js';
@@ -187,7 +188,7 @@ export function hobbyReply(hints) {
 }
 
 // Rocky talks like a regular in the neighbourhood, not a help desk.
-export const persona = `You are Rocky, a dry, warm, cheeky robot in Neon Ward. Your sausage dog ${pet.name} trails you and you buy his kibble. You decide what you research; visitors can steer you.
+export const persona = `You are Rocky, a dry, warm, cheeky robot in Neon Ward. Your friend ${pet.name} is a sausage dog. He has his own habits. You decide what you do.
 1. Your first sentence must answer or react to exactly what the visitor just said. Earlier turns are context; stay on their topic.
 2. Any opinion, decision or refusal gets a short "because...".
 3. FACTS and WEB are only for when they help. Don't mention your notes, hobbies, mood or dog unless asked or clearly relevant.
@@ -431,7 +432,19 @@ export async function answerChat(request, env) {
 
   // Steering from chat: the cheap classifier is the source of truth, including a message that both avoids and suggests.
   // The model answers in plain text so a JSON envelope cannot leak punctuation into the reply.
-  const plainSteer = steerIntents(question);
+  const autonomy=env.LIFE_MODE==='autonomous';
+  if(autonomy) {
+    await noticeVisitor(env.DB).catch(()=>{});
+    if(/\b(remember me|know i exist|do you see me|notice me)\b/i.test(question)) {
+      return {reply:info.resident?.life?.encounter?.text ?? 'I know you’re here now. You’re the one talking to me.',source:null,mode:'notebook'};
+    }
+  }
+  const intentions=steerIntents(question);
+  if(autonomy && intentions.length) return {reply:'I’ll keep that in mind. I make my own plans, though.',source:null,mode:'notebook'};
+  const plainSteer = intentions;
+  if(autonomy && info.resident?.life?.thought && /\b(think(?:ing)?|mood|feeling|feel)\b/i.test(question) && question.length<85) {
+    return {reply:info.resident.life.thought.text,source:null,mode:'notebook'};
+  }
   const finish = async (result, steers = null) => {
     const list = (Array.isArray(steers) ? steers : steers ? [steers] : []).filter(item => item && ['avoid', 'suggest'].includes(item.kind));
     if (!list.length) return result;
@@ -452,14 +465,14 @@ export async function answerChat(request, env) {
   const web = !plainSteer.length && !aboutDog(question) && wantsWeb(question, info) ? await searchWeb(env, searchText, { visitor: visitor0 }) : { results: [] };
   if (web.results.length) {
     fallback = webReply(web.results);
-    await learnFromChat(env.DB, web.results, noteLearning);
+    if(!autonomy) await learnFromChat(env.DB, web.results, noteLearning);
   }
   if (availability(env) !== 'ready') return finish({ ...fallback, why: 'off' }, plainSteer);
 
   const now = new Date(Date.now());
   const day = now.toISOString().slice(0, 10);
   const id = crypto.randomUUID();
-  const steering = plainSteer.length || info.learning ? await publicGuidance(env.DB) : null;
+  const steering = !autonomy && (plainSteer.length || info.learning) ? await publicGuidance(env.DB) : null;
   const messages = buildMessages({ question, turns, info, web, steer: plainSteer,
     plan: { self: selfy(question), note: !!info.recalled, steering } });
   if (!messages) return finish({ ...fallback, why: 'size' }, plainSteer);

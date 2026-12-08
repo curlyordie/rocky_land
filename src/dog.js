@@ -253,7 +253,7 @@ export function createDog(art, reduced, { onReaction } = {}) {
     return false;
   }
 
-  function update(dt, elapsed, leaderMoving, visitor) {
+  function update(dt, elapsed, leaderMoving, visitor, ownRoute=null, ownActivity) {
     if (!leader) return;
     const still = reduced.matches;
     if (bed) {
@@ -274,11 +274,14 @@ export function createDog(art, reduced, { onReaction } = {}) {
       dog.tail.rotation.x = pose.sprawl * .6;
       return;
     }
-    const [tx, tz] = trailTarget();
+    const following=trailTarget();
+    const next=ownRoute?.[0];
+    const [tx,tz]=ownRoute ? next ?? [dog.group.position.x,dog.group.position.z] : following;
+    if(next && Math.hypot(tx-dog.group.position.x,tz-dog.group.position.z)<.12) ownRoute.shift();
     const { position } = dog.group;
     const away = Math.hypot(tx - position.x, tz - position.z);
     const leaderGap = Math.hypot(leader.group.position.x - position.x, leader.group.position.z - position.z);
-    if (action && leaderGap > 4.5) stop();
+    if (action && !ownRoute && leaderGap > 4.5) stop();
 
     idle = leaderMoving ? 0 : idle + dt;
     let moving = false;
@@ -338,7 +341,10 @@ export function createDog(art, reduced, { onReaction } = {}) {
         wagSize = .03;
       }
       if (action.time >= action.length) stop();
+    } else if (ownActivity==='sniff' && !moving) {
+      target={...target,headX:.51,headY:still ? 0 : Math.sin(elapsed*1.7)*.38};
     } else if (!moving) {
+      if (ownActivity==='rest') idle=15;
       if (idle > 14) target = { ...target, fold: 1, sprawl: 1, headX: .3, ears: -.15 };
       else if (idle > 1.2) target = { ...target, fold: 1, tilt: -.28, headX: -.12 };
       if (watching && idle <= 14) {

@@ -1,3 +1,5 @@
+import { noticeVisitor } from './presence.js';
+import { projectHtml, publicProject, workshopRows } from './workshop.js';
 import { formats } from './artifacts.js';
 import { runTick } from './simulation.js';
 import { answerChat, chatStatus, budgetStatus } from './chat.js';
@@ -20,7 +22,7 @@ const safety = {
 };
 const json = (value, status = 200, headers = {}) => Response.json(value, { status, headers: { ...safety, ...headers } });
 
-async function snapshot(db, mode) {
+async function snapshot(db, mode, autonomous) {
   const queries = [
     'SELECT t.slot, t.location, t.created_at, a.kind, a.sentence FROM ticks t LEFT JOIN activity a USING(slot) ORDER BY t.slot DESC LIMIT 1',
     'SELECT a.*, t.created_at, t.location FROM activity a JOIN ticks t USING(slot) ORDER BY a.slot DESC LIMIT 14',
@@ -35,7 +37,7 @@ async function snapshot(db, mode) {
   const posters = pickPosters(profile, memory?.slot ?? 0);
   return { world: world.results[0] ?? null, resident, activity: activity.results, diary: diary.results,
     research: research.results.map(note=>({ ...note, session:sessions.get(note.slot) ?? null })),
-    gallery: gallery.results, posters, demo: mode === 'mock', city: publicCity(buildings, world.results[0]?.slot, memory) };
+    gallery: gallery.results, ...(autonomous ? {workshop:(await workshopRows(db)).map(publicProject)} : {}), posters, demo: mode === 'mock', city: publicCity(buildings, world.results[0]?.slot, memory) };
 }
 
 // Rocky's city: his buildings, what's going up, what he's planning and what he's closest to wanting next.
@@ -50,6 +52,38 @@ async function cityReport(db) {
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
+    const project=/^\/media\/workshop\/(\d{1,12})\.html$/.exec(pathname);
+    if(project || pathname==='/api/rocky/workshop') {
+      if(!['GET','HEAD'].includes(request.method)) return json({error:'Method not allowed'},405,{Allow:'GET, HEAD'});
+      try {
+        if(!project) {
+          const response=json({projects:(await workshopRows(env.DB)).map(publicProject)});
+          return request.method==='HEAD' ? new Response(null,response) : response;
+        }
+        const item=await workshopRows(env.DB,Number(project[1]));
+        if(!item) return json({error:'Not found'},404);
+        const save=new URL(request.url).searchParams.has('download');
+        return new Response(request.method==='HEAD' ? null : projectHtml(item),{headers:{...safety,
+          'Content-Type':'text/html; charset=utf-8',
+          'Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox allow-scripts allow-popups",
+          'Content-Disposition':save ? `attachment; filename="rocky-${item.slot}.html"` : 'inline'
+        }});
+      } catch(error) {
+        console.warn('Workshop read failed',error?.name);
+        return json({error:'Workshop temporarily unavailable'},503);
+      }
+    }
+    if(pathname==='/api/rocky/presence') {
+      if(request.method!=='POST') return json({error:'Method not allowed'},405,{Allow:'POST'});
+      if(request.headers.get('origin')!==new URL(request.url).origin) return json({error:'Cross-origin request'},403);
+      try {
+        await noticeVisitor(env.DB);
+        return new Response(null,{status:204,headers:safety});
+      } catch(error) {
+        console.warn('Could not record Rocky encounter',error?.name);
+        return json({error:'Encounter temporarily unavailable'},503);
+      }
+    }
     const media = await mediaRoutes(request, env);
     if (media) return media;
     if (!pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
@@ -104,6 +138,7 @@ export default {
       if (request.method !== 'GET') return json({ error: 'Method not allowed' }, 405, { Allow: 'GET' });
       try {
         const body = pathname.endsWith('interests') ? await interestProfile(env.DB) : await budgetStatus(env);
+        if(env.LIFE_MODE==='autonomous' && pathname.endsWith('interests')) delete body.guidance;
         return json(body, 200, { 'Cache-Control': 'public, max-age=30', 'Access-Control-Allow-Origin': '*' });
       } catch (error) {
         console.error('Rocky profile failed', error?.name);
@@ -115,7 +150,7 @@ export default {
     if (!['GET', 'HEAD'].includes(request.method)) return json({ error: 'Method not allowed' }, 405, { Allow: 'GET, HEAD' });
     try {
       let response;
-      if (!match) response = json(await snapshot(env.DB, env.AI_MODE));
+      if (!match) response = json(await snapshot(env.DB,env.AI_MODE,env.LIFE_MODE==='autonomous'));
       else {
         const row = await env.DB.prepare('SELECT p.format, a.body FROM artifacts a JOIN projects p USING(slot) WHERE a.slot = ?')
           .bind(Number(match[1])).first();

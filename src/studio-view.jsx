@@ -53,15 +53,25 @@ function Tune({ tune }) {
   </article>;
 }
 
-export function StudioView() {
+export function StudioView({ projects = [] }) {
   const { data, error } = useGallery();
   const tunes = data?.tunes ?? [], drawings = data?.drawings ?? [];
   return <>
     <header className="page-intro inner"><div className="ui-label"><Palette size={15}/> Rocky’s studio</div>
       <h1>Studio</h1>
-      <p>Everything he makes is kept as a file: chalk drawings as PNG, tunes as MP3. Play them or save them.</p></header>
+      <p>Play the games, read the zines, and save what Rocky makes.</p></header>
     {error && !data && <div className="empty">The studio won’t load right now. Try again in a moment.</div>}
     {!data && !error && <div className="empty">Opening the studio…</div>}
+    <h2 className="mind-heading">Workshop</h2>
+    {projects.length ? <div className="mind-grid">{projects.map(project=><article className="record workshop-project" key={project.slot}>
+      <div className="record-date"><span>{project.format}</span><span>{when(project.date)}</span></div>
+      <h2>{project.title}</h2><p>{project.note}</p>
+      <div className="workshop-links">
+        <a href={project.play} target="_blank" rel="noopener noreferrer">{project.type==='zine' ? 'Read zine' : 'Play game'}</a>
+        <a href={project.download} download><ArrowDownToLine size={14}/> HTML source</a>
+        {project.source && <a href={project.source} target="_blank" rel="noopener noreferrer">Inspiration</a>}
+      </div>
+    </article>)}</div> : <div className="empty">His workshop is quiet for now.</div>}
     {data && <>
       <h2 className="mind-heading"><Music2 size={15}/> Tunes <small className="count">{data.totals.tunes} so far · up to {data.limits.tunesPerDay} a day</small></h2>
       {tunes.length ? <div className="tune-list">{tunes.map(tune => <Tune key={tune.id} tune={tune}/>)}</div>

@@ -1,3 +1,4 @@
+import { chooseFreeLife, lifeState, publicLife } from './life.js';
 import { pet, sleepNightId } from '../src/world-config.js';
 import { selectable } from './topics.js';
 
@@ -84,7 +85,7 @@ export function applyVisitorFeeds(state, feeds = {}) {
   return state;
 }
 
-export function planResident(previous, slot, { night = false, feeds, affinity = {}, built = [] } = {}) {
+export function planResident(previous, slot, { night = false, feeds, affinity = {}, built = [], autonomous = false, profile } = {}) {
   const base=previous ?? beginning;
   const elapsed=previous ? Math.min(12,Math.max(1,slot-previous.slot)) : 1;
   // Asleep, everyone burns through food and water far more slowly.
@@ -98,6 +99,11 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
     ricky:{ fullness:cap(ricky.fullness-3*elapsed*slow), water:cap(ricky.water-4*elapsed*slow) },
     pantry:{...beginning.pantry,...base.pantry}
   };
+  if(autonomous) {
+    state.life=lifeState(base,slot);
+    const current=profile?.deepDive?.current;
+    if(current?.topic && !state.life.favorite) state.life.favorite={title:current.topic,url:current.url};
+  }
   applyVisitorFeeds(state,feeds);
   // Curiosity is wide: every subject starts with a fair chance, a growing interest only helps a little (capped),
   // and anything he studied in the last few visits is held back so one theme can never take over.
@@ -109,7 +115,7 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
     return preference>best[1] ? [key,preference] : best;
   },[selectable[0],-Infinity])[0];
   const chosen = random(slot,39);
-  let action;
+  let action, free;
   const { pantry } = state;
   // At night he always goes to bed, even if he is mid-errand or a little hungry.
   // During the day he will not turn in starving, and a nap continues until he is rested.
@@ -125,6 +131,10 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
     const curiosity=Math.max(-.23,Math.min(.23,(state.interests.cooking-state.interests.coffee)*.017));
     action=pantry.dogFood<3 ? 'shop' : chosen>.44+curiosity ? 'burger' : 'soup';
   } else if (pantry.dogFood <= 1 || (pantry.treats <= 0 && chosen>.5)) action='shop';
+  else if (autonomous) {
+    free=chooseFreeLife(state,profile);
+    action=free?.action ?? 'study';
+  }
   else if (state.energy < 58 && chosen>.68) action='coffee';
   else if (state.buzz < 21 && state.energy>48 && state.hydration>53 && chosen>.78-Math.min(.16,state.interests.music*.008)) action='beer';
   else if (state.energy>45 && state.hydration>44 && state.buzz<18 &&
@@ -148,7 +158,7 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
     }
     state.sleepNight = null;
   }
-  const experience=actions[action];
+  const experience=free ?? actions[action];
   // The café is his default place to read, even when the topic comes from somewhere else.
   const cafe=!experience && (random(slot,64)<.73 || base.experience?.action!=='study');
   let location=experience?.location ?? (cafe ? 'relay' : venues[interest]);
@@ -166,11 +176,12 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
     }
   }
   if (action==='study' && interest===base.nextFocus) state.nextFocus=null;
-  if (experience) interest=({water:'networks',shop:'cooking',feed:'nature',sleep:'networks',soup:'cooking',burger:'cooking',beer:'music',coffee:'coffee',row:'nature',pet:'nature',treat:'nature',draw:'oddities'})[action];
+  if (free) interest=free.interest;
+  else if (experience) interest=({water:'networks',shop:'cooking',feed:'nature',sleep:'networks',soup:'cooking',burger:'cooking',beer:'music',coffee:'coffee',row:'nature',pet:'nature',treat:'nature',draw:'oddities'})[action];
   else state.recentInterests=[interest,...recent].slice(0,5);
-  const want=experience?.name ?? `Look into ${names[interest]}`;
-  const activity=experience?.name ?? (place ? `Looking into ${names[interest]} at ${place.name}` : `Looking into ${names[interest]}`);
-  return { state, location, interest, action, want, activity, place:place?.name ?? null };
+  const want=free?.activity ?? experience?.name ?? `Look into ${names[interest]}`;
+  const activity=free?.activity ?? experience?.name ?? (place ? `Looking into ${names[interest]} at ${place.name}` : `Looking into ${names[interest]}`);
+  return { state, location, interest, action, want, activity, place:place?.name ?? null, free, autonomous };
 }
 
 export function remember(plan, evidence, session) {
@@ -219,7 +230,8 @@ export function remember(plan, evidence, session) {
     language:'Words are tiny machines that nobody designed on purpose. I’m starting a collection.',
     popculture:'Plenty of what people love is daft, and that’s exactly why it’s worth taking seriously.'
   };
-  if (effect) state.view=effect.flavor;
+  if (plan.free) state.view=plan.free.thought;
+  else if (effect) state.view=effect.flavor;
   else if (hasEvidence && (surprise || (session?.findings.length ?? 0)>1)) {
     state.view=interpretations[interest];
   } else if (hasEvidence) {
@@ -264,7 +276,7 @@ export function publicResident(state) {
     buzz:state.buzz, visits:state.visits, view:state.view, want:state.want, disposition:disposition(state),
     ricky:{...beginning.ricky,...state.ricky}, pantry:{...beginning.pantry,...state.pantry}, asleep:state.experience?.action==='sleep',
     interests:interests.map(([key,score])=>({name:names[key],score,evidence:state.beliefs?.[key] ?? null})),
-    experience:state.experience
+    experience:state.experience, life:publicLife(state.life)
   };
 }
 

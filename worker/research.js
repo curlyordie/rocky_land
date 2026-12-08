@@ -289,7 +289,7 @@ export async function pickTopic(db, slot, plan, profile = null) {
   const seen = await studiedSlugs(db);
   // What visitors have told him: topics to steer clear of, and things to look into. He is still the one choosing, so a
   // suggestion starts the visit and the rest of the chain follows his own threads from it.
-  const guidance = await loadGuidance(db);
+  const guidance = plan.autonomous ? {suggest:[],avoid:[],blocks:()=>false,avoidedHobbies:new Set()} : await loadGuidance(db);
   const avoid = guidance.avoid.length ? guidance.blocks : null;
   plan.avoid = avoid;
   const interest = selectable.includes(plan.interest) ? plan.interest : 'oddities';

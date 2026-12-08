@@ -1,3 +1,4 @@
+import { dogStops } from './life-world.js';
 import * as THREE from 'three';
 import { makeArt } from './city-art.js';
 import { createDog } from './dog.js';
@@ -22,6 +23,7 @@ const patrol = {
   pub: [[-4.3,5.3],[-4.0,1.65],[-8.4,1.42],[-13.8,3.34],[-4.36,3.62]],
   market: [[15.3,-4.45],[17.9,-4.6],[16.6,-3.9]],
   home: [[-16.4,5.5],[-18.4,5.6]],
+  garden: [[14,-12.05],[19.5,-12.05],[24.9,-12.05],[28,-12.05]],
   wall: [[.9,10.3],[-1.9,10.2],[3.1,10.4]]
 };
 const point = group => [group.position.x, group.position.z];
@@ -87,6 +89,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const dog=createDog(art,reduced,{onReaction:text=>onDog?.(text)});
   const dogView=new THREE.Vector3();
+  let dogKey, dogRoute=[], dogReturning=false, garden=null, gardenKey=null;
   // Rocky's House: lights go off and a slow Zzz rises over the roof while he sleeps.
   const house=city.userData.home;
   const dark=new THREE.Color('#15131f');
@@ -136,7 +139,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   let pitch=.055;
   let near=null;
   let canTalk=false;
-  let nearWall=false, atLake=false;
+  let nearWall=false, atLake=false, atGarden=false;
   let reported='';
   let width=1;
   let height=1;
@@ -169,10 +172,10 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   const map=minimap?.getContext('2d');
 
   function report() {
-    const key=[activeRoom,near,changing,follow,canTalk,nearDog,nearWall,plaque,bedtime,atLake,rowTime!==null].join('|');
+    const key=[activeRoom,near,changing,follow,canTalk,nearDog,nearWall,plaque,bedtime,atLake,atGarden,rowTime!==null].join('|');
     if(key===reported) return;
     reported=key;
-    onContext({room:activeRoom,near,walking:changing,follow,canTalk,nearDog,nearWall,plaque,bedtime,atLake,rowing:rowTime!==null});
+    onContext({room:activeRoom,near,walking:changing,follow,canTalk,nearDog,nearWall,plaque,bedtime,atLake,atGarden,rowing:rowTime!==null});
   }
   function resize() {
     width=element.clientWidth || 1;
@@ -524,6 +527,14 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     if(changing && !npcRoute.length) changing=false;
     pose(resident,moving,9,dt);
     showActivity(resident,moving);
+    if(!moving && action()==='talkDog' && distance(dog.point(),point(resident.group))<3) {
+      const [x,z]=point(resident.group),[dx,dz]=dog.point();
+      resident.group.rotation.y+=angleDifference(resident.group.rotation.y,Math.atan2(dx-x,dz-z))*Math.min(1,dt*3);
+      if(resident.rig && !reduced.matches) resident.rig.arms[1].rotation.x=-.53+.15*Math.sin(elapsed*3.1);
+    }
+    if(!moving && resident.rig && action()==='garden' && !reduced.matches) {
+      resident.rig.arms[0].rotation.x=-.70+.22*Math.sin(elapsed*3.5);
+    }
     residentMoving=moving;
     const inBed=activeRoom==='home' && bedtime==='inside';
     if(inBed) {
@@ -574,9 +585,22 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
       nearDog=false;
       return;
     }
-    const inside=activeRoom && indoorRocky.group.visible;
+    const chosen=residentState?.life?.dog;
+    const own=bedtime==='awake' && ['roam','wander','sniff','rest'].includes(chosen?.mode) && !!dogStops[chosen.location];
+    const inside=!own && activeRoom && indoorRocky.group.visible;
     dog.attach(inside ? scene : city,inside ? indoorRocky : resident);
-    dog.update(dt,elapsed,residentMoving,inside || !activeRoom ? point(visitor.group) : null);
+    const key=own ? chosen.slot+':'+chosen.location+':'+chosen.mode : null;
+    if(key!==dogKey) {
+      dogReturning=!own && !!dogKey && !inside;
+      dogKey=key;
+      const target=own ? dogStops[chosen.location] : dogReturning ? point(resident.group) : null;
+      dogRoute=target ? pathBetween(dog.point(),target) : [];
+    }
+    if(dogReturning && !dogRoute.length) dogReturning=false;
+    if(dogReturning && distance(dog.point(),point(resident.group))<1.5) dogReturning=false;
+    const traveling=own || dogReturning;
+    dog.update(dt,elapsed,traveling ? dogRoute.length>0 : residentMoving,inside || !activeRoom ? point(visitor.group) : null,
+      traveling ? dogRoute : null,own ? chosen.mode : null);
     nearDog=false;
     if(activeRoom && !inside) return;
     const spot=dog.point();
@@ -727,6 +751,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     {
       const [vx,vz]=point(visitor.group);
       atLake=!activeRoom && vx>16 && vz<-11.32;
+      atGarden=!activeRoom && vx>=12.8 && vx<=20.8 && vz<-11.4 && vz>-13.55;
       nearWall=!activeRoom && Math.abs(vx)<6.2 && vz>7.3 && vz<11.1;
     }
     report();
@@ -895,6 +920,14 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
       return;
     }
     residentState=state;
+    const changes=state?.life?.garden ?? [];
+    const key=changes.map(item=>[item.plot,item.kind,(world?.slot ?? 0)-item.at>18].join(':')).join(';');
+    if(key!==gardenKey) {
+      gardenKey=key;
+      if(garden) city.remove(garden);
+      garden=art.garden(changes,world?.slot ?? 0);
+      city.add(garden);
+    }
     if(!world || world.slot===worldSlot) return;
     const next=cityLocation(world.location);
     if(!next) return;
@@ -942,6 +975,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
       art.growCity(city,{ districts, places });
       rebuildColliders();
       mapExtent=null;
+      if(activeRoom && !placeOf(activeRoom)) exit();
       const here=placeOf(location);
       if(!here) location='relay';
     },

@@ -81,6 +81,17 @@ export const landmarks = {
       ['Setting the alarm for the morning', 'Light in the morning helps reset the body clock.']
     ]
   },
+  garden: {
+    name: 'Lakeside Garden', short: 'Garden', theme: 'garden', everyday: true, enter: false, outdoor: true,
+    center:[15.8,-12.9], size:[7.6,1.0,0], stop:[16.3,-12.06], front:[0,1],
+    color:'#9acc8b', subject:'Rocky’s plants and lakeside path',
+    description:'A strip of ground above the water where Rocky tries out his own ideas.',
+    lessons:[
+      ['Walking the garden path','The lake makes the air feel cooler here.'],
+      ['Checking the soil','The shady end of the patch stays damp longer.'],
+      ['Looking for birds','A moving shadow can make the first bird take off and the others follow.']
+    ]
+  },
   lake: {
     name: 'Mercury Lake', short: 'Lake', theme: 'lake', everyday: true, enter: false, outdoor: true,
     center: [22.5,-19.7], size: [19.4,12.1,0], stop: [22.5,-16.85], front: [0,1],

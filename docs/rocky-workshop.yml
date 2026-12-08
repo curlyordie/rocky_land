@@ -1,0 +1,63 @@
+name: Rocky's workshop
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rocky-workshop
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Collect finished work from Rocky Land
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import pathlib
+          import urllib.request
+
+          origin = "https://rocky-land.euan-b18.workers.dev"
+          def read(path, limit):
+              url = origin + path
+              with urllib.request.urlopen(url, timeout=25) as response:
+                  if response.url != url:
+                      raise ValueError("Unexpected redirect from Rocky Land")
+                  data = response.read(limit + 1)
+              if len(data) > limit:
+                  raise ValueError("Rocky's file exceeded the size limit")
+              return data
+
+          projects = json.loads(read("/api/rocky/workshop", 120000))["projects"]
+          folder = pathlib.Path("projects")
+          folder.mkdir(exist_ok=True)
+          for item in projects[:30]:
+              slot = item.get("slot")
+              if type(slot) is not int or not 0 < slot < 10**12:
+                  continue
+              path = folder / f"{slot}.html"
+              if path.exists():
+                  continue
+              content = read(f"/media/workshop/{slot}.html", 120000)
+              if not content.startswith(b"<!doctype html>"):
+                  raise ValueError("Rocky's project was missing its HTML document")
+              path.write_bytes(content)
+          PY
+      - name: Save new work
+        shell: bash
+        run: |
+          git add -- projects
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git config user.name "Rocky"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Add Rocky's latest projects"
+          git push

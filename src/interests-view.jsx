@@ -79,7 +79,7 @@ function DeepDive({ data }) {
   </section>;
 }
 
-export function InterestsView({ Link }) {
+export function InterestsView({ Link, habits = [] }) {
   const { data, error } = useInterests();
   if (!data) return <>
     <header className="page-intro inner"><div className="ui-label"><Brain size={15}/> Inside Rocky’s head</div><h1>Interests</h1>
@@ -87,6 +87,7 @@ export function InterestsView({ Link }) {
     <div className="empty">{error ? 'Couldn’t reach Rocky’s notes just now. Trying again…' : 'Reading Rocky’s notes…'}</div></>;
   const { interests, hobbies, emerging, now, activity, feed, recentTopics, rules } = data;
   const guidance = data.guidance ?? { suggestions: [], avoiding: [] };
+  const practiceById=new Map(habits.map(habit=>[habit.id,habit]));
   const top = Math.max(1, ...interests.map(item => item.score));
   const active = hobbies.filter(item => item.status === 'active');
   const lapsed = hobbies.filter(item => item.status !== 'active');
@@ -138,12 +139,12 @@ export function InterestsView({ Link }) {
     </>}
 
     <h2 className="mind-heading"><Heart size={15}/> Hobbies</h2>
-    {active.length || lapsed.length ? <div className="mind-grid">{[...active, ...lapsed].map(item => <article className={'record hobby ' + item.status} key={item.id}>
+    {active.length || lapsed.length ? <div className="mind-grid">{[...active, ...lapsed].map(item => { const habit=practiceById.get(item.id); return <article className={'record hobby ' + item.status} key={item.id}>
       <div className="record-date"><span>{item.status === 'active' ? 'Active hobby' : 'On a break'}</span><span>formed {day(item.formedAt)}</span></div>
       <h2>{item.label}</h2>
-      <p>{item.activity}. Built up from {item.sources} different things he read or was asked about; last active {ago(item.lastActiveAt)}.</p>
+      {habit ? <p className="hobby-practice"><strong>{habit.count} {habit.count===1?'outing':'outings'}</strong> · {habit.activity} at {habit.where}, {ago(habit.at)}.</p> : <p>Built up from {item.sources} sources. He hasn’t practiced this pastime in the ward yet.</p>}
       {item.evidence.length > 0 && <ul className="mind-links">{item.evidence.map(e => <li key={e.url}><a href={e.url} target="_blank" rel="noopener noreferrer">{e.title} <ArrowUpRight size={12}/></a></li>)}</ul>}
-    </article>)}</div> : <div className="empty">No hobbies yet. They form once an area has built up enough.</div>}
+    </article>; })}</div> : <div className="empty">No hobbies yet. They form once an area has built up enough.</div>}
     {emerging.length > 0 && <div className="emerging">
       <p className="mind-note">Becomes a hobby at {rules.hobbyFormScore} interest from at least {rules.hobbyFormSources} different sources. Building up:</p>
       {emerging.map(item => <div className="bar-row" key={item.id}>

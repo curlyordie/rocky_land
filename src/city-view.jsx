@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDown, ArrowLeft, Building2, Hammer, ArrowRight, ArrowUp, Bone, ChevronRight, Cookie, HandHeart, Coffee, Compass, Crosshair,
-  DoorOpen, GraduationCap, House, Images, Map, MapPin, Palette, ShoppingCart, MessageSquare, Monitor, UserRound, Mouse, Music2, Utensils, Waves, X
+  ArrowDown, ArrowLeft, Brain, Building2, Hammer, ArrowRight, ArrowUp, Bone, ChevronRight, Cookie, HandHeart, Coffee, Compass, Crosshair,
+  DoorOpen, GraduationCap, House, Images, Map, MapPin, Palette, ShoppingCart, MessageSquare, Monitor, Mouse, Music2, Sprout, Utensils, Waves, X
 } from 'lucide-react';
 import { builtPlaces, cityLocation, district, landmarks, pet, placeOf, rocky, setBuiltPlaces } from './world-config.js';
 import { openDistricts, placeFor } from './rocky-city.js';
@@ -9,7 +9,7 @@ import { RockyChat } from './rocky-chat.jsx';
 import { strokesToSvg } from './drawings.js';
 import rockyPortrait from './assets/rocky-portrait.webp';
 
-const placeIcons = { lake: Waves, relay: Monitor, university: GraduationCap, kitchen: Utensils, pub: Music2, diner: Coffee, market: ShoppingCart, home: House, wall: Palette };
+const placeIcons = { garden: Sprout, lake: Waves, relay: Monitor, university: GraduationCap, kitchen: Utensils, pub: Music2, diner: Coffee, market: ShoppingCart, home: House, wall: Palette };
 const placeClass = id => `place-${id}`;
 const arrows = { up: ArrowUp, left: ArrowLeft, down: ArrowDown, right: ArrowRight };
 
@@ -149,15 +149,33 @@ function RockyProfile({ state,onClose }) {
     dialog.showModal();
     return ()=>{if(dialog.open) dialog.close();};
   },[]);
+  const life=state?.life;
   return <dialog className="map-dialog rocky-profile" ref={ref} aria-labelledby="profile-title"
     onCancel={event=>{event.preventDefault();onClose();}}>
     <div className="map-head">
-      <div><span className="ui-label"><UserRound size={14}/> Rocky’s profile</span><h2 id="profile-title">{rocky.name}</h2></div>
-      <button className="icon-button" aria-label="Close profile" onClick={onClose}><X size={19}/></button>
+      <div><h2 id="profile-title">Rocky’s thoughts</h2></div>
+      <button className="icon-button" aria-label="Close thoughts" onClick={onClose}><X size={19}/></button>
     </div>
     {!state ? <p>Rocky is waiting for his next visit.</p> : <>
+      {life?.thought && <section className="thought-panel">
+        <div className="thought-status"><strong>{life.mood.kind}</strong><span>{life.thought.where}</span></div>
+        <blockquote>{life.thought.text}</blockquote>
+        <p>{life.thought.activity}</p>
+        {life.mood.strength>0 && life.mood.reason!==life.thought.text && <p>{life.mood.reason}</p>}
+        {life.mood.source && <a href={life.mood.source} target="_blank" rel="noopener noreferrer">What he read</a>}
+      </section>}
+      {life?.exchange && <section className="thought-panel">
+        <h3>With {pet.name}</h3><p>{life.exchange.rocky}</p><p>{life.exchange.ricky}</p>{life.exchange.after!==life.thought?.text && <p>{life.exchange.after}</p>}
+      </section>}
+      {life?.encounter && <section className="thought-panel"><h3>A familiar face</h3><p>{life.encounter.text}</p></section>}
+      {life?.traits && <section className="thought-panel">
+        <h3>Personality</h3>
+        <dl className="life-traits">{Object.entries(life.traits).map(([trait,score])=><div key={trait}>
+          <dt>{trait}</dt><dd><meter min={0} max={100} value={score} aria-label={trait}/></dd>
+        </div>)}</dl>
+      </section>}
       <Needs state={state}/>
-      <div className="profile-view"><p>{state.disposition}</p><p>{state.view}</p><small>{state.want}</small>
+      <div className="profile-view"><p>{state.disposition}</p>{!life?.thought && <p>{state.view}</p>}<small>{state.want}</small>
         {state.buzz>=18 && <small>Currently buzzed</small>}
         {state.pantry && <small>{pet.name}’s cupboard: {state.pantry.dogFood} scoops of kibble, {state.pantry.treats} treats</small>}
       </div>
@@ -197,8 +215,8 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
   const [profileOpen,setProfileOpen]=useState(false);
   const [ready,setReady]=useState(false);
   const [unavailable,setUnavailable]=useState(false);
-  const [context,setContext]=useState({ room:null, near:null, walking:false, follow:false, canTalk:false, nearDog:false, nearWall:false, plaque:null, bedtime:'awake',atLake:false,rowing:false });
-  const { room,near,walking,follow,canTalk,nearDog,nearWall,plaque,bedtime,atLake,rowing }=context;
+  const [context,setContext]=useState({ room:null, near:null, walking:false, follow:false, canTalk:false, nearDog:false, nearWall:false, plaque:null, bedtime:'awake',atLake:false,atGarden:false,rowing:false });
+  const { room,near,walking,follow,canTalk,nearDog,nearWall,plaque,bedtime,atLake,atGarden,rowing }=context;
   // Rocky's own buildings, registered before anything below looks a place up.
   const cityKey=(snapshot?.city?.buildings ?? []).map(b=>b.id+':'+b.stage).join(',');
   const cityPlaces=useMemo(()=>{
@@ -249,6 +267,12 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
     larder.current=residentState?.pantry ? { pantry:{...residentState.pantry}, ricky:{...residentState.ricky}, asleep:residentState.asleep } : null;
   },[residentState]);
   const asleep=!!residentState?.asleep;
+  const lastEncounter=useRef(-Infinity);
+  useEffect(()=>{
+    if(!canTalk || asleep || !residentState?.life || performance.now()-lastEncounter.current<140000) return;
+    lastEncounter.current=performance.now();
+    fetch('/api/rocky/presence',{method:'POST',keepalive:true}).catch(()=>{});
+  },[canTalk,asleep,residentState?.life]);
 
   useEffect(() => {
     let active=true;
@@ -299,7 +323,11 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
     if(mapOpen || chatOpen || profileOpen || galleryOpen) scene.current?.pause();
   },[mapOpen,chatOpen,profileOpen,galleryOpen]);
 
-  const visitorPlace=roomPlace ?? (atLake ? landmarks.lake : null);
+  const visitorPlace=roomPlace ?? (atGarden ? landmarks.garden : atLake ? landmarks.lake : null);
+  const dogNow=residentState?.life?.dog;
+  const dogOut=['wander','sniff','rest'].includes(dogNow?.mode);
+  const dogAt=dogOut ? landmarks[dogNow.location]?.name : null;
+  const withRicky=residentState?.experience?.action==='talkDog' && residentState?.life?.exchange;
   const subtitle=visitorPlace?.description || 'Walk the streets at eye level. Find Rocky or choose a stop on the map.';
   const visit=world?.kind==='learn' && research && world.sentence?.endsWith(research.observation)
     ? world.sentence.slice(0,-research.observation.length).trim()
@@ -330,7 +358,7 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
     <button className="mini-map" type="button" aria-label="Open district map" onClick={()=>setMapOpen(true)} hidden={!!room}>
       <span><Compass size={14}/> District map <span className="north">N</span></span>
       <canvas ref={minimap} width={192} height={118} aria-hidden="true"/>
-      <span className="map-key"><i className="you-dot"/> You <i className="rocky-dot"/> Rocky</span>
+      <span className="map-key"><i className="you-dot"/> You <i className="rocky-dot"/> Rocky <i className="ricky-dot"/> {pet.name}</span>
     </button>
     {unavailable && <div className="world-fallback"><Map size={34}/><p>The 3D city couldn’t load on this device.</p><button type="button" onClick={()=>setMapOpen(true)}>View district map</button></div>}
     {!ready && !unavailable && <p className="loading-city" role="status">Loading {district.name}…</p>}
@@ -348,10 +376,12 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
           </>}
         </div>
       </div>
+      {residentState?.life && <p className="resident-life"><strong>{residentState.life.mood.kind}</strong> {dogAt && !rowing ? <span>{pet.name} · {dogNow.mode==='rest' ? 'resting' : 'exploring'} near {dogAt}</span> : null}</p>}
+      {withRicky && canTalk && !walking && <p className="boat-status">{withRicky.ricky}</p>}
       {rowing && <p className="boat-status">{pet.name} is in the boat with Rocky</p>}
       {residentState && <Needs state={residentState}/>}
       <div className="resident-actions">
-        <button type="button" className="profile-button" aria-label="Rocky’s profile" onClick={()=>setProfileOpen(true)}><UserRound size={15}/></button>
+        <button type="button" className="profile-button thoughts-button" aria-label="Rocky’s thoughts" onClick={()=>setProfileOpen(true)}><Brain size={15}/><span>Thoughts</span></button>
         <button type="button" disabled={!ready} aria-pressed={follow} onClick={()=>scene.current?.focus()}>
           <Crosshair size={15}/>{follow ? 'Stop following' : 'Find Rocky'}
         </button>
