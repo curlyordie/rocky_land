@@ -90,11 +90,14 @@
 .home-row b { display:block; font-size:13px; color:#fff0e9 }
 .home-row span { font-size:12.5px; color:#d6c9e0 }
 .home-widget>p { font-size:13px; line-height:1.45; color:#e8dcef; padding-top:8px; border-top:1px solid #ffffff18 }
-.app-grid { list-style:none; margin:0; padding:0 4px; display:grid; grid-template-columns:repeat(3,1fr); gap:20px 8px }
+/* Five apps a row, so ten apps make two even rows on desktop and at 390px. */
+.app-grid { list-style:none; margin:0; padding:0 2px; display:grid; grid-template-columns:repeat(5,1fr); gap:18px 4px }
+.app-grid button { overflow-wrap:anywhere }
 .app-grid button { display:grid; justify-items:center; gap:7px; width:100%; padding:0; border:0; background:none; font-size:12px; font-weight:600; color:#efe4f4 }
-.app-grid button span { display:grid; place-items:center; width:62px; height:62px; border-radius:19px; background:linear-gradient(150deg,color-mix(in srgb,var(--tint),white 22%),var(--tint)); color:#2a1d33; box-shadow:0 7px 16px #0a061855,inset 0 1px 0 #ffffff66; transition:transform .12s }
+.app-grid button span { display:grid; place-items:center; width:54px; height:54px; border-radius:17px; background:linear-gradient(150deg,color-mix(in srgb,var(--tint),white 22%),var(--tint)); color:#2a1d33; box-shadow:0 7px 16px #0a061855,inset 0 1px 0 #ffffff66; transition:transform .12s }
 .app-grid button:hover span { transform:translateY(-2px) }
 .app-grid button:active span { transform:scale(.94) }
+.app-grid button svg { width:24px; height:24px }
 
 /* Pages */
 .phone-page { display:grid; gap:12px }
@@ -176,5 +179,9 @@
 }
 @media (max-height:620px) {
   .app-grid { gap:12px 6px }
-  .app-grid button span { width:52px; height:52px }
+  .app-grid button span { width:46px; height:46px }
+}
+@media (max-width:360px) {
+  .app-grid button { font-size:10.5px }
+  .app-grid button span { width:46px; height:46px }
 }
