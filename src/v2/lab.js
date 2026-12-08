@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { makePainter } from './paint.js';
 import { makeRocky } from './rocky.js';
+import { loadKit } from './assets.js';
 
 // Dev-only turntable for the storybook kit (not part of the game build): /look-lab.html?view=rocky&yaw=0.4&time=day
 // Lets new pieces be judged up close under the same tone mapping before they go into the town.
@@ -54,9 +55,31 @@ if (view === 'rocky') {
   camera.position.set(Math.sin(yaw) * dist, h + .35, Math.cos(yaw) * dist);
   camera.lookAt(0, Number(params.get('look') ?? .7), 0);
 }
+if (view === 'kit' || view === 'asset') {
+  const only = params.get('name');
+  loadKit({ painter }).then(kit => {
+    const names = only ? only.split(',') : kit.names;
+    const cols = Math.ceil(Math.sqrt(names.length));
+    names.forEach((name, i) => {
+      const obj = kit.get(name);
+      const size = kit.size(name);
+      const s = 1.6 / Math.max(size.x, size.y, size.z);
+      obj.scale.setScalar(only ? 1 : s);
+      obj.position.set((i % cols - (cols - 1) / 2) * 2, 0, (Math.floor(i / cols) - (cols - 1) / 2) * 2);
+      scene.add(obj);
+    });
+    floor.scale.setScalar(only ? 3 : cols * .8);
+    Object.assign(sun.shadow.camera, { left: -cols * 1.4, right: cols * 1.4, top: cols * 1.4, bottom: -cols * 1.4 }); sun.shadow.camera.updateProjectionMatrix();
+    const d = only ? Number(params.get('dist') ?? 6) : cols * 2.6;
+    const yaw = Number(params.get('yaw') ?? .6);
+    camera.position.set(Math.sin(yaw) * d, d * .7, Math.cos(yaw) * d);
+    camera.lookAt(0, only ? 1 : 0, 0);
+    window.__labReady = true;
+  });
+}
 function resize() { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 const clock = new THREE.Clock();
 const walking = params.get('walk') === '1';
 renderer.setAnimationLoop(() => { const dt = Math.min(.05, clock.getDelta()); rig?.animate(dt, walking, false); renderer.render(scene, camera); });
-window.__labReady = true;
+if (view === 'rocky') window.__labReady = true;
