@@ -413,8 +413,9 @@ export function makeArt() {
     props.acUnit(group,w*.32,roof,-d*.28);
     props.acUnit(group,w*.32-.85,roof,-d*.28,.0);
     if(id!=='pub') props.roofGarden(group,-w*.22,roof,d*.18,Math.min(2.6,w*.38),Math.min(1.6,d*.34),place.color);
-    // Ivy spilling over one side wall.
+    // Ivy spilling over one side wall and down the corners of the front.
     props.vines(group,(w/2+.03),h,-d*.15,Math.min(2.4,d*.5),h*.7,Math.PI/2);
+    if(!['market','diner'].includes(id)) for(const side of [-1,1]) props.vines(facade,side*(span/2-.55),h-.05,.12,1.1,h*.62);
 
     switch (id) {
       case 'relay':
@@ -542,7 +543,7 @@ export function makeArt() {
         props.slab(parent,'#b9a8bc',cx,.06,row*2.59,side>0 ? 12.3 : 16.15,.1,.12,.05);
         for(let i=0;i<5;i++) props.pill(parent,'#e9e0ee',side*(3.34+i*1.78),.09,row*2.98,1.52,.012,.07);
       }
-      for(let n=0;n<10;n++) props.pill(parent,'#e8c9a0',side*(3.21+n*1.16),.029,.04,.52,.012,.06);
+      for(let n=0;n<10;n++) props.pill(parent,'#5ce1ff',side*(3.21+n*1.16),.029,.04,.6,.012,.05,true);
       for(let i=0;i<6;i++) {
         props.pill(parent,'#ece4f0',side*2.83,.03,-1.52+i*.59,.75,.012,.28);
         props.pill(parent,'#ece4f0',-1.52+i*.59,.03,side*2.83,.28,.012,.75);
@@ -579,11 +580,13 @@ export function makeArt() {
     }
     // Grass verges along the kerbs, broken at crossings and doorways, with trees and palms in them.
     for (const [a,b,z] of [[-18.6,-12.2,-3.0],[-8.9,-3.5,-3.0],[3.5,7.1,-3.0],[9.9,13.3,-3.0],
-      [-18.6,-3.5,3.0],[3.5,14.7,3.0]]) props.grass(parent,(a+b)/2,z,b-a,.62,.1,Math.round((b-a)*4));
+      [-18.6,-3.5,3.0],[3.5,14.7,3.0]]) props.grass(parent,(a+b)/2,z,b-a,.75,.1,Math.round((b-a)*7));
     for (const [x,z,s] of [[-16.5,-3.0,1.1],[-7.0,-3.0,1],[5.6,-3.0,1.05],[11.9,-3.0,.95],[-16.2,3.0,1],[-9.4,3.0,1.15],[6.4,3.0,1],[11.2,3.0,1.1]])
       props.tree(parent,x,z,s,Math.round(x*3)&7);
     [[-18.75,4.1],[-17,-7],[5,10.8],[5.1,-10.6],[16.5,8.7],[-4.1,9.6]].forEach(([x,z],i) => props.tree(parent,x,z,1.1,i));
     for (const [x,z,s,l] of [[-5.3,-3.75,1.1,.4],[3.2,-3.85,1.05,2.2],[-3.7,6.0,1,1.3],[3.7,6.3,1.15,3.8],[-19.2,-3.5,1.2,.9],[13.9,-3.85,1,2.8]]) props.palm(parent,x,z,s,l);
+    // Hedges hugging the building fronts.
+    for (const [x,z,w] of [[-13.6,-4.35,2.0],[-7.4,-4.35,1.8],[11.9,-4.65,2.6],[11.1,4.6,3.4],[-12.0,4.25,3.6]]) props.hedge(parent,x,z,w,.45);
     // Flower beds by the chalk wall and at the quiet end of the ward.
     props.flowers(parent,7.2,11.6,2.6,1.1);
     props.flowers(parent,-7.6,11.7,2.4,1.0,['#ffd23f','#ff4fd8','#5ce1ff']);

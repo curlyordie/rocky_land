@@ -76,13 +76,30 @@ export function makeProps({ model, material, customGeo, useTexture, own, glow })
     pill(parent, '#3d7a3a', x, .41, z, .8 * s, .03, .8 * s);
     post(parent, '#5b3d2e', x, .3, z, .08 * s, 1.1 * s);
     const g = (i) => greens[(tint + i) % greens.length];
-    model(parent, ico, g(0), [x, 1.65 * s, z], [.78 * s, .7 * s, .78 * s]).rotation.y = tint;
-    model(parent, ico, g(1), [x + .32 * s, 2.0 * s, z - .1 * s], [.5 * s, .48 * s, .5 * s]).rotation.y = tint + 1;
-    model(parent, ico, g(2), [x - .3 * s, 1.95 * s, z + .18 * s], [.46 * s, .44 * s, .46 * s]).rotation.y = tint + 2;
-    model(parent, ico, g(3), [x + .05 * s, 2.35 * s, z + .05 * s], [.36 * s, .36 * s, .36 * s]).rotation.x = .4;
-    for (let i = 0; i < 4; i++) {
-      const a = tint * 1.7 + i * 1.6;
-      model(parent, octa, glowLeaf[(tint + i) % 3], [x + Math.cos(a) * .62 * s, 1.5 * s + i * .2 * s, z + Math.sin(a) * .62 * s], [.07, .11, .07], true);
+    const canopy = [[0, 1.7, 0, .9, .8], [.42, 2.05, -.12, .6, .55], [-.4, 2.0, .22, .58, .52], [.1, 2.45, .1, .5, .48],
+      [-.15, 1.55, -.42, .5, .42], [.3, 1.6, .4, .48, .42]];
+    canopy.forEach(([dx, dy, dz, r, ry], i) => {
+      const m = model(parent, ico, g(i), [x + dx * s, dy * s, z + dz * s], [r * s, ry * s, r * s]);
+      m.rotation.set(i * .7, tint + i, i * .3);
+    });
+    for (let i = 0; i < 6; i++) {
+      const a = tint * 1.7 + i * 1.05;
+      model(parent, octa, glowLeaf[(tint + i) % 3], [x + Math.cos(a) * .78 * s, 1.45 * s + (i % 3) * .3 * s, z + Math.sin(a) * .78 * s], [.09, .14, .09], true);
+    }
+    glow(parent, glowLeaf[tint % 3], x, z, 2.6 * s, .22, .11);
+  }
+  // A clipped hedge with leafy clumps breaking up its top.
+  function hedge(parent, x, z, w, d, rotation = 0) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    g.rotation.y = rotation;
+    parent.add(g);
+    pill(g, '#1d1e2e', 0, .08, 0, w + .08, .16, d + .08);
+    pill(g, '#1e8a4a', 0, .42, 0, w, .56, d);
+    const n = Math.max(2, Math.round(w / .4));
+    for (let i = 0; i < n; i++) {
+      model(g, ico, greens[i % 5], [((i + .5) / n - .5) * w, .72, (i % 2 - .5) * d * .3], [.26, .2, .26]).rotation.y = i;
+      if (i % 3 === 1) model(g, octa, ['#ff4f8b', '#ffd23f', '#b26bff'][i % 3], [((i + .5) / n - .5) * w, .9, d * .3], [.06, .06, .06]);
     }
   }
   // A palm with a segmented, slightly leaning trunk and sharp, blade-like fronds.
@@ -283,6 +300,6 @@ export function makeProps({ model, material, customGeo, useTexture, own, glow })
       model(parent, octa, colors[i % colors.length], [x, y, z], [.06, .08, .06], true);
     }
   }
-  return { halo, box, slab, pill, post, tube, octa, ico, spike, cone, prism, tree, palm, tufts, grass, flowers, planter, vines,
+  return { hedge, halo, box, slab, pill, post, tube, octa, ico, spike, cone, prism, tree, palm, tufts, grass, flowers, planter, vines,
     roofGarden, bench, lamp, awning, car, acUnit, waterTank, stringLights };
 }
