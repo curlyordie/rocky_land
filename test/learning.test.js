@@ -148,18 +148,26 @@ test('the Learning API shows older takeaways and recovers a lesson saved only in
     DB.prepare('INSERT INTO activity VALUES (?, ?, ?)').bind(at, kind, 'A saved visit.')
   ];
   const researchUrl = 'https://en.wikipedia.org/wiki/Theremin';
+  const sharedView = 'Most of history is somebody’s ordinary Tuesday that happened to get written down.';
+  const thoughtAt = at => DB.prepare('INSERT INTO resident_memory VALUES (?, ?)').bind(at, JSON.stringify({ session: { view: sharedView } }));
   await DB.batch([
+    ...tick(slot - 1, 'research'),
     ...tick(slot, 'learn'),
     DB.prepare('INSERT INTO research VALUES (?, ?, ?, ?, ?)').bind(slot, 'Theremin · Wikipedia', 'An instrument played without touching it.', researchUrl, 0),
     DB.prepare('CREATE TABLE resident_memory (slot INTEGER PRIMARY KEY, state TEXT NOT NULL)'),
-    DB.prepare('INSERT INTO resident_memory VALUES (?, ?)').bind(slot, JSON.stringify({ session: { view: 'I want to hear someone play it live.' } }))
+    DB.prepare('INSERT INTO research VALUES (?, ?, ?, ?, ?)').bind(slot - 1, 'Tide · Wikipedia', 'The Moon’s pull moves the sea.', 'https://en.wikipedia.org/wiki/Tide', 0),
+    thoughtAt(slot - 1),
+    thoughtAt(slot)
   ]);
   t.mock.method(Date, 'now', () => start + 5000);
   const response = await worker.fetch(new Request('https://local.test/api/rocky/learning'), { DB });
   assert.equal(response.status, 200);
   const archived = await response.json();
   assert.equal(archived.now.topic, 'Theremin');
-  assert.equal(archived.recent[0].summary, 'I want to hear someone play it live.');
+  assert.deepEqual(archived.recent.map(item => item.summary), [
+    'An instrument played without touching it.',
+    'The Moon’s pull moves the sea.'
+  ]);
   assert.equal(archived.recent[0].url, researchUrl);
   assert.equal(archived.recent[0].confidence, undefined);
 
@@ -169,7 +177,7 @@ test('the Learning API shows older takeaways and recovers a lesson saved only in
   await DB.batch([...tick(slot + 1, 'learn'), memory(slot + 1), ...tick(slot + 2, 'learn'), memory(slot + 2)]);
   const recovered = await learningProfile(DB, start + SLOT_MS + 5000);
   assert.equal(recovered.now, null, 'an earlier lesson is never labeled as the current activity');
-  assert.deepEqual(recovered.recent.map(item => item.topic), ['tides', 'Theremin']);
+  assert.deepEqual(recovered.recent.map(item => item.topic), ['tides', 'Theremin', 'Tide']);
   assert.equal(recovered.recent[0].summary, lesson.summary);
 
   assert.ok(await ensureLearning(DB));
@@ -177,7 +185,7 @@ test('the Learning API shows older takeaways and recovers a lesson saved only in
     VALUES (?, ?, ?, ?, ?, ?, ?)`).bind(lesson.at, lesson.topic, lesson.kind, lesson.question, lesson.summary, .7,
     new Date(lesson.at * SLOT_MS).toISOString()).run();
   const merged = await learningProfile(DB, start + 2 * SLOT_MS + 5000);
-  assert.deepEqual(merged.recent.map(item => item.topic), ['tides', 'Theremin']);
+  assert.deepEqual(merged.recent.map(item => item.topic), ['tides', 'Theremin', 'Tide']);
   assert.equal(merged.recent[0].confidence, .7, 'prefer the full notebook entry for the same visit');
 });
 

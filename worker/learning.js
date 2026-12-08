@@ -290,7 +290,7 @@ async function researchHistory(db) {
     const session = sessions.get(row.slot);
     return { id: 'research-' + row.slot, slot: row.slot, at: stamp(row.slot), kind: 'reading',
       kindLabel: row.fixture ? 'Library note' : 'Research', topic: session?.findings?.[0]?.title ?? row.source.split(' · ')[0],
-      summary: session?.view?.trim() || row.observation, source: row.source, url: row.url,
+      summary: row.observation, source: row.source, url: row.url,
       place: landmarks[cityLocation(row.location)]?.name };
   });
 }
