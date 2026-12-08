@@ -1,4 +1,4 @@
-import { chooseFreeLife, lifeState, publicLife } from './life.js';
+import { chooseFreeLife, lifeState, publicLife, restoredLife } from './life.js';
 import { pet, sleepNightId } from '../src/world-config.js';
 import { selectable } from './topics.js';
 
@@ -257,10 +257,10 @@ export function remember(plan, evidence, session) {
 export async function residentMemory(db, beforeSlot, { initialize = false } = {}) {
   try {
     const query=beforeSlot===undefined
-      ? db.prepare('SELECT state FROM resident_memory ORDER BY slot DESC LIMIT 1')
-      : db.prepare('SELECT state FROM resident_memory WHERE slot < ? ORDER BY slot DESC LIMIT 1').bind(beforeSlot);
+      ? db.prepare('SELECT m.state,t.location FROM resident_memory m LEFT JOIN ticks t USING(slot) ORDER BY m.slot DESC LIMIT 1')
+      : db.prepare('SELECT m.state,t.location FROM resident_memory m LEFT JOIN ticks t USING(slot) WHERE m.slot < ? ORDER BY m.slot DESC LIMIT 1').bind(beforeSlot);
     const row=await query.first();
-    return row ? JSON.parse(row.state) : null;
+    return row ? {...JSON.parse(row.state),location:row.location} : null;
   } catch (error) {
     if (!/no such table: (?:main\.)?resident_memory/i.test(error?.message ?? '')) throw error;
     if (initialize) await db.prepare(schema).run();
@@ -268,7 +268,7 @@ export async function residentMemory(db, beforeSlot, { initialize = false } = {}
   }
 }
 
-export function publicResident(state) {
+export function publicResident(state, world=null) {
   if (!state) return null;
   const interests=Object.entries(state.interests).filter(([key])=>!retired.has(key)).sort((a,b)=>b[1]-a[1]);
   return {
@@ -276,7 +276,9 @@ export function publicResident(state) {
     buzz:state.buzz, visits:state.visits, view:state.view, want:state.want, disposition:disposition(state),
     ricky:{...beginning.ricky,...state.ricky}, pantry:{...beginning.pantry,...state.pantry}, asleep:state.experience?.action==='sleep',
     interests:interests.map(([key,score])=>({name:names[key],score,evidence:state.beliefs?.[key] ?? null})),
-    experience:state.experience, life:publicLife(state.life)
+    experience:state.experience,
+    journey:state.journey ?? {from:state.location ?? world?.location,slot:state.slot ?? world?.slot},
+    life:publicLife(restoredLife(state,state.slot ?? world?.slot ?? 0,state.location ?? world?.location))
   };
 }
 

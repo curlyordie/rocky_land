@@ -76,7 +76,7 @@ test('chat prompt: system rules, recent turns, then the question last, within th
 
 const ask = (env, message, extra = {}) => worker.fetch(new Request('https://local.test/api/chat', {
   method: 'POST', headers: { 'content-type': 'application/json', 'CF-Connecting-IP': extra.ip ?? '1.1.1.1' },
-  body: JSON.stringify({ message, ...extra.body }) }), env).then(response => response.json());
+  body: JSON.stringify({ message, ...extra.body }) }), {LIFE_MODE:'legacy',...env}).then(response => response.json());
 const liveEnv = (DB, AI) => ({ DB, AI, AI_MODE: 'cloudflare', AI_ACCOUNT_POLICY: 'dedicated-free-ledger-only' });
 
 test('live chat sends history, answers the question, and saves a steer the model reports', async () => {
@@ -221,6 +221,6 @@ test('a suggestion starts the next visit, he follows his own threads from it, an
     await settleGuidance(DB, again, [{ mode: 'curated', fixture: 0, url: 'https://en.wikipedia.org/wiki/Other' }], true);
   }
   assert.equal((await publicGuidance(DB)).suggestions.find(item => item.topic === 'zzzz nothing').status, 'unfound');
-  const profile = await (await worker.fetch(new Request('https://local.test/api/rocky/interests'), { DB, AI_MODE: 'off' })).json();
+  const profile = await (await worker.fetch(new Request('https://local.test/api/rocky/interests'), { DB, AI_MODE: 'off', LIFE_MODE:'legacy' })).json();
   assert.ok(profile.guidance.suggestions.some(item => item.topic === 'octopus intelligence' && item.status === 'done'));
 });

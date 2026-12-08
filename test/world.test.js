@@ -7,12 +7,13 @@ import { artifactFor } from '../worker/artifacts.js';
 import { collectVisitResearch, reserveLookup, studyVisit, topicAt } from '../worker/research.js';
 import { reserveChat } from '../worker/chat.js';
 import { normalizeResults, resetWebSearch, searchWeb, topicQuery, wantsWeb, webLimits } from '../worker/websearch.js';
-import { reserve, routine, runTick, SLOT_MS, validateDecision } from '../worker/simulation.js';
+import { reserve, routine, runTick as advanceWorld, SLOT_MS, validateDecision } from '../worker/simulation.js';
 import { operator } from '../worker/operator.js';
 import { beginning, disposition, planResident, publicResident, remember, rested, rickyRested } from '../worker/resident.js';
 import { isNight, landmarks as places, sleepNightId } from '../src/world-config.js';
 import { pickPosters } from '../src/posters.js';
 
+const runTick=(env,time)=>advanceWorld({LIFE_MODE:'legacy',...env},time);
 const names = ['RICKY', 'TICKS', 'BUDGET', 'FAIL', 'MISSING', 'ROUTES', 'SUCCESS', 'AUTONOMY', 'CHAT', 'BOOT', 'WEB', 'WEB2', 'WEB3', 'RANDOM', 'LEARN', 'INTEREST', 'BUDGETAPI', 'SLEEP'];
 const runtime = new Miniflare({
   cf: false,
@@ -167,7 +168,7 @@ test('world routes stay read-only and artifact types and download headers are sa
   const DB = databases.ROUTES;
   const base = 12000 * 12;
   for (const phase of [3, 4, 5]) await runTick({ DB, AI_MODE: 'mock' }, (base + phase * 12) * SLOT_MS);
-  const get = (path, method = 'GET') => worker.fetch(new Request('https://local.test' + path, { method }), { DB });
+  const get = (path, method = 'GET') => worker.fetch(new Request('https://local.test' + path, { method }), { DB, LIFE_MODE:'legacy' });
   assert.equal((await get('/api/snapshot', 'POST')).status, 405);
   assert.equal((await get('/api/tick')).status, 404);
   assert.equal((await get('/api/artifacts/1')).status, 404);
@@ -236,13 +237,20 @@ test('Rocky can keep an original thought and a future impulse within his existin
     assert.ok(prompt.impulses.includes('garden'));
     return {response:{thought:'The ward looks different when I slow down.',impulse:'garden'},usage:{prompt_tokens:200,completion_tokens:24}};
   }};
-  const env={DB,AI,AI_MODE:'cloudflare',LIFE_MODE:'autonomous',AI_ACCOUNT_POLICY:'dedicated-free-ledger-only'};
-  assert.equal(await runTick(env,now),true);
+  const env={DB,AI,AI_MODE:'cloudflare',AI_ACCOUNT_POLICY:'dedicated-free-ledger-only'};
+  assert.equal(await advanceWorld(env,now),true);
   assert.ok(prompted);
   const state=JSON.parse(await db.prepare('SELECT state FROM resident_memory').first('state'));
   assert.equal(state.life.impulse.action,'garden');
   assert.equal(await db.prepare('SELECT status FROM ai_usage').first('status'),'complete');
   assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM projects').first('n'),0);
+  const next=Math.floor(now/SLOT_MS)+1;
+  await db.prepare('INSERT INTO ticks VALUES (?,?,?)').bind(next,'relay',new Date(now+SLOT_MS).toISOString()).run();
+  const snapshot=await (await worker.fetch(new Request('https://local.test/api/snapshot'),{DB})).json();
+  assert.equal(snapshot.world.slot,next-1,'only a completed visit is visible during the next tick');
+  assert.ok(snapshot.resident.life.thought.text);
+  assert.ok(snapshot.resident.life.dog.stops.some(stop=>stop.mode!=='together'));
+  assert.ok(snapshot.resident.life.asides.length);
 });
 
 test('notebook chat answers with a saved source while live AI is off', async () => {
@@ -692,13 +700,17 @@ test('a completed sleep resets Rocky and Ricky once per night, and the new value
     experience: { action: 'study', interest: 'music', activity: 'Looking into music' }
   })).run();
   const env = { DB, AI_MODE: 'mock' };
-  assert.equal(await runTick(env, nightTime), true);
+  assert.equal(await advanceWorld(env, nightTime), true);
   const nightSnap = await (await worker.fetch(new Request('https://local.test/api/snapshot'), { DB })).json();
   assert.equal(nightSnap.resident.asleep, true);
   assert.equal(nightSnap.world.location, 'home');
   assert.ok(nightSnap.posters.length >= 3 && nightSnap.posters.length <= 4);
   assert.ok(nightSnap.posters.every(item => item.title && item.strokes?.length));
-  assert.equal(await runTick(env, morningTime), true);
+  assert.equal(nightSnap.resident.journey.continuingSleep,false);
+  assert.equal(await advanceWorld(env, nightTime+SLOT_MS),true);
+  const sleeping = await (await worker.fetch(new Request('https://local.test/api/snapshot'), { DB })).json();
+  assert.equal(sleeping.resident.journey.continuingSleep,true);
+  assert.equal(await advanceWorld(env, morningTime), true);
   const daySnap = await (await worker.fetch(new Request('https://local.test/api/snapshot'), { DB })).json();
   assert.equal(daySnap.resident.asleep, false);
   const saved = JSON.parse(await DB.prepare('SELECT state FROM resident_memory ORDER BY slot DESC LIMIT 1').first('state'));
@@ -806,7 +818,7 @@ test('the interests and budget APIs have a stable shape and chat uses hobbies', 
   const real = databases.INTEREST;
   t.mock.method(Date, 'now', () => Date.parse('2026-12-12T12:00:00Z') );
   const DB = { ...withDatabaseClock(real, '2026-12-12 12:00:00'), batch: real.batch.bind(real) };
-  const get = path => worker.fetch(new Request('https://local.test' + path), { DB, AI_MODE: 'off' });
+  const get = path => worker.fetch(new Request('https://local.test' + path), { DB, AI_MODE: 'off', LIFE_MODE:'legacy' });
   const response = await get('/api/rocky/interests');
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('access-control-allow-origin'), '*');

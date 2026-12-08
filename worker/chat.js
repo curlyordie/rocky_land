@@ -1,3 +1,4 @@
+import { usesAutonomy } from './life.js';
 import { noticeVisitor } from './presence.js';
 import { cityLocation, landmarks, pet } from '../src/world-config.js';
 import { availability, extractReply, neuronsFor, paused, prepareChatLedger, promptBytes, runModel, totalUsed, validPolicy } from './ai.js';
@@ -432,7 +433,7 @@ export async function answerChat(request, env) {
 
   // Steering from chat: the cheap classifier is the source of truth, including a message that both avoids and suggests.
   // The model answers in plain text so a JSON envelope cannot leak punctuation into the reply.
-  const autonomy=env.LIFE_MODE==='autonomous';
+  const autonomy=usesAutonomy(env);
   if(autonomy) {
     await noticeVisitor(env.DB).catch(()=>{});
     if(/\b(remember me|know i exist|do you see me|notice me)\b/i.test(question)) {

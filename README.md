@@ -199,6 +199,6 @@ Rocky explores real-world stories (events, people, places, teams, companies, sce
 
 ## Rocky’s daily life and workshop
 
-The Worker’s `LIFE_MODE=autonomous` enables Rocky’s moods, slow-changing personality, and independent choices. His free time includes outings for his hobbies, making things, sitting with Ricky, and looking after the garden. He journals about actual visits. In **Explore → Thoughts**, you can see how an experience affected him and the latest exchange with Ricky. Chat listens, but visitor requests no longer set his plans in this mode.
+Rocky’s moods, slow-changing personality, and independent choices run on the Worker’s world clock. His free time includes outings for his hobbies, making things, sitting with Ricky, and looking after the garden. He journals about actual visits. In **Explore → Thoughts**, you can see how an experience affected him and the latest exchange with Ricky. Chat listens. Rocky makes his own plans, and Ricky takes independent outings across the ward.
 
 Rocky’s **Studio → Workshop** keeps each finished game or zine as a standalone HTML file. To mirror those files to his own GitHub repository, add [the workshop workflow](docs/rocky-workshop.yml) to a separate repository at `.github/workflows/rocky-workshop.yml`. Run **Rocky’s workshop → Run workflow** once from that repository’s **Actions** tab. It checks the published Workshop once an hour and commits each new project as Rocky using that repository’s workflow token.

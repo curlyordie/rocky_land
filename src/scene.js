@@ -1,10 +1,11 @@
-import { dogStops } from './life-world.js';
+import { activityPhase, activityWindows, dogAgenda, dogStops, STUDY_END, worldSeconds } from './life-world.js';
+import { loopAt, pathAt, timedPath } from './world-motion.js';
 import * as THREE from 'three';
 import { makeArt } from './city-art.js';
 import { createDog } from './dog.js';
 import { builtPlaces, cityLocation, district, homeInterior, kennel, landmarks, placeOf, wallLayout } from './world-config.js';
-import { advanceBedtime, homeDoor, routeIntoHouse, routeToCollect, routeToKennel } from './bedtime.js';
-import { drawingProgress, paintBoard, paintGallery, paintKennelWindow, paintPoster, revealStrokes } from './wall.js';
+import { homeDoor } from './bedtime.js';
+import { DRAW_MS, DRAW_START_MS, drawingProgress, paintBoard, paintGallery, paintKennelWindow, paintPoster, revealStrokes } from './wall.js';
 import { cityLayout, footprint, pathBetween, setCityLayout, walkable } from './navigation.js';
 import { createRockyRig, disposeRockyModel, loadRockyModel } from './rocky-model.js';
 
@@ -53,7 +54,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   boat.group.position.copy(harbor);
   boat.group.rotation.y=Math.PI/2;
   city.add(boat.group);
-  let rowTime=null, nextLap=0, queuedWorld=null;
+  let rowTime=null;
   const lakeSeat=new THREE.Vector3(), heading=new THREE.Vector3();
   const rooms=new Map();
   const visitor={group:new THREE.Object3D()};
@@ -89,7 +90,8 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const dog=createDog(art,reduced,{onReaction:text=>onDog?.(text)});
   const dogView=new THREE.Vector3();
-  let dogKey, dogRoute=[], dogReturning=false, garden=null, gardenKey=null;
+  let dogKey, dogTrip=null, dogWander=null, garden=null, gardenKey=null;
+  let travel=null, kennelApproach=null, homeEntry=null, patrolPath=null, indoorPatrol=null;
   // Rocky's House: lights go off and a slow Zzz rises over the roof while he sleeps.
   const house=city.userData.home;
   const dark=new THREE.Color('#15131f');
@@ -100,10 +102,6 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   const noteSprites=Array.from({length:3},()=>art.reactionSprite('note'));
   resident.group.add(...noteSprites);
   let bedtime='awake';
-  let boot=true;
-  let tuckWait=0;
-  let collectWait=0;
-  let pendingPlace=null;
   let housePosters=[];
   let windowClock=0;
   // Rocky's Chalk Wall: the board repaints as he draws, and the gallery beside it shows his earlier pictures.
@@ -113,7 +111,6 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   let wallPainted=-1;
   let wallLive={progress:1,tip:null};
   let sleepClock=0;
-  let feedTime=2;
   let playedDogBreak=null;
   let nearDog=false;
   let residentMoving=false;
@@ -128,11 +125,6 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   let playerRoute=[];
   // After walking to a door or the kennel, turn to look at it.
   let lookAtOnArrival=null;
-  let npcRoute=[];
-  let indoorRoute=[];
-  let roamTime=2.8;
-  let indoorTime=7;
-  let indoorStep=0;
   let follow=false;
   let followTime=0;
   let yaw=.095;
@@ -241,7 +233,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     const from=point(visitor.group);
     const to=point(resident.group);
     followTime-=dt;
-    if(location==='lake' && action()==='row') {
+    if(location==='lake' && action()==='row' && age()<270) {
       const pier=landmarks.lake.stop;
       if(distance(from,pier)<.65) {
         playerRoute=[]; lookAtOnArrival=null;
@@ -292,20 +284,25 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     if(walkable([position.x+dx,position.z],bounds,blocks)) position.x+=dx;
     if(walkable([position.x,position.z+dz],bounds,blocks)) position.z+=dz;
   }
-  function patrolRoute() {
-    const route=[];
-    let from=point(resident.group);
-    const stops=[...(patrol[location] ?? []),placeOf(location)?.stop].filter(Boolean);
-    for(const stop of stops) {
-      const leg=pathBetween(from,stop);
-      if(leg.length) {
-        route.push(...leg);
-        from=stop;
-      }
-    }
-    return route;
-  }
   const action=()=>residentState?.experience?.action;
+  const age=()=>worldSeconds(worldSlot);
+  function applyPosition(actor, frame, lift) {
+    actor.group.position.set(frame.point[0],lift,frame.point[1]);
+    if(frame.heading!==null) actor.group.rotation.y=frame.heading;
+    return frame.moving;
+  }
+  function prepareRoutes() {
+    const target=placeOf(location)?.stop ?? landmarks.relay.stop;
+    const routeStart=placeOf(residentState?.journey?.from)?.stop ?? target;
+    travel=timedPath(routeStart,[target],2.4);
+    if(action()==='sleep') {
+      kennelApproach=timedPath(routeStart,[kennel.visit],2.4);
+      homeEntry=timedPath(kennel.visit,[homeDoor],1.65);
+    }
+    const stops=patrol[location] ?? [];
+    const turn=stops.length ? (worldSlot ?? 0)%stops.length : 0;
+    patrolPath=timedPath(target,[...stops.slice(turn),...stops.slice(0,turn),target],1.63);
+  }
   function lightsOut(on, instant) {
     resident.group.visible=!on;
     if(on) sleepClock=instant ? 2 : 0;
@@ -329,71 +326,40 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     paintKennelWindow(surface.canvas,{asleep:bedtime==='inside' || dog.asleep,time:elapsed});
     surface.texture.needsUpdate=true;
   }
-  // Bedtime: walk Ricky to the kennel, tuck him in, then go into the house. Morning is the reverse: collect Ricky and carry on.
-  function updateBedtime(dt) {
+  // Both transitions are projected from the visit clock, including when the page opens mid-transition.
+  function updateBedtime(seconds) {
     const sleepy=action()==='sleep';
-    const already=boot && sleepy;
-    boot=false;
-    const arrived=!npcRoute.length;
-    const waited=bedtime==='tuckingIn' ? tuckWait : collectWait;
-    const next=advanceBedtime(bedtime,{sleepy,arrived,settled:dog.settled,waited,alreadyAsleep:already || reduced.matches && sleepy && bedtime==='awake'});
-    if(next!==bedtime) {
-      if(next==='toKennel') {
-        changing=false;
-        if(reduced.matches) { resident.group.position.set(kennel.visit[0],.1,kennel.visit[1]); npcRoute=[]; }
-        else npcRoute=routeToKennel(point(resident.group));
-      } else if(next==='tuckingIn') {
-        dog.sleep(kennel);
-        tuckWait=0;
-      } else if(next==='entering') {
-        if(reduced.matches) { resident.group.position.set(homeDoor[0],.1,homeDoor[1]); npcRoute=[]; }
-        else npcRoute=routeIntoHouse(point(resident.group));
-      } else if(next==='inside') {
-        lightsOut(true, already);
-        if(already || reduced.matches) dog.sleep(kennel,{already:true});
-        npcRoute=[];
-        changing=false;
-      } else if(next==='waking') {
-        lightsOut(false);
-        if(reduced.matches) { resident.group.position.set(kennel.visit[0],.1,kennel.visit[1]); npcRoute=[]; }
-        else npcRoute=routeToCollect(point(resident.group));
-      } else if(next==='collecting') {
-        dog.wake();
-        collectWait=0;
-      } else if(next==='awake') {
-        const dest=pendingPlace ?? location;
-        pendingPlace=null;
-        const to=landmarks[dest]?.stop;
-        if(to && dest!=='home') {
-          npcRoute=pathBetween(point(resident.group),to);
-          changing=npcRoute.length>0;
-        } else npcRoute=[];
-        roamTime=8;
-      }
-      bedtime=next;
+    if(!sleepy) {
+      if(bedtime==='inside') { lightsOut(false); dog.wake(); }
+      bedtime='awake';
+      return;
     }
-    if(bedtime==='tuckingIn') tuckWait+=dt;
-    if(bedtime==='collecting') collectWait+=dt;
-    if(bedtime==='inside') {
-      sleepClock+=dt;
-      if(house) house.lights.color.lerpColors(house.color,dark,Math.min(1,already?1:Math.max(0,(sleepClock-1.5)/1.2)));
-      const [hx,hz]=landmarks.home.center;
-      for(const [i,z] of houseZ.entries()) {
-        const t=(sleepClock*.3+i/houseZ.length)%1;
-        z.visible=true;
-        z.position.set(hx-.2+t*.6,landmarks.home.size[2]+1.5+t*1.2,hz+landmarks.home.front[1]*.4);
-        z.material.opacity=reduced.matches ? .85 : Math.sin(t*Math.PI);
-        z.scale.setScalar(.25+t*.2);
-      }
+    const next=seconds<24 ? 'toKennel' : seconds<35 ? 'tuckingIn' : seconds<55 ? 'entering' : 'inside';
+    if(next==='tuckingIn' || next==='entering' || next==='inside') dog.sleep(kennel,{already:true});
+    if(next==='inside' && bedtime!=='inside') lightsOut(true,true);
+    bedtime=next;
+    if(bedtime!=='inside') return;
+    if(house) house.lights.color.lerpColors(house.color,dark,Math.min(1,(seconds-55)/1.2));
+    sleepClock=seconds-55;
+    const [hx,hz]=landmarks.home.center;
+    for(const [i,z] of houseZ.entries()) {
+      const t=(sleepClock*.3+i/houseZ.length)%1;
+      z.visible=true;
+      z.position.set(hx-.2+t*.6,landmarks.home.size[2]+1.5+t*1.2,hz+landmarks.home.front[1]*.4);
+      z.material.opacity=reduced.matches ? .85 : Math.sin(t*Math.PI);
+      z.scale.setScalar(.25+t*.2);
     }
   }
-  // Feeding time: once Rocky is home with Ricky's food, he fills the bowl every so often while visitors watch.
-  function updateFeeding(dt,moving) {
-    if(action()!=='feed' || location!=='home' || changing || moving || bedtime!=='awake') { feedTime=2; return; }
-    feedTime-=dt;
-    if(feedTime>0 || dog.busy) return;
-    feedTime=28;
-    dog.fed(point(resident.group),{quiet:distance(point(visitor.group),point(resident.group))>9 || !!activeRoom});
+  function updateCare(seconds,moving) {
+    const kind=action();
+    if(!['feed','pet','treat'].includes(kind) || moving || bedtime!=='awake' || dog.busy || dog.asleep ||
+        playedDogBreak===worldSlot || activityPhase(kind,seconds)===null || distance(dog.point(),point(resident.group))>=3) return;
+    const elapsed=seconds-52;
+    if(elapsed>=(kind==='feed' ? 4 : 2.4)) return;
+    const options={quiet:true,elapsed};
+    if(kind==='feed') dog.fed(point(resident.group),options);
+    else dog.react(kind,point(resident.group),options);
+    playedDogBreak=worldSlot;
   }
   const drawingNow=()=>action()==='draw' && location==='wall' && bedtime==='awake';
   // Keeps the board in step with the clock of the visit it belongs to, so every visitor sees the same stroke at the same moment.
@@ -422,9 +388,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     const [from,to]=wallLayout.rockyRange;
     const along=wallLive.tip ? wallLive.tip[0]/100 : wallLive.progress;
     const goal=from+(to-from)*Math.min(1,Math.max(0,along));
-    if(!npcRoute.length && Math.abs(resident.group.position.x-goal)>.45 && !reduced.matches) {
-      npcRoute=pathBetween(point(resident.group),[goal,wallLayout.rockyZ]);
-    }
+    if(!moving) resident.group.position.set(goal,.10,wallLayout.rockyZ);
     if(!moving) {
       // Turn square to the wall and scribble.
       resident.group.rotation.y+=angleDifference(resident.group.rotation.y,0)*Math.min(1,dt*6);
@@ -436,7 +400,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   }
   // Composing: a tune from this visit's score is in the Studio. He strums while he is awake and the visit's tune is his latest.
   function updateComposing() {
-    const playing=!!residentState?.experience?.composing && bedtime==='awake';
+    const playing=!!residentState?.experience?.composing && bedtime==='awake' && activityPhase('compose',age())!==null;
     resident.guitar.visible=playing;
     for(const [i,note] of noteSprites.entries()) {
       note.visible=playing;
@@ -447,17 +411,17 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
       note.scale.setScalar(.28+t*.12);
     }
   }
-  function row(dt) {
-    rowTime+=dt;
-    const progress=Math.min(rowTime/22,1);
+  function row(dt,progress) {
+    rowTime=progress;
+    const strokeTime=age();
     course.getPointAt(progress,boat.group.position);
     course.getTangentAt(progress,heading);
     boat.group.rotation.y=Math.atan2(heading.x,heading.z);
     boat.group.position.y+=reduced.matches ? 0 : Math.sin(elapsed*2.1)*.028;
-    const stroke=reduced.matches ? 0 : Math.sin(rowTime*4.8);
+    const stroke=reduced.matches ? 0 : Math.sin(strokeTime*4.8);
     boat.oars.forEach((oar,i)=>{
       oar.rotation.y=(i===0 ? -1 : 1)*stroke*.59;
-      oar.rotation.z=(i===0 ? -1 : 1)*(reduced.matches ? 0 : Math.cos(rowTime*4.8)*.13);
+      oar.rotation.z=(i===0 ? -1 : 1)*(reduced.matches ? 0 : Math.cos(strokeTime*4.8)*.13);
     });
     boat.group.updateMatrixWorld();
     resident.group.position.copy(boat.group.localToWorld(lakeSeat.set(0,.22,-.40)));
@@ -480,59 +444,51 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     indoorRocky.group.visible=false;
     dog.attach(city,resident);
     dog.ride(boat.group.localToWorld(lakeSeat.set(0,.26,.52)),boat.group.rotation.y);
-    if(progress<1) return;
+  }
+  function endRow() {
+    if(rowTime===null) return;
+    rowTime=null;
     resident.body.rotation.x=0;
     resident.rowingArms.forEach(arm=>{arm.visible=false;});
-    resident.group.position.set(lakeX,.1,lakeZ);
-    dog.ride(lakeSeat.set(lakeX+.4,0,lakeZ+.5),resident.group.rotation.y);
-    rowTime=null;
-    nextLap=elapsed+7;
-    if(queuedWorld) {
-      const {world,state}=queuedWorld;
-      queuedWorld=null;
-      syncWorld(world,state);
-    }
+    boat.group.position.copy(harbor);
+    boat.group.rotation.y=Math.PI/2;
+    for(const oar of boat.oars) oar.rotation.set(0,0,0);
   }
   function updateResident(dt) {
-    const lakeVisit=location==='lake' && action()==='row';
-    if(rowTime!==null || lakeVisit && !npcRoute.length && elapsed>=nextLap && bedtime==='awake') {
-      rowTime??=0;
+    const seconds=age();
+    const kind=action();
+    const sleepTime=residentState?.journey?.continuingSleep ? seconds+600 : seconds;
+    updateBedtime(sleepTime);
+    const voyage=action()==='row' ? activityPhase('row',seconds) : null;
+    if(location==='lake' && voyage!==null) {
       changing=residentMoving=false;
-      row(dt);
+      row(dt,voyage);
       return;
     }
-    const moving=advance(resident,npcRoute,dt*(changing ? 2.4 : 1.63),.10);
-    updateBedtime(dt);
-    updateFeeding(dt,moving);
-    if(!moving && !activeRoom && !dog.busy && !dog.asleep &&
-        (action()==='pet' || action()==='treat') && playedDogBreak!==worldSlot &&
-        distance(point(visitor.group),point(resident.group))<7 &&
-        distance(dog.point(),point(resident.group))<2) {
-      dog.react(action(),point(resident.group),{quiet:true});
-      playedDogBreak=worldSlot;
-    }
-    const drawing=updateDrawing(dt,moving);
+    endRow();
+    if(!travel) prepareRoutes();
+    const travelTime=reduced.matches ? travel.duration : seconds;
+    const traveling=kind==='sleep'
+      ? (sleepTime<35 ? pathAt(kennelApproach,Math.min(sleepTime/24,1)*kennelApproach.duration) : pathAt(homeEntry,sleepTime-35))
+      : pathAt(travel,travelTime);
+    changing=traveling.moving;
+    const taskEnd=kind==='study' ? STUDY_END : kind==='draw' ? (DRAW_START_MS+DRAW_MS)/1000 : activityWindows[kind]?.[1] ?? 65;
+    const strollStart=Math.max(travel.duration+12,taskEnd+8);
+    const still=kind==='sleep' || seconds<strollStart;
+    const ambient=reduced.matches || still || changing
+      ? traveling : pathAt(patrolPath,seconds-strollStart);
+    const moving=applyPosition(resident,ambient,.10);
+    updateCare(seconds,moving);
+    updateDrawing(dt,moving);
     updateComposing();
-    if(!npcRoute.length && bedtime==='awake' && !drawing && !lakeVisit && !['pet','treat'].includes(action()) && !(action()==='feed' && location==='home')) {
-      if(changing) {
-        changing=false;
-        roamTime=12;
-      }
-      roamTime-=dt;
-      if(roamTime<=0 && !reduced.matches) {
-        npcRoute=patrolRoute();
-        roamTime=20;
-      }
-    }
-    if(changing && !npcRoute.length) changing=false;
     pose(resident,moving,9,dt);
     showActivity(resident,moving);
-    if(!moving && action()==='talkDog' && distance(dog.point(),point(resident.group))<3) {
+    if(!moving && action()==='talkDog' && activityPhase('talkDog',seconds)!==null && distance(dog.point(),point(resident.group))<3) {
       const [x,z]=point(resident.group),[dx,dz]=dog.point();
       resident.group.rotation.y+=angleDifference(resident.group.rotation.y,Math.atan2(dx-x,dz-z))*Math.min(1,dt*3);
       if(resident.rig && !reduced.matches) resident.rig.arms[1].rotation.x=-.53+.15*Math.sin(elapsed*3.1);
     }
-    if(!moving && resident.rig && action()==='garden' && !reduced.matches) {
+    if(!moving && resident.rig && action()==='garden' && activityPhase('garden',seconds)!==null && !reduced.matches) {
       resident.rig.arms[0].rotation.x=-.70+.22*Math.sin(elapsed*3.5);
     }
     residentMoving=moving;
@@ -559,15 +515,14 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     } else {
       for(const z of bedZ) z.visible=false;
       indoorRocky.group.rotation.set(0,indoorRocky.group.rotation.y,0);
-      indoorRocky.group.visible=activeRoom===location && !changing && !npcRoute.length && bedtime==='awake';
+      indoorRocky.group.visible=activeRoom===location && !changing && bedtime==='awake';
       if(indoorRocky.group.visible) {
-        indoorTime-=dt;
-        if(indoorTime<=0 && !indoorRoute.length && !reduced.matches) {
-          const stops=activeRoom==='home' ? [[-1.1,.6],[.9,.4],[0,1.2]] : [[-2.72,.55],[2.68,-1.5],[0,2.6],[-1.69,-1.42]];
-          indoorRoute=pathBetween(point(indoorRocky.group),stops[indoorStep++%stops.length],interior());
-          indoorTime=8;
+        if(!indoorPatrol) {
+          const start=activeRoom==='home' ? [-1.1,.6] : [-1.70,-1.38];
+          const stops=activeRoom==='home' ? [[.9,.4],[0,1.2]] : [[-2.72,.55],[2.68,-1.5],[0,2.6]];
+          indoorPatrol=timedPath(start,[...stops,start],1.28,interior());
         }
-        const walking=advance(indoorRocky,indoorRoute,dt*1.28,.051);
+        const walking=applyPosition(indoorRocky,pathAt(indoorPatrol,reduced.matches || still ? -1 : seconds-strollStart),.056);
         pose(indoorRocky,walking,8,dt);
         showActivity(indoorRocky,walking);
         residentMoving=walking;
@@ -575,32 +530,39 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     }
     if(activeRoom==='home' && elapsed-windowClock>.16) { windowClock=elapsed; paintHouseWindow(); }
   }
-  // Ricky stays with whichever Rocky is on screen: on the street, or indoors when you visit his room.
+  // Ricky takes his own route unless the current visit has a shared activity.
   function updateDog(dt) {
     if(rowTime!==null) { nearDog=false; return; }
-    // In Rocky's House, Ricky stays in the kennel (seen through the window at night) rather than coming indoors.
-    if(activeRoom==='home') {
-      dog.attach(city,resident);
-      dog.update(dt,elapsed,residentMoving,null);
-      nearDog=false;
-      return;
-    }
-    const chosen=residentState?.life?.dog;
-    const own=bedtime==='awake' && ['roam','wander','sniff','rest'].includes(chosen?.mode) && !!dogStops[chosen.location];
-    const inside=!own && activeRoom && indoorRocky.group.visible;
+    const chosen=dogAgenda(residentState?.life?.dog,worldSlot);
+    const own=chosen && chosen.mode!=='together' && bedtime==='awake';
+    const inside=!own && activeRoom && activeRoom!=='home' && indoorRocky.group.visible;
     dog.attach(inside ? scene : city,inside ? indoorRocky : resident);
-    const key=own ? chosen.slot+':'+chosen.location+':'+chosen.mode : null;
-    if(key!==dogKey) {
-      dogReturning=!own && !!dogKey && !inside;
-      dogKey=key;
-      const target=own ? dogStops[chosen.location] : dogReturning ? point(resident.group) : null;
-      dogRoute=target ? pathBetween(dog.point(),target) : [];
+    if(own) {
+      const key=[worldSlot,chosen.at,chosen.location,chosen.from].join(':');
+      if(key!==dogKey) {
+        dogKey=key;
+        const target=dogStops[chosen.location] ?? placeOf(chosen.location)?.stop ?? dogStops.relay;
+        const start=dogStops[chosen.from] ?? placeOf(chosen.from)?.stop ?? target;
+        dogTrip=timedPath(start,[target],2.05);
+        const [x,z]=target;
+        const nearby=[[x+.76,z],[x-.67,z+.52],[x+.36,z+.82],target];
+        const layout=cityLayout();
+        dogWander=timedPath(target,nearby.filter(stop=>walkable(stop,layout.bounds,layout.blocks)),chosen.mode==='play' ? 2.8 : 1.16);
+      }
+      const trip=pathAt(dogTrip,chosen.seconds);
+      const roaming=chosen.seconds>=dogTrip.duration && ['play','explore','sniff'].includes(chosen.mode);
+      const frame=roaming && !reduced.matches ? loopAt(dogWander,chosen.seconds-dogTrip.duration-3,chosen.mode==='play' ? 4 : 14) : trip;
+      dog.update(dt,elapsed,frame.moving,activeRoom ? null : point(visitor.group),frame,chosen.mode);
+    } else {
+      dogKey=null;
+      const lead=inside ? indoorRocky : resident;
+      const [x,z]=point(lead.group);
+      const direction=lead.group.rotation.y;
+      const behind=[x-Math.sin(direction)*.82+.35,z-Math.cos(direction)*.82];
+      const layout=inside ? interior() : cityLayout();
+      const follower={point:walkable(behind,layout.bounds,layout.blocks,.18) ? behind : [x,z],heading:direction,moving:residentMoving};
+      dog.update(dt,elapsed,residentMoving,activeRoom && !inside ? null : point(visitor.group),bedtime==='inside' ? null : follower);
     }
-    if(dogReturning && !dogRoute.length) dogReturning=false;
-    if(dogReturning && distance(dog.point(),point(resident.group))<1.5) dogReturning=false;
-    const traveling=own || dogReturning;
-    dog.update(dt,elapsed,traveling ? dogRoute.length>0 : residentMoving,inside || !activeRoom ? point(visitor.group) : null,
-      traveling ? dogRoute : null,own ? chosen.mode : null);
     nearDog=false;
     if(activeRoom && !inside) return;
     const spot=dog.point();
@@ -625,11 +587,12 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   }
   function showActivity(actor,moving) {
     const action=residentState?.experience?.action;
-    actor.bag.visible=action==='shop' || (action==='feed' && location==='home' && feedTime>=2);
-    actor.drink.visible=!moving && ['beer','coffee','water'].includes(action);
-    actor.food.visible=!moving && ['soup','burger'].includes(action);
+    const occurring=activityPhase(action,age())!==null;
+    actor.bag.visible=(action==='shop' && age()<120) || (action==='feed' && age()<52);
+    actor.drink.visible=occurring && !moving && ['beer','coffee','water'].includes(action);
+    actor.food.visible=occurring && !moving && ['soup','burger'].includes(action);
     if (actor.drink.visible) {
-      const sip=elapsed%8;
+      const sip=age()%8;
       actor.drink.position.y=.60+(sip<1.8 && !reduced.matches ? Math.sin(sip/1.8*Math.PI)*.24 : 0);
     }
     if(actor.rig && !reduced.matches) {
@@ -745,7 +708,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     const actor=visibleResident();
     canTalk=!!actor && distance(point(visitor.group),point(actor.group))<2.5 && Math.abs(ndc.x)<.45 && bedtime!=='inside' && rowTime===null;
     near=activeRoom ? (distance(point(visitor.group),activeRoom==='home' ? homeInterior.exit : [0,3.7])<1.30 ? 'exit' : null)
-      : [...Object.keys(landmarks),...builtPlaces().map(place=>place.id)].find(id=>(placeOf(id).enter!==false || id==='lake' && action()==='row') && distance(point(visitor.group),placeOf(id).stop)<1.46) ?? null;
+      : [...Object.keys(landmarks),...builtPlaces().map(place=>place.id)].find(id=>(placeOf(id).enter!==false || id==='lake' && action()==='row' && age()<270) && distance(point(visitor.group),placeOf(id).stop)<1.46) ?? null;
     // The "built by Rocky" plaque shows when a visitor walks up to one of his buildings.
     plaque=activeRoom ? null : builtPlaces().find(place=>distance(point(visitor.group),place.stop)<3.3)?.id ?? null;
     {
@@ -840,8 +803,8 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     if(hut) indoorRocky.group.position.set(homeInterior.bed[0],.056,1.0);
     else indoorRocky.group.position.set(-1.70,.056,-1.38);
     indoorRocky.group.rotation.y=.19;
-    indoorRoute=[];
-    indoorTime=5;
+    indoorPatrol=null;
+    indoorPatrol=null;
     yaw=-.06;
     pitch=.03;
     follow=false;
@@ -872,7 +835,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     onTalk();
   }
   function watchBoat() {
-    if(action()!=='row') return;
+    if(action()!=='row' || age()>=270) return;
     follow=true;
     followTime=0;
     playerRoute=[];
@@ -915,10 +878,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   window.addEventListener('blur',clear);
   document.addEventListener('visibilitychange',clear);
   function syncWorld(world,state) {
-    if(world && world.slot!==worldSlot && rowTime!==null) {
-      queuedWorld={world,state};
-      return;
-    }
+    const firstState=!residentState && !!state;
     residentState=state;
     const changes=state?.life?.garden ?? [];
     const key=changes.map(item=>[item.plot,item.kind,(world?.slot ?? 0)-item.at>18].join(':')).join(';');
@@ -928,29 +888,16 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
       garden=art.garden(changes,world?.slot ?? 0);
       city.add(garden);
     }
-    if(!world || world.slot===worldSlot) return;
+    if(!world) return;
     const next=cityLocation(world.location);
     if(!next) return;
-    worldSlot=world.slot;
-    if(location===next) return;
-    location=next;
-    if(bedtime!=='awake') {
-      pendingPlace=next;
-      roamTime=10;
+    if(worldSlot!==world.slot || !travel || firstState) {
+      worldSlot=world.slot;
+      location=next;
+      prepareRoutes();
+      indoorPatrol=null;
       report();
-      return;
     }
-    if(reduced.matches) {
-      const [x,z]=placeOf(next).stop;
-      resident.group.position.set(x,.1,z);
-      npcRoute=[];
-      changing=false;
-    } else {
-      npcRoute=pathBetween(point(resident.group),placeOf(next).stop);
-      changing=npcRoute.length>0;
-    }
-    roamTime=10;
-    report();
   }
   return {
     update:syncWorld,
@@ -975,6 +922,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
       art.growCity(city,{ districts, places });
       rebuildColliders();
       mapExtent=null;
+      if(worldSlot!==undefined && residentState) prepareRoutes();
       if(activeRoom && !placeOf(activeRoom)) exit();
       const here=placeOf(location);
       if(!here) location='relay';

@@ -453,3 +453,4 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 21px; 
   .thoughts-button span { display:none }
 }
 .map-key .ricky-dot { margin-left:5px; background:#e0ab79 }
+.resident-copy .rocky-aside { margin-top:6px; color:#a7e6dc }

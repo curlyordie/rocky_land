@@ -166,7 +166,7 @@ export function createDog(art, reduced, { onReaction } = {}) {
     excitement = 1;
   }
   // Rocky feeds Ricky from the stock he bought. Same bowl and animation as a visitor's feed.
-  function fed(from, { quiet = false } = {}) {
+  function fed(from, { quiet = false, elapsed=0 } = {}) {
     if (!leader || !parent || bed || action) return false;
     const { x, z } = dog.group.position;
     const heading = Math.atan2(from[0] - x, from[1] - z);
@@ -174,7 +174,7 @@ export function createDog(art, reduced, { onReaction } = {}) {
     bowl.kibble.scale.set(1, 1, 1);
     bowl.group.visible = true;
     if (!quiet) onReaction?.(pick(lines.rocky));
-    action = { kind: 'feed', time: 0, length: 4, visitor: from };
+    action = { kind:'feed',time:Math.min(3.9,elapsed),length:4,visitor:from };
     excitement = 1;
     return true;
   }
@@ -185,7 +185,7 @@ export function createDog(art, reduced, { onReaction } = {}) {
     action = { kind: reason === 'full' ? 'sniff' : 'sulk', time: 0, length: 1.8, visitor };
     return true;
   }
-  function react(kind, visitor, { quiet = false } = {}) {
+  function react(kind, visitor, { quiet = false, elapsed=0 } = {}) {
     if (!leader || !parent) return false;
     if (bed) {
       onReaction?.(pick(lines.asleep));
@@ -218,7 +218,8 @@ export function createDog(art, reduced, { onReaction } = {}) {
       treat.visible = true;
     }
     say(pick(lines[kind]));
-    action = { kind, time: 0, length: kind === 'feed' ? 4 : kind === 'treat' ? 2.4 : 2.6, visitor };
+    const length=kind==='feed' ? 4 : kind==='treat' ? 2.4 : 2.6;
+    action={kind,time:Math.min(length-.05,elapsed),length,visitor};
     excitement = 1;
     if (kind === 'pet') burst('heart', 4);
     return kind;
@@ -253,7 +254,7 @@ export function createDog(art, reduced, { onReaction } = {}) {
     return false;
   }
 
-  function update(dt, elapsed, leaderMoving, visitor, ownRoute=null, ownActivity) {
+  function update(dt, elapsed, leaderMoving, visitor, scheduled=null, ownActivity) {
     if (!leader) return;
     const still = reduced.matches;
     if (bed) {
@@ -274,19 +275,20 @@ export function createDog(art, reduced, { onReaction } = {}) {
       dog.tail.rotation.x = pose.sprawl * .6;
       return;
     }
-    const following=trailTarget();
-    const next=ownRoute?.[0];
-    const [tx,tz]=ownRoute ? next ?? [dog.group.position.x,dog.group.position.z] : following;
-    if(next && Math.hypot(tx-dog.group.position.x,tz-dog.group.position.z)<.12) ownRoute.shift();
+    const [tx,tz]=scheduled?.point ?? trailTarget();
+    if(scheduled) {
+      dog.group.position.set(tx,0,tz);
+      if(scheduled.heading!==null && !action) dog.group.rotation.y=scheduled.heading;
+    }
     const { position } = dog.group;
     const away = Math.hypot(tx - position.x, tz - position.z);
     const leaderGap = Math.hypot(leader.group.position.x - position.x, leader.group.position.z - position.z);
-    if (action && !ownRoute && leaderGap > 4.5) stop();
+    if (action && !scheduled && leaderGap > 4.5) stop();
 
     idle = leaderMoving ? 0 : idle + dt;
-    let moving = false;
-    let speed = 0;
-    if (!action && away > .06) {
+    let moving=scheduled?.moving ?? false;
+    let speed=moving ? 2.05 : 0;
+    if (!scheduled && !action && away > .06) {
       speed = Math.min(4.2, .6 + away * 2.4);
       const step = Math.min(away, speed * dt);
       position.x += (tx - position.x) / away * step;
@@ -341,10 +343,16 @@ export function createDog(art, reduced, { onReaction } = {}) {
         wagSize = .03;
       }
       if (action.time >= action.length) stop();
+    } else if (ownActivity==='play') {
+      target={...target,lift:still ? 0 : Math.max(0,Math.sin(elapsed*6.9))*.068,ears:.2};
+      wagSize=.51;
+    } else if (ownActivity==='watch' && !moving) {
+      target={...target,fold:1,tilt:-.23,headY:still ? 0 : Math.sin(elapsed*1.5)*.48};
+      wagSize=.17;
     } else if (ownActivity==='sniff' && !moving) {
       target={...target,headX:.51,headY:still ? 0 : Math.sin(elapsed*1.7)*.38};
     } else if (!moving) {
-      if (ownActivity==='rest') idle=15;
+      if (ownActivity==='nap') idle=15;
       if (idle > 14) target = { ...target, fold: 1, sprawl: 1, headX: .3, ears: -.15 };
       else if (idle > 1.2) target = { ...target, fold: 1, tilt: -.28, headX: -.12 };
       if (watching && idle <= 14) {

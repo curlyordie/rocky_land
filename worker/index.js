@@ -1,3 +1,4 @@
+import { usesAutonomy } from './life.js';
 import { noticeVisitor } from './presence.js';
 import { projectHtml, publicProject, workshopRows } from './workshop.js';
 import { formats } from './artifacts.js';
@@ -24,18 +25,19 @@ const json = (value, status = 200, headers = {}) => Response.json(value, { statu
 
 async function snapshot(db, mode, autonomous) {
   const queries = [
-    'SELECT t.slot, t.location, t.created_at, a.kind, a.sentence FROM ticks t LEFT JOIN activity a USING(slot) ORDER BY t.slot DESC LIMIT 1',
+    'SELECT t.slot, t.location, t.created_at, a.kind, a.sentence FROM activity a JOIN ticks t USING(slot) ORDER BY a.slot DESC LIMIT 1',
     'SELECT a.*, t.created_at, t.location FROM activity a JOIN ticks t USING(slot) ORDER BY a.slot DESC LIMIT 14',
     'SELECT d.*, t.created_at FROM diary d JOIN ticks t USING(slot) ORDER BY d.slot DESC LIMIT 12',
     'SELECT r.*, t.created_at, t.location FROM research r JOIN ticks t USING(slot) ORDER BY r.slot DESC LIMIT 12',
     'SELECT p.*, t.created_at FROM projects p JOIN ticks t USING(slot) ORDER BY p.slot DESC LIMIT 12'
   ];
   const [world, activity, diary, research, gallery] = await db.batch(queries.map(query => db.prepare(query)));
-  const [memory, sessions, feeds, buildings, profile] = await Promise.all([residentMemory(db),recentSessions(db,research.results.map(note=>note.slot)),pendingFeeds(db),loadBuildings(db),cachedProfile(db)]);
-  const resident = publicResident(memory);
+  const current=world.results[0] ?? null;
+  const [memory, sessions, feeds, buildings, profile] = await Promise.all([current ? residentMemory(db,current.slot+1) : null,recentSessions(db,research.results.map(note=>note.slot)),pendingFeeds(db),loadBuildings(db),cachedProfile(db)]);
+  const resident = publicResident(memory,current);
   if (resident) Object.assign(resident, liveRicky(memory, feeds));
   const posters = pickPosters(profile, memory?.slot ?? 0);
-  return { world: world.results[0] ?? null, resident, activity: activity.results, diary: diary.results,
+  return { world:current, resident, activity: activity.results, diary: diary.results,
     research: research.results.map(note=>({ ...note, session:sessions.get(note.slot) ?? null })),
     gallery: gallery.results, ...(autonomous ? {workshop:(await workshopRows(db)).map(publicProject)} : {}), posters, demo: mode === 'mock', city: publicCity(buildings, world.results[0]?.slot, memory) };
 }
@@ -138,7 +140,7 @@ export default {
       if (request.method !== 'GET') return json({ error: 'Method not allowed' }, 405, { Allow: 'GET' });
       try {
         const body = pathname.endsWith('interests') ? await interestProfile(env.DB) : await budgetStatus(env);
-        if(env.LIFE_MODE==='autonomous' && pathname.endsWith('interests')) delete body.guidance;
+        if(usesAutonomy(env) && pathname.endsWith('interests')) delete body.guidance;
         return json(body, 200, { 'Cache-Control': 'public, max-age=30', 'Access-Control-Allow-Origin': '*' });
       } catch (error) {
         console.error('Rocky profile failed', error?.name);
@@ -150,7 +152,7 @@ export default {
     if (!['GET', 'HEAD'].includes(request.method)) return json({ error: 'Method not allowed' }, 405, { Allow: 'GET, HEAD' });
     try {
       let response;
-      if (!match) response = json(await snapshot(env.DB,env.AI_MODE,env.LIFE_MODE==='autonomous'));
+      if (!match) response = json(await snapshot(env.DB,env.AI_MODE,usesAutonomy(env)));
       else {
         const row = await env.DB.prepare('SELECT p.format, a.body FROM artifacts a JOIN projects p USING(slot) WHERE a.slot = ?')
           .bind(Number(match[1])).first();

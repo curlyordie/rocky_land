@@ -17,7 +17,7 @@
   "triggers": { "crons": ["*/10 * * * *", "4-54/10 * * * *"] },
   "observability": { "enabled": true },
   "ai": { "binding": "AI" },
-  "vars": { "AI_MODE": "cloudflare", "AI_ACCOUNT_POLICY": "dedicated-free-ledger-only", "RESEARCH_MODE": "live", "LIFE_MODE": "autonomous" },
+  "vars": { "AI_MODE": "cloudflare", "AI_ACCOUNT_POLICY": "dedicated-free-ledger-only", "RESEARCH_MODE": "live" },
   "d1_databases": [{
     "binding": "DB", "database_name": "rocky-land",
     "database_id": "6ef626b7-dcb9-4fdc-b785-959a4ee08274"
@@ -25,7 +25,7 @@
   "env": {
     "demo": {
       "name": "rocky-land-demo",
-      "vars": { "AI_MODE": "mock", "AI_ACCOUNT_POLICY": "unconfirmed", "LIFE_MODE": "autonomous" },
+      "vars": { "AI_MODE": "mock", "AI_ACCOUNT_POLICY": "unconfirmed" },
       "d1_databases": [{
         "binding": "DB", "database_name": "rocky-land-demo",
         "database_id": "00000000-0000-4000-8000-000000000002"

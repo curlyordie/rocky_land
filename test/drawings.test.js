@@ -77,7 +77,7 @@ test('a drawing visit keeps a small picture, a caption and the reason, and costs
   await DB.prepare("CREATE TABLE IF NOT EXISTS knowledge (url TEXT PRIMARY KEY, title TEXT NOT NULL, interest TEXT, source TEXT NOT NULL, observation TEXT NOT NULL, origin TEXT NOT NULL, slot INTEGER, learned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, recalled INTEGER NOT NULL DEFAULT 0, last_recalled_at TEXT)").run();
   await DB.prepare("INSERT INTO knowledge (url,title,interest,source,observation,origin) VALUES ('https://en.wikipedia.org/wiki/Tardigrade','Tardigrade','nature','Tardigrade · Wikipedia','Tardigrades are microscopic animals that survive in space.','research')").run();
   let calls = 0;
-  assert.equal(await runTick({ DB, AI_MODE: 'cloudflare', AI: { run: () => { calls++; } } }, now), true);
+  assert.equal(await runTick({ DB, AI_MODE: 'cloudflare', LIFE_MODE:'legacy', AI: { run: () => { calls++; } } }, now), true);
   assert.equal(calls, 0);
   const [drawing] = await listDrawings(DB, 5);
   assert.equal(drawing.slot, slot);

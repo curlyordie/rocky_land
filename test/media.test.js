@@ -172,6 +172,7 @@ test('tunes are limited to a few a day and hours apart, and are about what he ha
 
 test('a tick can compose a tune, shows it in Rocky’s state and activity, and spends no neurons', async () => {
   const fresh = EMPTY;
+  assert.equal(await ensureMedia(fresh),true);
   const base = Date.parse('2026-12-08T12:00:00Z');
   let calls = 0, found = null;
   for (let i = 0; i < 80 && !found; i++) {

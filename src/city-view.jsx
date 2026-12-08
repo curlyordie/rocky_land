@@ -1,3 +1,4 @@
+import { dogAgenda, dogModeLabel, STUDY_END, thoughtAt, worldSeconds } from './life-world.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown, ArrowLeft, Brain, Building2, Hammer, ArrowRight, ArrowUp, Bone, ChevronRight, Cookie, HandHeart, Coffee, Compass, Crosshair,
@@ -7,6 +8,7 @@ import { builtPlaces, cityLocation, district, landmarks, pet, placeOf, rocky, se
 import { openDistricts, placeFor } from './rocky-city.js';
 import { RockyChat } from './rocky-chat.jsx';
 import { strokesToSvg } from './drawings.js';
+import { drawingProgress } from './wall.js';
 import rockyPortrait from './assets/rocky-portrait.webp';
 
 const placeIcons = { garden: Sprout, lake: Waves, relay: Monitor, university: GraduationCap, kitchen: Utensils, pub: Music2, diner: Coffee, market: ShoppingCart, home: House, wall: Palette };
@@ -142,7 +144,7 @@ function Needs({ state }) {
   )}</div>;
 }
 
-function RockyProfile({ state,onClose }) {
+function RockyProfile({ state,thought,dogStatus,stale,onClose }) {
   const ref=useRef(null);
   useEffect(()=>{
     const dialog=ref.current;
@@ -150,6 +152,7 @@ function RockyProfile({ state,onClose }) {
     return ()=>{if(dialog.open) dialog.close();};
   },[]);
   const life=state?.life;
+  const mood=life?.mood?.kind ?? (state?.asleep ? 'Tired' : state?.disposition ?? 'Settled');
   return <dialog className="map-dialog rocky-profile" ref={ref} aria-labelledby="profile-title"
     onCancel={event=>{event.preventDefault();onClose();}}>
     <div className="map-head">
@@ -157,13 +160,14 @@ function RockyProfile({ state,onClose }) {
       <button className="icon-button" aria-label="Close thoughts" onClick={onClose}><X size={19}/></button>
     </div>
     {!state ? <p>Rocky is waiting for his next visit.</p> : <>
-      {life?.thought && <section className="thought-panel">
-        <div className="thought-status"><strong>{life.mood.kind}</strong><span>{life.thought.where}</span></div>
-        <blockquote>{life.thought.text}</blockquote>
-        <p>{life.thought.activity}</p>
-        {life.mood.strength>0 && life.mood.reason!==life.thought.text && <p>{life.mood.reason}</p>}
-        {life.mood.source && <a href={life.mood.source} target="_blank" rel="noopener noreferrer">What he read</a>}
-      </section>}
+      <section className="thought-panel" aria-label="Current mood and thought">
+        <div className="thought-status"><strong>{mood}</strong><span>{thought?.where}{stale ? ' · Last saved visit' : ''}</span></div>
+        <blockquote>{thought?.text ?? state.view ?? state.want}</blockquote>
+        <p>{thought?.activity ?? state.experience?.activity}</p>
+        {life?.mood?.strength>0 && life.mood.reason!==thought?.text && <p>{life.mood.reason}</p>}
+        {life?.mood?.source && <a href={life.mood.source} target="_blank" rel="noopener noreferrer">What he read</a>}
+      </section>
+      {dogStatus && <section className="thought-panel"><h3>{pet.name} right now</h3><p>{dogStatus}</p></section>}
       {life?.exchange && <section className="thought-panel">
         <h3>With {pet.name}</h3><p>{life.exchange.rocky}</p><p>{life.exchange.ricky}</p>{life.exchange.after!==life.thought?.text && <p>{life.exchange.after}</p>}
       </section>}
@@ -175,7 +179,7 @@ function RockyProfile({ state,onClose }) {
         </div>)}</dl>
       </section>}
       <Needs state={state}/>
-      <div className="profile-view"><p>{state.disposition}</p>{!life?.thought && <p>{state.view}</p>}<small>{state.want}</small>
+      <div className="profile-view"><p>{state.disposition}</p><small>{state.want}</small>
         {state.buzz>=18 && <small>Currently buzzed</small>}
         {state.pantry && <small>{pet.name}’s cupboard: {state.pantry.dogFood} scoops of kibble, {state.pantry.treats} treats</small>}
       </div>
@@ -188,20 +192,21 @@ function RockyProfile({ state,onClose }) {
   </dialog>;
 }
 
-export // A visit covers several articles in a row. Spread them across the slot so the dock shows him moving from one to the next.
-function useReading(world,research) {
-  const findings=research?.session?.findings;
-  const [now,setNow]=useState(Date.now());
-  const many=(findings?.length ?? 0)>1;
+function useWorldTime() {
+  const [now,setNow]=useState(Date.now);
   useEffect(()=>{
-    if(!many) return;
-    const timer=setInterval(()=>setNow(Date.now()),4000);
+    const timer=setInterval(()=>setNow(Date.now()),1500);
     return ()=>clearInterval(timer);
-  },[many]);
-  if(!many) return { item:research ?? {}, index:0, total:1 };
-  const elapsed=Math.max(0,now-Date.parse(world.created_at));
-  const index=Math.min(findings.length-1,Math.floor(elapsed/(450000/findings.length)));
-  return { item:findings[index], index, total:findings.length };
+  },[]);
+  return now;
+}
+
+function readingAt(research,age) {
+  if(age>=STUDY_END) return null;
+  const findings=research?.session?.findings ?? (research ? [research] : []);
+  if(!findings.length) return null;
+  const index=Math.min(findings.length-1,Math.floor(age/(STUDY_END/findings.length)));
+  return {item:findings[index],index,total:findings.length};
 }
 
 export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
@@ -260,8 +265,12 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
   const location=cityLocation(world?.location);
   const place=location ? placeOf(location) : null;
   const research=snapshot?.research.find(note=>note.slot===world?.slot);
-  const reading=useReading(world,research);
+  const now=useWorldTime();
+  const age=worldSeconds(world?.slot,now);
+  const reading=readingAt(research,age);
   const residentState=snapshot?.resident;
+  const drawingVisit=residentState?.experience?.action==='draw';
+  const liveDrawing=drawingVisit && drawingProgress(world?.slot,now)<1;
   const roomPlace=room ? placeOf(room) : null;
   useEffect(()=>{
     larder.current=residentState?.pantry ? { pantry:{...residentState.pantry}, ricky:{...residentState.ricky}, asleep:residentState.asleep } : null;
@@ -324,9 +333,12 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
   },[mapOpen,chatOpen,profileOpen,galleryOpen]);
 
   const visitorPlace=roomPlace ?? (atGarden ? landmarks.garden : atLake ? landmarks.lake : null);
-  const dogNow=residentState?.life?.dog;
-  const dogOut=['wander','sniff','rest'].includes(dogNow?.mode);
-  const dogAt=dogOut ? landmarks[dogNow.location]?.name : null;
+  const currentThought=thoughtAt(residentState?.life,world?.slot,now);
+  const dogNow=dogAgenda(residentState?.life?.dog,world?.slot,now);
+  const dogWhere=dogNow ? placeOf(dogNow.location)?.name : null;
+  const dogStatus=dogNow ? [dogModeLabel[dogNow.mode],dogWhere && 'near '+dogWhere].filter(Boolean).join(' ') : null;
+  const aside=currentThought && currentThought!==residentState?.life?.thought;
+  const stale=age>840;
   const withRicky=residentState?.experience?.action==='talkDog' && residentState?.life?.exchange;
   const subtitle=visitorPlace?.description || 'Walk the streets at eye level. Find Rocky or choose a stop on the map.';
   const visit=world?.kind==='learn' && research && world.sentence?.endsWith(research.observation)
@@ -340,8 +352,10 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
     : walking && location==='home' && asleep ? 'Heading home to bed.'
     : null;
   const activity=sleepLine || (walking ? `Walking to ${place?.name ?? district.name}.`
-    : world?.kind==='walk' || !visit ? (status==='connected' ? 'Waiting for the next research visit.' : 'Connecting to the neighborhood…')
-    : visit);
+    : !visit ? (status==='connected' ? 'Waiting for the next world update.' : 'Connecting to the neighborhood…')
+    : world?.kind==='learn' && !reading ? `Taking a break near ${place?.name ?? 'the café'}.`
+    : residentState?.experience?.action==='row' && age>=270 ? 'Back on dry land.'
+    : drawingVisit && !liveDrawing ? 'Finished drawing at the Chalk Wall.' : visit);
   const prompt=near==='exit' ? 'Return to the street' : near==='lake' ? 'Watch the rowboat' : near ? `Enter ${placeOf(near)?.name}` : null;
 
   return <section className={`game-view${room ? ' game-interior' : ''}`} aria-label="Playable city">
@@ -369,14 +383,16 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
         <div className="resident-copy" aria-live="polite">
           <div className="resident-title">{rocky.name}<span>{sleepLine && (bedtime==='inside' || asleep) ? `Asleep · ${place?.name ?? 'home'}` : walking ? 'On the move' : place?.name ?? 'Awaiting first tick'}</span></div>
           <p>{activity}</p>
-          {!walking && !sleepLine && research && <>
+          {!walking && !sleepLine && reading && <>
             {reading.total>1 && <span className="reading-step" key={reading.index}><b>Reading {reading.index+1} of {reading.total}</b>{reading.item.why && ' · '+reading.item.why}</span>}
             <small key={'t'+reading.index}>{reading.item.observation}</small>
             <a className="dock-source" href={reading.item.url} target="_blank" rel="noopener noreferrer">{reading.item.fixture ? 'Local note' : 'Retrieved source'}: {reading.item.source}</a>
           </>}
+          {aside && !sleepLine && !walking && <small className="rocky-aside">“{currentThought.text}”</small>}
+          {stale && <small>Last world update {Math.floor(age/60)} min ago</small>}
         </div>
       </div>
-      {residentState?.life && <p className="resident-life"><strong>{residentState.life.mood.kind}</strong> {dogAt && !rowing ? <span>{pet.name} · {dogNow.mode==='rest' ? 'resting' : 'exploring'} near {dogAt}</span> : null}</p>}
+      {residentState?.life && <p className="resident-life"><strong>{residentState.life.mood.kind}</strong> {dogStatus && !rowing && <span>{pet.name} · {dogStatus}</span>}</p>}
       {withRicky && canTalk && !walking && <p className="boat-status">{withRicky.ricky}</p>}
       {rowing && <p className="boat-status">{pet.name} is in the boat with Rocky</p>}
       {residentState && <Needs state={residentState}/>}
@@ -391,7 +407,7 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
     {ready && <>
       {dogNote && <p className="dog-note" key={dogNote.key} role="status">{dogNote.text}</p>}
       {plaque && !room && <Plaque place={placeOf(plaque)}/>}
-      {nearWall && !room && <WallCard drawing={drawings[0]} live={residentState?.experience?.action==='draw' && drawings[0]?.slot===world?.slot} onOpen={()=>setGalleryOpen(true)}/>}
+      {nearWall && !room && <WallCard drawing={drawings[0]} live={liveDrawing && drawings[0]?.slot===world?.slot} onOpen={()=>setGalleryOpen(true)}/>}
       {(prompt || canTalk || nearDog) && <div className="nearby-actions">
         {canTalk && <button className="interact-prompt" type="button" onClick={()=>scene.current?.talk()}><kbd>E</kbd><MessageSquare size={17}/>Talk to Rocky here</button>}
         {prompt && <button className="interact-prompt" type="button" onClick={()=>scene.current?.enterNearest()}>
@@ -412,7 +428,7 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
       <DirectionPad scene={scene}/>
     </>}
     {galleryOpen && <WallGallery onClose={()=>{setGalleryOpen(false); requestAnimationFrame(()=>surface.current?.focus({preventScroll:true}));}}/>}
-    {profileOpen && <RockyProfile state={residentState} onClose={()=>setProfileOpen(false)}/>}
+    {profileOpen && <RockyProfile state={residentState} thought={currentThought} dogStatus={dogStatus} stale={stale} onClose={()=>setProfileOpen(false)}/>}
     <RockyChat open={chatOpen} onClose={()=>{setChatOpen(false); requestAnimationFrame(()=>surface.current?.focus({preventScroll:true}));}}/>
     {mapOpen && <DistrictMap onClose={()=>setMapOpen(false)} onWaypoint={id=>{
       setMapOpen(false);

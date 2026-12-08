@@ -32,7 +32,13 @@ export async function makeProject(db, state, profile, free, date, voice) {
   const hobby=free?.hobby?.evidence;
   const remembered=state.life.favorite;
   const current=profile?.deepDive?.current;
-  const subject=current?.topic ? {title:current.topic,url:current.url} : hobby ?? remembered;
+  const fascination=current?.topic ? {title:current.topic,url:current.url} : null;
+  const activity=state.life.journal.at(-1);
+  const ward=activity ? {title:activity.where} : {title:'Neon Ward'};
+  const candidates=[hobby,remembered,fascination,ward].filter(Boolean);
+  const unused=candidates.filter(candidate=>!recent.slice(0,2).some(item=>item.topic===candidate.title));
+  const choices=unused.length ? unused : candidates;
+  const subject=choices[Math.floor(roll(state.slot,243)*choices.length)];
   const topic=clean(subject?.title,88) || 'Neon Ward';
   const oldIdea=state.life.idea;
   const idea=voice?.idea ? {type:voice.idea,title:voice.title,design:voice.design} :

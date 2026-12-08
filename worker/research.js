@@ -187,11 +187,12 @@ export async function studyVisit(env, topic, plan, request = fetch, seen = []) {
   const slot = plan.state?.slot ?? plan.slot ?? 0;
   const live = env.RESEARCH_MODE==='live';
   let requests = 0;
-  const maxRequests = 34;
+  const maxRequests = plan.autonomous ? 8 : 34;
   const guarded = async (url, options) => {
+    if (requests>=maxRequests) throw new Error('Research request cap reached');
     if (new URL(url).hostname !== 'en.wikipedia.org' || !await reserveLookup(env.DB, 'wiki')) throw new Error('Research allowance reached');
     // The free plan allows 50 outside requests per run; stay well inside it.
-    if (++requests > maxRequests) throw new Error('Research request cap reached');
+    requests++;
     return request(url, options);
   };
   const dynamic = async (kind, found) => {
@@ -205,7 +206,7 @@ export async function studyVisit(env, topic, plan, request = fetch, seen = []) {
     return null;
   };
   if (topic.artStyle) {
-    const sequence=[topic,...topic.leads.map(([title,slug,activity,note])=>({title,slug,activity,note}))];
+    const sequence=[topic,...topic.leads.map(([title,slug,activity,note])=>({title,slug,activity,note}))].slice(0,plan.autonomous ? 2 : undefined);
     for (const entry of sequence) {
       const result=await collectVisitResearch(entry,live,guarded);
       findings.push({question:entry.activity,mode:'curated',why:'Try this technique at the Chalk Wall.',...result});
@@ -286,7 +287,7 @@ const oneOf = (list, slot, salt) => list.length ? list[Math.floor(mixOf(slot, sa
 // Picks what Rocky reads this visit. He may follow a thread from something he liked, dig into a hobby, read a random
 // article, catch up on the news, or take one of the subject areas, always avoiding anything he has already read.
 export async function pickTopic(db, slot, plan, profile = null) {
-  const seen = await studiedSlugs(db);
+  const seen = await studiedSlugs(db,plan.autonomous ? 180 : 1500);
   // What visitors have told him: topics to steer clear of, and things to look into. He is still the one choosing, so a
   // suggestion starts the visit and the rest of the chain follows his own threads from it.
   const guidance = plan.autonomous ? {suggest:[],avoid:[],blocks:()=>false,avoidedHobbies:new Set()} : await loadGuidance(db);
@@ -312,8 +313,10 @@ export async function pickTopic(db, slot, plan, profile = null) {
     return {topic:{title:style.name,slug:style.slug,activity:style.question,note:style.note,leads:style.leads,artStyle:styleId},
       seen,guidance,dives,blockedDive:dives.active && !dive ? dives.active : null};
   }
-  const goDeep = !asked && dive && mixOf(slot, 61) < diveLimits.share;
-  if (goDeep) plan.diveDepth = diveLimits.perVisit + (mixOf(slot, 63) < .4 ? 1 : 0);
+  const goDeep = !asked && dive && (plan.autonomous
+    ? slot-(plan.state?.life?.lastDive ?? -Infinity)>=12 && mixOf(slot,61)<.20
+    : mixOf(slot,61)<diveLimits.share);
+  if (goDeep) plan.diveDepth = plan.autonomous ? 1 : diveLimits.perVisit + (mixOf(slot,63)<.4 ? 1 : 0);
   const mode = asked ? 'suggest' : goDeep ? 'dive' : pickMode(slot, { follow: liked.length > 0, search: active.length > 0 });
   let topic;
   if (mode === 'dive') topic = dynamicTopic('dive', selectable.includes(dive.interest) ? dive.interest : interest, { dive, query: dive.topic });

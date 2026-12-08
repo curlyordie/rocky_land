@@ -1,7 +1,7 @@
 import { landmarks, pet } from '../src/world-config.js';
-import { gardenPlots, dogStops } from '../src/life-world.js';
+import { gardenPlots, dogStops, WORLD_SLOT_MS } from '../src/life-world.js';
 
-const SLOT_MS = 600000;
+export const usesAutonomy = env => env.LIFE_MODE !== 'legacy';
 export const lifeImpulses=['study','quiet','talkDog','draw','garden','walkDog','diary','row','make','practice','compose'];
 const traits = { curiosity: 61, creativity: 34, empathy: 39, outdoors: 28, independence: 46 };
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -22,8 +22,27 @@ export function lifeState(previous, slot) {
     traits:{...traits,...memory?.traits}, habits:{...memory?.habits}, journal:memory?.journal ?? [],
     impulse:memory?.impulse ?? null, idea:memory?.idea ?? null, encounter:memory?.encounter ?? null,
     free:memory?.free ?? [], favorite:memory?.favorite ?? null, garden:memory?.garden ?? [],
-    thought:memory?.thought ?? null, exchange:memory?.exchange ?? null, dog:memory?.dog ?? null, lastDiary:memory?.lastDiary
+    thought:memory?.thought ?? null, exchange:memory?.exchange ?? null, dog:memory?.dog ?? null,
+    asides:memory?.asides ?? [], recentAsides:memory?.recentAsides ?? memory?.asides?.map(aside=>aside.text) ?? [],
+    lastDive:memory?.lastDive, lastVoice:memory?.lastVoice, lastDiary:memory?.lastDiary
   };
+}
+
+export function restoredLife(state, slot, location) {
+  const saved=state.life;
+  if(saved?.thought && saved.dog?.stops) return saved;
+  const life=lifeState(state,slot);
+  if(saved?.mood) life.mood=saved.mood;
+  const action=state.experience?.action;
+  const where=landmarks[location]?.name ?? state.experience?.place ?? 'Neon Ward';
+  const thought=state.view || state.want || 'I’m taking in the ward for a minute.';
+  if(!saved?.thought) {
+    const kind=action==='study' ? 'Curious' : action==='sleep' || state.energy<34 ? 'Tired' : 'Settled';
+    life.mood={kind,strength:26,reason:thought,at:slot};
+    life.thought={text:thought,where,activity:state.experience?.activity ?? 'Taking in the ward',at:slot};
+  }
+  life.dog=chooseDog({slot,action,location,dog:life.dog});
+  return life;
 }
 
 const hobbyActions = {
@@ -61,7 +80,7 @@ export function chooseFreeLife(state, profile) {
   const weight=(action,value)=>value*(last[0]===action ? .16 : last.includes(action) ? .66 : 1)*
     (life.impulse?.action===action && slot-life.impulse.at<8 ? 1+life.traits.independence/55 : 1);
   const candidates=[
-    [null, !last[0] || last[0]==='study' ? 0 : 2.0+life.traits.curiosity/90],
+    [null, last.slice(0,2).includes('study') ? 0 : 1.4+life.traits.curiosity/100],
     [quiet, mood==='Sad' ? 5 : mood==='Uneasy' ? 4 : 1.1],
     [together, mood==='Sad' ? 4 : 1+life.traits.empathy/50],
     [draw, Object.values(state.art ?? {}).some(study=>!study.practices) ? 3.8 : 1.1+life.traits.creativity/80],
@@ -69,6 +88,8 @@ export function chooseFreeLife(state, profile) {
     [option('walkDog','garden','nature',`Taking ${pet.name} out for a walk`,'We followed the long path past the water.'), 1+life.traits.outdoors/50],
     [journal, life.lastDiary==null ? 3.5 : slot-life.lastDiary>=18 ? 3 : .4],
     [option('row','lake','nature','Rowing on Mercury Lake',`The water went quiet after two strokes. ${pet.name} took the bow again.`), slot-(state.lastRow ?? 0)>12 && state.energy>45 ? (mood==='Happy' ? 3 : 1.2) : 0],
+    [option('compose','pub','music','Working out a melody','A few notes came to me on the way here. I wanted to see if they went anywhere.'),
+      mood==='Motivated' ? 1.5 : .5+life.traits.creativity/110],
     [bench, life.favorite ? (mood==='Motivated' ? 4.2 : 1.5+life.traits.creativity/70) : .45]
   ];
   for(const hobby of (profile?.hobbies ?? []).filter(item=>item.status==='active').slice(0,4)) {
@@ -118,22 +139,69 @@ function changeTrait(life, trait, amount) {
   life.traits[trait]=clamp(life.traits[trait]+amount,0,100);
 }
 
-function rickyChoice(plan) {
-  const {state,action,location}=plan;
-  const previous=state.life.dog;
-  if(action==='sleep') return {mode:'sleep',location:'home',slot:state.slot};
-  if(action==='feed' || action==='row' || action==='talkDog' || action==='walkDog' || ['pet','treat'].includes(action) || state.ricky.fullness<44)
-    return {mode:'together',location,slot:state.slot};
-  if(previous && ['sniff','rest','wander'].includes(previous.mode) && state.slot-previous.slot<=1) return previous;
-  if(roll(state.slot,211)>.57) {
-    const mode=pick(['wander','sniff','rest'],state.slot,212);
-    const target=mode==='rest' ? 'home' : pick(Object.keys(dogStops),state.slot,213);
-    return {mode,location:target,slot:state.slot};
-  }
-  return {mode:'together',location,slot:state.slot};
+function chooseDog({slot,action,location,dog}) {
+  const from=dog?.stops?.at(-1)?.location ?? dog?.location ?? (action==='sleep' ? 'home' : location);
+  const places=Object.keys(dogStops);
+  const first=pick(places.filter(place=>place!==from),slot,211);
+  const second=pick(places.filter(place=>place!==first),slot,212);
+  if(action==='sleep') return {slot,from,stops:[{mode:'sleep',location:'home',at:0}]};
+  const joining=['feed','row','talkDog','walkDog','pet','treat'].includes(action);
+  const leave=action==='row' ? 282 : action==='walkDog' ? 220 : action==='talkDog' ? 155 : 84;
+  const modes=['sniff','play','watch','explore','nap'];
+  const mode=pick(modes,slot,213);
+  const next=pick(modes.filter(item=>item!==mode),slot,214);
+  return {slot,from,stops:[
+    ...(joining ? [{mode:'together',location,at:0}] : []),
+    {mode,location:first,at:joining ? leave : 12+Math.floor(roll(slot,216)*24)},
+    {mode:next,location:next==='nap' && roll(slot,217)<.45 ? 'home' : second,at:390+Math.floor(roll(slot,218)*45)}
+  ]};
 }
 
-export function liveVisit(plan, finding, profile, { voice, visitor }={}) {
+const observations = {
+  relay:['That sign makes the windows look colder than they are.','There’s a tiny gap between the hum of the machines and the street outside.','The café feels different once I stop looking at the screen.'],
+  garden:['The reeds nearest the path bend before anything else moves.','I like how the water keeps borrowing the color of the signs.','The far side of the lake looks like another district when the lights are on.'],
+  lake:['There are two trails behind an oar if you look for them.','It’s quieter when I let the boat drift for a bit.','The city looks like a drawing from this side of the pier.'],
+  wall:['The bits of slate I leave blank do more than I give them credit for.','A chalk line looks completely different from across the street.','That was the wrong angle. I can use it somewhere else.'],
+  home:['I can hear the ward from here without having to go back out.','Some ideas look better when I leave them on the bench for a minute.','I’m going to leave myself one thing to come back to.'],
+  pub:['I like the room in the gap between two notes.','The light on the stage never seems to reach the back wall.','There’s a rhythm to this place even when nobody’s playing.']
+};
+
+function makeAsides(plan, thought, where, voice) {
+  if(plan.action==='sleep') return [];
+  const {state,location}=plan, slot=state.slot;
+  const {life}=state;
+  const recent=life.journal.filter(entry=>entry.text!==thought && entry.where!==where).slice(-3);
+  const local=observations[location] ?? [
+    'It’s a good spot to stand still for a second.',
+    'The ward always sounds louder when I’m in a hurry.',
+    'I think I’d notice different things here if I came the other way.'
+  ];
+  const {project,drawing,composing}=state.experience ?? {};
+  const followup=state.session?.findings?.[1];
+  const firstStop=life.dog?.stops?.find(stop=>stop.mode!=='together');
+  const destination=landmarks[firstStop?.location]?.name;
+  const saved=new Set([thought,...life.recentAsides]);
+  const topics=[voice?.aside,
+    followup && `I’m glad I followed the link to “${findingTitle(followup)}”. That’s one I’ll take away from the café.`,
+    project && `I wonder who’ll be the first to try “${project.title}”.`,
+    composing && `I might try “${composing.title}” at a different tempo next time.`,
+    drawing && 'The odd thing about a sketch is I only see what I was trying to do after I put the chalk down.',
+    ...recent.map(entry=>`I’m still carrying something from ${entry.where} with me. ${entry.text}`),
+    life.favorite && `There’s a bit of “${life.favorite.title}” I keep returning to. I’ll see where it takes me.`,
+    destination && `If Ricky goes past ${destination}, I’ll probably run into him there.`];
+  const groups=[local,topics,topics.slice(1)];
+  const asides=[];
+  groups.forEach((lines,i)=>{
+    const choices=lines.filter(line=>line && !saved.has(line));
+    if(!choices.length) return;
+    const text=(i===1 && choices.includes(voice?.aside)) ? voice.aside : pick(choices,slot,264+i);
+    saved.add(text);
+    asides.push({text,where,activity:plan.activity,at:72+i*167+Math.floor(roll(slot,267+i)*49)});
+  });
+  return asides;
+}
+
+export function liveVisit(plan, finding, { voice, visitor }={}) {
   const {state,action,location,interest,free}=plan;
   const life=state.life, slot=state.slot;
   const before=life.thought;
@@ -150,9 +218,9 @@ export function liveVisit(plan, finding, profile, { voice, visitor }={}) {
     setMood(kind,feel.strength,voice?.thought || feel.line,finding.url);
     thought=feel.line;
     changeTrait(life,kind==='Sad' ? 'empathy' : kind==='Motivated' ? 'creativity' : 'curiosity',1);
-    const current=profile?.deepDive?.current;
-    const subject=current?.topic ? {title:current.topic,url:current.url} : {title:feel.title,url:finding.url};
-    if(current?.topic || !life.favorite || feel.kind==='Motivated' || roll(slot,215)>.72) life.favorite=subject;
+    const subject={title:feel.title,url:finding.url};
+    if(!life.favorite || feel.kind==='Motivated' || roll(slot,215)>.61) life.favorite=subject;
+    if(state.session?.findings.some(item=>item.mode==='dive')) life.lastDive=slot;
   } else {
     if(free?.hobby) {
       const old=life.habits[free.hobby.id];
@@ -217,7 +285,10 @@ export function liveVisit(plan, finding, profile, { voice, visitor }={}) {
     if(!feel && action!=='sleep' && roll(slot,232)>.48) thought=life.encounter.text+' '+thought;
     changeTrait(life,'empathy',1);
   }
-  life.dog=rickyChoice(plan);
+  life.dog=chooseDog({slot,action,location,dog:life.dog});
+  if(voice) life.lastVoice=slot;
+  life.asides=makeAsides(plan,thought,where,voice);
+  life.recentAsides=[...life.recentAsides,...life.asides.map(aside=>aside.text)].slice(-18);
   state.experience.activity=plan.activity;
   life.thought={text:thought,activity:plan.activity,where,at:slot};
   if(action!=='sleep' && action!=='diary') {
@@ -242,11 +313,11 @@ export function liveVisit(plan, finding, profile, { voice, visitor }={}) {
 
 export function publicLife(life) {
   if(!life) return null;
-  const stamp=slot=>new Date(slot*SLOT_MS).toISOString();
+  const stamp=slot=>new Date(slot*WORLD_SLOT_MS).toISOString();
   return {mood:life.mood, traits:life.traits,
     thought:life.thought ? {...life.thought,at:stamp(life.thought.at)} : null,
     exchange:life.exchange ? {...life.exchange,at:stamp(life.exchange.at)} : null,
     habits:Object.entries(life.habits ?? {}).map(([id,habit])=>({id,...habit,at:stamp(habit.at)})).sort((a,b)=>b.at.localeCompare(a.at)),
     encounter:life.encounter ? {text:life.encounter.text,at:stamp(life.encounter.at)} : null,
-    garden:life.garden, dog:life.dog, favorite:life.favorite};
+    garden:life.garden, dog:life.dog, asides:life.asides ?? [], favorite:life.favorite};
 }
