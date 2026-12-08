@@ -80,7 +80,8 @@ export function addDetails(root) {
   // Head mesh (source world): x 2.24..3.75 (nose), y 3.12..4.23 (top), z -1.15..0.48 (sides), centre z ≈ -0.33.
   for (const side of [-1, 1]) {
     const ear = new THREE.Mesh(earGeo, coatMat);
-    ear.position.set(3.35, 4.22, -.33 + side * .8);
+    ear.position.set(2.6, 4.1, -.31 + side * .78);
+    ear.scale.setScalar(.55);
     // Slight outward flare and a little forward sweep, so they read as hanging, not pasted on.
     ear.rotation.z = side * -.06;
     ear.rotation.x = 0;
@@ -99,10 +100,9 @@ export function addDetails(root) {
     const neckFrame = frameFor(neck, root);
     collar = new THREE.Mesh(new THREE.TorusGeometry(.62, .085, 8, 28), collarMat);
     // Ring around the neck: neck runs up-forward; a torus in the y-z plane circles the x axis, so tilt it to the neck.
-    collar.rotation.y = Math.PI / 2;
-    collar.rotation.z = -.62;
-    collar.position.set(3.0, 3.12, -.33);
-    collar.scale.set(1, 1, .85);
+    // Ring around the neck, between the neck bone (1.63, 2.35) and the head bone (2.41, 3.56), its axis along the neck.
+    collar.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(.78, 1.21, 0).normalize());
+    collar.position.set(2.05, 3.0, -.31);
     neckFrame.add(collar);
   }
   return { ears, collar };
@@ -117,7 +117,8 @@ export function createRicky(rig) {
   const holder = new THREE.Group();
   holder.name = 'ricky-model';
   rig.body.add(holder);
-  let mixer = null, idle = null, walk = null, current = null, model = null;
+  let mixer = null, idle = null, walk = null, current = null, model = null, orient = null, paws = [];
+  const pawPos = new THREE.Vector3();
   const last = new THREE.Vector3(), now = new THREE.Vector3();
   let movingFor = 0, hasLast = false;
   const ready = new GLTFLoader().loadAsync(url).then(gltf => {
@@ -131,13 +132,14 @@ export function createRicky(rig) {
       rig.pickables.push(o);
     });
     // Source faces +x; Ricky faces +z.
-    const orient = new THREE.Group();
+    orient = new THREE.Group();
     orient.rotation.y = -Math.PI / 2;
     orient.add(model);
     // The old block dog is about .7 long from nose to rump; the source dog is about 7 long.
     orient.scale.setScalar(dogShape.size);
     holder.add(orient);
     addDetails(model);
+    paws = ['frontPawA', 'frontPawB', 'backPawA', 'backPawB'].map(n => model.getObjectByName(n)).filter(Boolean);
     mixer = new THREE.AnimationMixer(model);
     idle = mixer.clipAction(THREE.AnimationClip.findByName(gltf.animations, 'Idle'));
     walk = mixer.clipAction(THREE.AnimationClip.findByName(gltf.animations, 'Walking'));
@@ -170,6 +172,14 @@ export function createRicky(rig) {
     else if (!wantWalk && current !== idle) { idle.reset().play(); idle.crossFadeFrom(walk, .25, false); current = idle; }
     mixer.update(dt);
     shapeDog(model);
+    // Keep the paws on the ground: the shortened legs leave the body hanging, so drop the model by the lowest paw.
+    if (paws.length) {
+      holder.updateWorldMatrix(true, true);
+      let low = Infinity;
+      for (const p of paws) { p.getWorldPosition(pawPos); holder.worldToLocal(pawPos); low = Math.min(low, pawPos.y); }
+      orient.position.y -= (low - .025) * (orient.userData.grounded ? Math.min(1, dt * 10) : 1);
+      orient.userData.grounded = true;
+    }
   }
   return { ready, update };
 }
