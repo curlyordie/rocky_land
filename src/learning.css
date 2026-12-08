@@ -6,7 +6,7 @@
 .learn-card.skim { padding:10px 14px; opacity:.86 }
 .learn-card header { display:flex; justify-content:space-between; gap:8px; font:500 10px var(--mono); letter-spacing:.05em; text-transform:uppercase; color:#ffc2a6 }
 .learn-card header time { color:#c3b3cf; text-transform:none; letter-spacing:0 }
-.learn-card h3 { margin:0; font-size:16px; line-height:1.25; color:#fff3ec }
+.learn-card h3 { margin:0; font-size:16px; line-height:1.25; color:#fff3ec; text-transform:none; letter-spacing:normal; font-family:inherit }
 .learn-card h3::first-letter, .learn-topics b::first-letter { text-transform:uppercase }
 .learn-card p { margin:0; font-size:13px; line-height:1.5; color:#dccfe5 }
 .learn-card .learn-q { color:#f4d27a; font-style:italic }
@@ -28,7 +28,7 @@
 .learn-growth time { font:400 10px var(--mono); color:#a998b8; white-space:nowrap; margin-top:2px }
 .learn-topics li { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 12px; border-radius:12px; background:#ffffff09 }
 .learn-topics li div { display:grid; gap:1px; min-width:0 }
-.learn-topics b { font-weight:500; font-size:13.5px; color:#fff3ec; display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.learn-topics b { font-weight:500; text-transform:none; font-size:13.5px; color:#fff3ec; display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .learn-topics small { display:inline-flex; gap:4px; align-items:center; font:400 10px var(--mono); color:#a998b8; text-transform:none }
 .learn-depth { display:inline-flex; gap:3px; flex:none }
 .learn-depth i { width:7px; height:7px; border-radius:50%; background:#ffffff1f }

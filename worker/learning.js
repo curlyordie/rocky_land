@@ -271,13 +271,13 @@ export async function learningProfile(db, now = Date.now()) {
   const names = new Map(all.map(topic => [topic.slug, topic.label]));
   const shape = row => ({ id: row.id, at: stamp(row.slot), topic: row.label ?? row.name ?? row.topic, depth: row.depth ?? 1, kind: row.kind, kindLabel: kindNames[row.kind] ?? row.kind,
     question: row.question, summary: row.summary, reaction: row.reaction, reason: row.reason, source: row.source, url: row.url, confidence: row.confidence,
-    place: row.place, ai: !!row.ai, parent: row.parent ? names.get(row.parent) ?? row.parent.replace(/_/g, ' ') : null });
+    place: row.place, ai: !!row.ai, parent: row.parent && row.parent !== row.topic ? names.get(row.parent) ?? row.parent.replace(/_/g, ' ') : null });
   const newest = rows.find(row => row.kind !== 'skim');
   return {
     updatedAt: new Date(now).toISOString(),
     now: newest && latest?.slot != null && newest.slot >= latest.slot ? shape(newest) : null,
     recent: rows.map(shape),
-    topics: all.filter(topic => topic.status === 'active').sort(byStrength).slice(0, 24).map(topic => ({ ...topic, parentLabel: topic.parent ? names.get(topic.parent) ?? null : null })),
+    topics: all.filter(topic => topic.status === 'active').sort(byStrength).slice(0, 24).map(topic => ({ ...topic, parentLabel: topic.parent && topic.parent !== topic.slug ? names.get(topic.parent) ?? null : null })),
     faded: all.filter(topic => topic.status === 'faded').slice(0, 8).map(({ slug, label, depth, lastAt }) => ({ slug, label, depth, lastAt })),
     questions: (questions.results ?? []).map(row => ({ question: row.question, topic: row.label ?? row.name, at: stamp(row.asked_slot) })),
     growth: (growth.results ?? []).map(row => ({ at: stamp(row.slot), kind: row.kind, text: row.text })),
