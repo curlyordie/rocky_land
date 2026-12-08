@@ -4,10 +4,10 @@ const clearance = .46;
 export function footprint({ center: [x, z], size: [w, d] }) {
   return [x - w / 2, z - d / 2, x + w / 2, z + d / 2];
 }
-export const cityBlocks = [...Object.values(landmarks).map(footprint), footprint(kennel)];
+export const cityBlocks = [...Object.values(landmarks).filter(place=>!place.outdoor).map(footprint), footprint(kennel)];
 export const cityLanes = [
   [-15.5, 0], [-10, 0], [-5, 0], [0, 0], [5, 0], [9, 0], [13, 0],
-  [0, -4.8], [0, -9.8], [0, 4.4], [0, 10.8],
+  [0, -4.8], [0, -9.8], [0,-12.05], [16.2,-12.05], [22.5,-12.05], [22.5,-14.3], [0, 4.4], [0, 10.8],
   [-15.5, 6.2], [-15.5, -6.2], [-4.8, -5.9], [2.8, -5.9], [2.8, 8.6],
   [-4.8, 8.6], [13.9, -3.8], [14, 4.6], [15.2, -4.3],
   ...Object.values(landmarks).map(place => place.stop)
@@ -39,13 +39,13 @@ function withinAreas(start, end, bounds) {
 
 // The live city layout: the ward plus whatever Rocky has built. Set by the scene when his city changes.
 const ward = [-district.bounds[0], -district.bounds[1], district.bounds[0], district.bounds[1]];
-let layout = { bounds: district.bounds, blocks: cityBlocks, lanes: cityLanes };
+const lakeWalk = [[11.8,-13.6,32.85,-11.35], [21.55,-18.43,23.45,-12.45]];
+let layout = { bounds: [ward,...lakeWalk], blocks: cityBlocks, lanes: cityLanes };
 export const cityLayout = () => layout;
 export function setCityLayout({ districts = [], places = [] } = {}) {
-  if (!districts.length && !places.length) { layout = { bounds: district.bounds, blocks: cityBlocks, lanes: cityLanes }; return layout; }
   const south = districts.some(d => d.arm === 'south') ? [[-6.2, 12.4], [6.2, 12.4], [-6.2, 15], [6.2, 15]] : [];
   layout = {
-    bounds: [ward, ...districts.map(d => d.rect)],
+    bounds: [ward, ...lakeWalk, ...districts.map(d => d.rect)],
     blocks: [...cityBlocks, ...places.map(footprint)],
     lanes: [...cityLanes, ...districts.flatMap(d => d.lanes), ...south, ...places.map(place => place.stop)]
   };

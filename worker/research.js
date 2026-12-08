@@ -1,3 +1,4 @@
+import { artStyles } from '../src/art-studies.js';
 import { landmarks, studyVenues } from '../src/world-config.js';
 import { articleUrl, excerpt, fetchJson, mixOf, origin, scoredBytes, scoreProps, slugOf, wikiJson } from './wiki.js';
 import { blocked, chooseTopic, dynamicTopic, pickMode, safeToRead, selectable } from './topics.js';
@@ -203,6 +204,14 @@ export async function studyVisit(env, topic, plan, request = fetch, seen = []) {
     if (kind === 'suggest') return found.query ? searchPages(guarded, found.query, explored, 0, {}, 1) : null;
     return null;
   };
+  if (topic.artStyle) {
+    const sequence=[topic,...topic.leads.map(([title,slug,activity,note])=>({title,slug,activity,note}))];
+    for (const entry of sequence) {
+      const result=await collectVisitResearch(entry,live,guarded);
+      findings.push({question:entry.activity,mode:'curated',why:'Try this technique at the Chalk Wall.',...result});
+    }
+    return {location:plan.location,interest:'art',artStyle:topic.artStyle,findings};
+  }
   let current = topic;
   // A deep dive visit: he goes further into his current fascination, one planned angle after another.
   let diveReport = null;
@@ -292,6 +301,17 @@ export async function pickTopic(db, slot, plan, profile = null) {
   // His current deep dive, unless he was told to steer clear of it. Most visits go deeper into it; the rest still explore.
   const dives = await loadDives(db);
   const dive = dives.active && !avoid?.(dives.active.topic + ' ' + (dives.active.description ?? '')) ? dives.active : null;
+  const learned=plan.state?.art ?? {};
+  const waiting=Object.values(learned).some(study=>!study.practices);
+  const styleId=plan.action==='study' && !asked && !waiting && slot-(plan.state?.lastArtStudy ?? -Infinity)>=9
+    ? Object.keys(artStyles).find(id=>!learned[id] && !avoid?.(artStyles[id].name)
+      && artStyles[id].leads.every(([title])=>!avoid?.(title))) : null;
+  if(styleId) {
+    const style=artStyles[styleId];
+    plan.interest='art';
+    return {topic:{title:style.name,slug:style.slug,activity:style.question,note:style.note,leads:style.leads,artStyle:styleId},
+      seen,guidance,dives,blockedDive:dives.active && !dive ? dives.active : null};
+  }
   const goDeep = !asked && dive && mixOf(slot, 61) < diveLimits.share;
   if (goDeep) plan.diveDepth = diveLimits.perVisit + (mixOf(slot, 63) < .4 ? 1 : 0);
   const mode = asked ? 'suggest' : goDeep ? 'dive' : pickMode(slot, { follow: liked.length > 0, search: active.length > 0 });

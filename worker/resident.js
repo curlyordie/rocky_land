@@ -60,6 +60,11 @@ const actions = {
   soup: { location:'kitchen', name:'Eating noodle soup', change:{fullness:48,hydration:15,energy:-3}, flavor:'Hot broth turns out to be a decent plan when I feel wrecked.' },
   burger: { location:'diner', name:'Eating a double burger and fries', change:{fullness:65,hydration:-8,energy:-17}, flavor:'The burger was great. The food coma is less impressive.' },
   beer: { location:'pub', name:'Having a beer', change:{hydration:-10,fullness:7,energy:-13,buzz:38}, flavor:'One beer in and everyone’s stories sound a little better, including mine.' },
+  pet: { location:'relay', name:`Scratching ${pet.name} behind the ears`, change:{}, flavor:`He leaned so hard I nearly lost a foot.` },
+  treat: { location:'relay', name:`Giving ${pet.name} a treat`, change:{}, ricky:{fullness:7}, pantry:{treats:-1},
+    flavor:`One treat. Somehow this makes me responsible for every treat he’s ever missed.` },
+  row: { location:'lake', name:'Rowing on Mercury Lake', change:{energy:-7,hydration:-5},
+    flavor:`Took the boat out. ${pet.name} claimed the bow. I’m stealing the way the shore lights broke into strips on the water.` },
   draw: { location:'wall', name:'Drawing at Rocky’s Chalk Wall', change:{energy:-3}, flavor:'Chalk on my hands, a picture on the wall. Best way I know to think something through.' },
   coffee: { location:'diner', name:'Drinking a coffee', change:{hydration:4,fullness:3,energy:18}, flavor:'Good coffee. Still no substitute for an actual rest.' },
 };
@@ -122,8 +127,13 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
   } else if (pantry.dogFood <= 1 || (pantry.treats <= 0 && chosen>.5)) action='shop';
   else if (state.energy < 58 && chosen>.68) action='coffee';
   else if (state.buzz < 21 && state.energy>48 && state.hydration>53 && chosen>.78-Math.min(.16,state.interests.music*.008)) action='beer';
-  // Between needs and reading he likes to draw: roughly one free visit in four ends up at the chalk wall.
-  else if (state.energy > 42 && random(slot,71) > .74) action='draw';
+  else if (state.energy>45 && state.hydration>44 && state.buzz<18 &&
+    ((state.lastRow===undefined && state.visits>=5) || state.lastRow!==undefined && slot-state.lastRow>=16 && random(slot,52)>.65)) action='row';
+  // Pending techniques make him more likely to visit the wall in his free time.
+  else if (state.energy>42 && random(slot,71)>(Object.values(state.art ?? {}).some(study=>!study.practices) ? .64 : .74)) {
+    const dogBreak=state.visits>12 && slot-(state.lastDogBreak ?? -Infinity)>=13 && random(slot,97)>.68;
+    action=!dogBreak ? 'draw' : pantry.treats>0 && state.ricky.fullness<75 && random(slot,98)>.38 ? 'treat' : 'pet';
+  }
   else action='study';
 
   // A finished sleep (night or nap) restores both of them once, and never twice for the same night.
@@ -156,7 +166,7 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
     }
   }
   if (action==='study' && interest===base.nextFocus) state.nextFocus=null;
-  if (experience) interest=({water:'networks',shop:'cooking',feed:'nature',sleep:'networks',soup:'cooking',burger:'cooking',beer:'music',coffee:'coffee',draw:'oddities'})[action];
+  if (experience) interest=({water:'networks',shop:'cooking',feed:'nature',sleep:'networks',soup:'cooking',burger:'cooking',beer:'music',coffee:'coffee',row:'nature',pet:'nature',treat:'nature',draw:'oddities'})[action];
   else state.recentInterests=[interest,...recent].slice(0,5);
   const want=experience?.name ?? `Look into ${names[interest]}`;
   const activity=experience?.name ?? (place ? `Looking into ${names[interest]} at ${place.name}` : `Looking into ${names[interest]}`);
@@ -166,6 +176,8 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
 export function remember(plan, evidence, session) {
   const {state,action,interest,activity}=plan;
   const effect=actions[action];
+  if(action==='row') state.lastRow=state.slot;
+  if(action==='pet' || action==='treat') state.lastDogBreak=state.slot;
   for (const [need,delta] of Object.entries(effect?.change ?? {})) state[need]=cap(state[need]+delta);
   if (state.ricky) for (const [need,delta] of Object.entries(effect?.ricky ?? {})) state.ricky[need]=cap(state.ricky[need]+delta);
   if (state.pantry) for (const [item,delta] of Object.entries(effect?.pantry ?? {})) {

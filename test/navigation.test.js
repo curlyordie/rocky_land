@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cityBlocks, pathBetween, walkable } from '../src/navigation.js';
+import { cityBlocks, cityLayout, pathBetween, walkable } from '../src/navigation.js';
 import { cityLocation, district, homeInterior, kennel, landmarks, lessonAt } from '../src/world-config.js';
 import { advanceBedtime, routeIntoHouse, routeToKennel } from '../src/bedtime.js';
 
-test('every city door is reachable without crossing a building', () => {
+test('every city destination is reachable on foot', () => {
   const starts = [district.spawn, ...Object.values(landmarks).map(place => place.stop)];
   for (const start of starts) for (const { stop } of Object.values(landmarks)) {
     const route = pathBetween(start, stop);
@@ -12,13 +12,14 @@ test('every city door is reachable without crossing a building', () => {
     let [x, z] = start;
     for (const [endX,endZ] of route) {
       for (let t=0;t<=1;t+=.02) {
-        assert.ok(walkable([x+(endX-x)*t,z+(endZ-z)*t],district.bounds,cityBlocks), 'route crossed a building');
+        assert.ok(walkable([x+(endX-x)*t,z+(endZ-z)*t],cityLayout().bounds,cityBlocks), 'route passed through a wall or water');
       }
       [x,z] = [endX,endZ];
     }
   }
   assert.deepEqual(pathBetween(district.spawn,landmarks.relay.center), []);
   assert.deepEqual(pathBetween(district.spawn,kennel.visit).at(-1), kennel.visit, 'visitors can walk up to Ricky’s kennel');
+  assert.ok(!walkable(landmarks.lake.center,cityLayout().bounds,cityBlocks),'visitors cannot walk into the lake');
   assert.ok(!walkable(kennel.center,district.bounds,cityBlocks), 'the kennel is solid');
 });
 

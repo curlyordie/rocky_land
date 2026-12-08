@@ -6,7 +6,7 @@ import worker from '../worker/index.js';
 import { runTick, SLOT_MS } from '../worker/simulation.js';
 import { beginning, planResident } from '../worker/resident.js';
 import { chooseSubject, drawingStatements, ensureDrawings, listDrawings, makeDrawing } from '../worker/drawings.js';
-import { GALLERY_LIMIT } from '../src/drawings.js';
+import { GALLERY_LIMIT, validStrokes } from '../src/drawings.js';
 import { landmarks } from '../src/world-config.js';
 
 const runtime = new Miniflare({
@@ -128,4 +128,19 @@ test('the drawings API is read-only, bounded and works before anything has been 
   assert.equal(post.status, 405);
   const empty = await worker.fetch(new Request('https://x.test/api/rocky/drawings'), { DB: EMPTY });
   assert.deepEqual((await empty.json()).drawings, []);
+});
+
+
+test('practicing different techniques changes the strokes, and revisions keep the source', () => {
+  const subject={topic:'Mercury Lake', interest:'nature'};
+  const url='https://en.wikipedia.org/wiki/Ukiyo-e';
+  const first=makeDrawing(subject,18004,{style:'ukiyo',practices:0,source:url});
+  const revised=makeDrawing(subject,18004,{style:'ukiyo',practices:1,source:url});
+  const geometric=makeDrawing(subject,18004,{style:'bauhaus',practices:0,source:'https://en.wikipedia.org/wiki/Bauhaus'});
+  assert.equal(first.topic,geometric.topic);
+  assert.equal(revised.url,url);
+  assert.notEqual(first.why,revised.why);
+  assert.notDeepEqual(first.strokes,revised.strokes);
+  assert.notDeepEqual(first.strokes,geometric.strokes);
+  for(const drawing of [first,revised,geometric]) assert.ok(validStrokes(drawing.strokes));
 });

@@ -1,3 +1,4 @@
+import { artStyles } from '../src/art-studies.js';
 import { isNight, landmarks, lessonAt, rocky } from '../src/world-config.js';
 import { artifactFor } from './artifacts.js';
 import { operator } from './operator.js';
@@ -134,8 +135,8 @@ export async function runTick(env, timestamp) {
   ).bind(tick.slot,tick.location,tick.time,tick.slot).first();
   if (!claim) return false;
 
-  // Sleeping means no research and no Workers AI, even in mock mode.
-  const studies = (plan.action==='study' || env.AI_MODE==='mock') && plan.action!=='sleep';
+  const onBreak=['sleep','row','pet','treat'].includes(plan.action);
+  const studies = plan.action==='study' || (env.AI_MODE==='mock' && !onBreak);
   let session = null, topicKind = 'curated', picked = null, diveRead = false;
   plan.now = timestamp;
   if (studies) {
@@ -154,6 +155,12 @@ export async function runTick(env, timestamp) {
   const fact = session?.findings[0] ?? null;
   const evidence = session?.findings.find(item=>!item.fixture) ?? fact;
   const resident = remember(plan,evidence,session);
+  if (session?.artStyle) {
+    resident.lastArtStudy=tick.slot;
+    resident.art={...resident.art,[session.artStyle]:{source:fact.url,practices:0}};
+    resident.view=artStyles[session.artStyle].exercise;
+    resident.session.view=resident.view;
+  }
   // Drawing costs nothing: the picture is procedural line art picked from what he has been reading about.
   let drawing = null;
   if (plan.action==='draw' && await ensureDrawings(db)) {
@@ -162,8 +169,20 @@ export async function runTick(env, timestamp) {
     const hobbyTopics = (profile?.hobbies ?? []).filter(item=>item.status==='active').flatMap(item=>
       item.drawIdeas.map(idea=>({ topic:idea, interest:item.interest, why:`Part of my ${item.label} habit.` })));
     const strong = (profile?.interests ?? []).filter(item=>item.score>0).map(item=>item.label);
-    drawing = makeDrawing(chooseSubject({ slot:tick.slot, reading, drawn, hobbyTopics, fascination:profile?.deepDive?.current,
-      interests:strong.length ? strong : Object.entries(resident.interests).filter(([key])=>selectable.includes(key)).sort((a,b)=>b[1]-a[1]).map(([key])=>interestsLabel(key)) }),tick.slot);
+    const subject = chooseSubject({ slot:tick.slot, reading, drawn, hobbyTopics, fascination:profile?.deepDive?.current,
+      interests:strong.length ? strong : Object.entries(resident.interests).filter(([key])=>selectable.includes(key)).sort((a,b)=>b[1]-a[1]).map(([key])=>interestsLabel(key)) });
+    const known=Object.entries(resident.art ?? {}).sort((a,b)=>a[1].practices-b[1].practices);
+    const [style,study]=known[0] ?? [];
+    const useStudy=study && (!study.practices || tick.slot%3!==0);
+    const lakeSketch=resident.lastRow && tick.slot-resident.lastRow<=16 && !drawn.some(item=>item.topic==='Mercury Lake');
+    const selected=lakeSketch || (useStudy && !subject.interest && !subject.why)
+      ? {topic:'Mercury Lake',interest:'nature',why:'A view from the pier.'} : subject;
+    drawing = makeDrawing(selected,tick.slot,useStudy ? {style,...study} : null);
+    if (useStudy) {
+      resident.art={...resident.art,[style]:{...study,practices:study.practices+1}};
+      const gain=study.practices===0 ? 2 : 1;
+      resident.interests.art=Math.min(30,resident.interests.art+gain);
+    }
     resident.view = drawing.caption;
     resident.experience = { ...resident.experience, activity:`Drawing ${drawing.topic} on the Chalk Wall`, drawing:{ topic:drawing.topic, motif:drawing.motif } };
   }
@@ -174,8 +193,8 @@ export async function runTick(env, timestamp) {
     tune = await planTune(db,{ slot:tick.slot, now:tick.slot*SLOT_MS, profile }).catch(error=>{ console.warn('Tune skipped',error?.message); return null; });
     if (tune) resident.experience = { ...resident.experience, composing:{ title:tune.title, interest:tune.interest, mood:tune.mood } };
   }
-  const decision = plan.action==='sleep' ? null : await decide(env,tick,resident,session);
-  if (decision?.reflection) {
+  const decision = onBreak ? null : await decide(env,tick,resident,session);
+  if (decision?.reflection && !drawing && !session?.artStyle) {
     resident.view=decision.reflection;
     if (resident.session) {
       resident.session.view=decision.reflection;
@@ -187,7 +206,7 @@ export async function runTick(env, timestamp) {
     resident.nextFocus=decision.choice===0 ? plan.interest : alternatives[tick.slot%alternatives.length];
     resident.want=`Look further into ${interestsLabel(resident.nextFocus)}.`;
   }
-  let kind = plan.action==='study' ? 'learn' : 'life';
+  let kind = plan.action==='study' ? 'learn' : plan.action==='row' ? 'row' : 'life';
   const where = landmarks[tick.location]?.name ?? placeName(tick.location,buildings) ?? 'Neon Ward';
   let sentence = plan.action==='study' ? 'Studying at ' + where + '. ' + (fact?.observation ?? resident.view) : plan.activity + '. ' + resident.view;
   const changes = [];
@@ -198,7 +217,7 @@ export async function runTick(env, timestamp) {
     choice: Math.floor(resident.interests[plan.interest]+30)%3
   } : null;
   // Nobody paints or composes in their sleep.
-  const output = plan.action==='sleep' || drawing ? null : decision ?? localProject;
+  const output = plan.action==='sleep' || drawing || session?.artStyle && env.AI_MODE!=='mock' ? null : decision ?? localProject;
   if (output?.kind==='diary') {
     const entry = env.AI_MODE==='mock' ? diaryLines[output.choice] : resident.view;
     add('INSERT INTO diary VALUES (?, ?)',entry);

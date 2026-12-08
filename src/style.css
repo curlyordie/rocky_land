@@ -430,3 +430,10 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 21px; 
 .empty-dive h2 { font-size:19px }
 .past-dives { margin-top:6px }
 @media (max-width:520px) { .deep-dive-card { padding:12px } .deep-dive-card h2 { font-size:19px } }
+
+.place-lake { --place-color: #86dbe9 }
+.boat-status { margin: 0 10px 7px; color: #a4e3eb; font-size: 12px }
+.studio-study { padding: 9px 14px 11px; border-top: 1px solid var(--border); color: #c9c5dc; font-size: 13px; line-height: 1.45 }
+.studio-study summary { cursor: pointer; color: #d9d1fb; font-weight: 600 }
+.studio-study blockquote { border-left: 2px solid #a8a3ff; margin: 7px 0; padding-left: 8px }
+.studio-study a { color: var(--cyan) }

@@ -43,6 +43,8 @@ npm run dry-run
 
 Tests use local D1 and mocked inference. The dry run bundles the Worker and validates its configuration without deploying. Rebuild and reload after frontend changes.
 
+Rocky studies art techniques during his research visits and puts them to work at the Chalk Wall. Open a study in **Studio** to see the exercise, Rocky’s reflection, and the article that inspired it. **Map → Mercury Lake** leads to the pier, where Rocky and Ricky take the rowboat out when their daily routine allows.
+
 ## Change Rocky Land
 
 | File | What it controls |

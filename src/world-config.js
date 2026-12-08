@@ -81,6 +81,17 @@ export const landmarks = {
       ['Setting the alarm for the morning', 'Light in the morning helps reset the body clock.']
     ]
   },
+  lake: {
+    name: 'Mercury Lake', short: 'Lake', theme: 'lake', everyday: true, enter: false, outdoor: true,
+    center: [22.5,-19.7], size: [19.4,12.1,0], stop: [22.5,-16.85], front: [0,1],
+    color: '#86dbe9', subject: 'North pier and rowboat',
+    description: 'Follow the path behind the university to the pier. Rocky and Ricky sometimes take the rowboat out.',
+    lessons: [
+      ['Watching the far bank', 'Mist makes the far lights look soft around the edges.'],
+      ['Watching the wake', 'The boat leaves two rows of ripples in its wake.'],
+      ['Tying up the boat', 'The quietest part of the pier is just past the lamps.']
+    ]
+  },
   // The big chalk wall at the south end of the avenue. Rocky draws what he has been reading about; the gallery of older pictures sits beside it.
   wall: {
     name: 'Rocky’s Chalk Wall', short: 'Wall', sign: 'CHALK WALL', suffix: 'GALLERY', theme: 'wall', everyday: true, enter: false,

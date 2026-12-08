@@ -1,3 +1,4 @@
+import { artStyles } from './art-studies.js';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
@@ -25,7 +26,7 @@ const tabs = [
   { id: 'research', label: 'Research', icon: FlaskConical },
   { id: 'gallery', label: 'Gallery', icon: Shapes }
 ];
-const labels = { learn: 'Research visit', life: 'Daily life', walk: 'Walk', diary: 'Diary entry', research: 'Research note', art: 'Illustration', midi: 'MIDI composition', score: 'Melody score' };
+const labels = { row:'Rowing trip', learn: 'Research visit', life: 'Daily life', walk: 'Walk', diary: 'Diary entry', research: 'Research note', art: 'Illustration', midi: 'MIDI composition', score: 'Melody score' };
 const formatLabels = { svg: 'SVG illustration', mid: 'MIDI composition', js: 'JavaScript score' };
 const route = id => id === 'world' ? '/' : '/' + id;
 const currentTab = () => tabs.find(item => route(item.id) === (window.location.pathname.replace(/\/$/, '') || '/'))?.id ?? 'world';
@@ -95,7 +96,7 @@ function ResearchEntry({ item }) {
   const place=landmarks[cityLocation(item.location)]?.name;
   const findings=session?.findings ?? [{...item, question:item.source}];
   return <article className="record research-entry">
-    <div className="record-date"><DateLabel value={item.created_at}/>{place && <span>{place}</span>}</div>
+    <div className="record-date"><DateLabel value={item.created_at}/>{place && <span>{place}</span>}{session?.artStyle && <span>{artStyles[session.artStyle]?.name}</span>}</div>
     <h2>{session ? findings[0].question : item.source}</h2>
     <ol className="research-path">
       {findings.map((finding,i)=><li key={finding.question}>

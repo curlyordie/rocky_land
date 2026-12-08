@@ -1,14 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown, ArrowLeft, Building2, Hammer, ArrowRight, ArrowUp, Bone, ChevronRight, Cookie, HandHeart, Coffee, Compass, Crosshair,
-  DoorOpen, GraduationCap, House, Images, Map, MapPin, Palette, ShoppingCart, MessageSquare, Monitor, UserRound, Mouse, Music2, Utensils, X
+  DoorOpen, GraduationCap, House, Images, Map, MapPin, Palette, ShoppingCart, MessageSquare, Monitor, UserRound, Mouse, Music2, Utensils, Waves, X
 } from 'lucide-react';
 import { builtPlaces, cityLocation, district, landmarks, pet, placeOf, rocky, setBuiltPlaces } from './world-config.js';
 import { openDistricts, placeFor } from './rocky-city.js';
 import { RockyChat } from './rocky-chat.jsx';
 import { strokesToSvg } from './drawings.js';
 
-const placeIcons = { relay: Monitor, university: GraduationCap, kitchen: Utensils, pub: Music2, diner: Coffee, market: ShoppingCart, home: House, wall: Palette };
+const placeIcons = { lake: Waves, relay: Monitor, university: GraduationCap, kitchen: Utensils, pub: Music2, diner: Coffee, market: ShoppingCart, home: House, wall: Palette };
 const placeClass = id => `place-${id}`;
 const arrows = { up: ArrowUp, left: ArrowLeft, down: ArrowDown, right: ArrowRight };
 
@@ -196,8 +196,8 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
   const [profileOpen,setProfileOpen]=useState(false);
   const [ready,setReady]=useState(false);
   const [unavailable,setUnavailable]=useState(false);
-  const [context,setContext]=useState({ room:null, near:null, walking:false, follow:false, canTalk:false, nearDog:false, nearWall:false, plaque:null, bedtime:'awake' });
-  const { room,near,walking,follow,canTalk,nearDog,nearWall,plaque,bedtime }=context;
+  const [context,setContext]=useState({ room:null, near:null, walking:false, follow:false, canTalk:false, nearDog:false, nearWall:false, plaque:null, bedtime:'awake',atLake:false,rowing:false });
+  const { room,near,walking,follow,canTalk,nearDog,nearWall,plaque,bedtime,atLake,rowing }=context;
   // Rocky's own buildings, registered before anything below looks a place up.
   const cityKey=(snapshot?.city?.buildings ?? []).map(b=>b.id+':'+b.stage).join(',');
   const cityPlaces=useMemo(()=>{
@@ -298,7 +298,8 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
     if(mapOpen || chatOpen || profileOpen || galleryOpen) scene.current?.pause();
   },[mapOpen,chatOpen,profileOpen,galleryOpen]);
 
-  const subtitle=roomPlace?.description || 'Walk the streets at eye level. Find Rocky or choose a stop on the map.';
+  const visitorPlace=roomPlace ?? (atLake ? landmarks.lake : null);
+  const subtitle=visitorPlace?.description || 'Walk the streets at eye level. Find Rocky or choose a stop on the map.';
   const visit=world?.kind==='learn' && research && world.sentence?.endsWith(research.observation)
     ? world.sentence.slice(0,-research.observation.length).trim()
     : world?.sentence;
@@ -312,7 +313,7 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
   const activity=sleepLine || (walking ? `Walking to ${place?.name ?? district.name}.`
     : world?.kind==='walk' || !visit ? (status==='connected' ? 'Waiting for the next research visit.' : 'Connecting to the neighborhood…')
     : visit);
-  const prompt=near==='exit' ? 'Return to the street' : near ? `Enter ${placeOf(near)?.name}` : null;
+  const prompt=near==='exit' ? 'Return to the street' : near==='lake' ? 'Watch the rowboat' : near ? `Enter ${placeOf(near)?.name}` : null;
 
   return <section className={`game-view${room ? ' game-interior' : ''}`} aria-label="Playable city">
     <div className="city-surface" ref={surface} role="region" tabIndex={0} aria-label="First-person city. Move with WASD, drag or use the left and right arrows to look, and interact with E."/>
@@ -321,7 +322,7 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
     <span className="rocky-pin" ref={pin} hidden aria-hidden="true"><i/>{rocky.name}</span>
     <header className="district-title">
       <div className="ui-label"><MapPin size={14}/>{room ? district.name : 'Street level'}</div>
-      <h1>{roomPlace?.name || district.name}</h1>
+      <h1>{visitorPlace?.name || district.name}</h1>
       <p>{subtitle}</p>
       {room && <button className="text-button" type="button" onClick={()=>scene.current?.exit()}><ArrowLeft size={15}/> Back to street</button>}
     </header>
@@ -346,6 +347,7 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
           </>}
         </div>
       </div>
+      {rowing && <p className="boat-status">{pet.name} is in the boat with Rocky</p>}
       {residentState && <Needs state={residentState}/>}
       <div className="resident-actions">
         <button type="button" className="profile-button" aria-label="Rocky’s profile" onClick={()=>setProfileOpen(true)}><UserRound size={15}/></button>
@@ -362,7 +364,7 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
       {(prompt || canTalk || nearDog) && <div className="nearby-actions">
         {canTalk && <button className="interact-prompt" type="button" onClick={()=>scene.current?.talk()}><kbd>E</kbd><MessageSquare size={17}/>Talk to Rocky here</button>}
         {prompt && <button className="interact-prompt" type="button" onClick={()=>scene.current?.enterNearest()}>
-          {!canTalk && <kbd>E</kbd>}<DoorOpen size={16}/>{prompt}
+          {!canTalk && <kbd>E</kbd>}{near==='lake' ? <Waves size={16}/> : <DoorOpen size={16}/>}{prompt}
         </button>}
         {nearDog && <div className="dog-actions" role="group" aria-label={`Play with ${pet.name}`}>
           <button className="interact-prompt" type="button" onClick={()=>scene.current?.dog('pet')}><kbd>F</kbd><HandHeart size={16}/>Pet {pet.name}</button>

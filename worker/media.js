@@ -1,3 +1,4 @@
+import { artStudyFor } from '../src/art-studies.js';
 import { strokesToPng, isPng } from '../src/png.js';
 import { validStrokes } from '../src/drawings.js';
 import { inspectMp3 } from '../src/mp3-info.js';
@@ -75,13 +76,13 @@ async function loadFile(db, kind, id) {
 
 // Renders a drawing's PNG once and stores it. Returns the file, or null if the drawing is gone or unreadable.
 export async function renderDrawing(db, id) {
-  const row = await db.prepare('SELECT id, slot, topic, interest, caption, why, strokes, created_at FROM drawings WHERE id = ?').bind(id).first();
+  const row = await db.prepare('SELECT id, slot, topic, interest, motif, caption, why, source_url AS source, strokes, created_at FROM drawings WHERE id = ?').bind(id).first();
   if (!row) return null;
   let strokes;
   try { strokes = JSON.parse(row.strokes); } catch { return null; }
   if (!validStrokes(strokes)) return null;
   const bytes = await strokesToPng(strokes, { text: { Title: row.topic, Description: row.caption, Author: 'Rocky', Software: 'Rocky Land chalk wall' } });
-  const meta = { topic: row.topic, caption: row.caption, interest: row.interest, why: row.why, slot: row.slot };
+  const meta = { topic: row.topic, caption: row.caption, interest: row.interest, why: row.why, slot: row.slot, motif:row.motif, source:row.source };
   await storeFile(db, { kind: 'drawing', ref: row.id, type: types.drawing, bytes, meta, createdAt: row.created_at });
   return { type: types.drawing, bytes, meta, createdAt: row.created_at };
 }
@@ -175,7 +176,7 @@ const parseJson = text => { try { return JSON.parse(text); } catch { return {}; 
 export async function galleryReport(db, { drawings = 60, tunes = 40 } = {}) {
   if (!await ensureMedia(db)) return { drawings: [], tunes: [], totals: { drawings: 0, tunes: 0 }, limits: { tunesPerDay: TUNES_PER_DAY } };
   const [live, filed, filedCount, tuneRows, tuneCount, mastered] = await db.batch([
-    db.prepare('SELECT id, slot, topic, interest, caption, why, created_at AS createdAt FROM drawings ORDER BY id DESC LIMIT ?').bind(drawings),
+    db.prepare('SELECT id, slot, topic, interest, motif, caption, why, source_url AS source, created_at AS createdAt FROM drawings ORDER BY id DESC LIMIT ?').bind(drawings),
     db.prepare("SELECT ref AS id, meta, created_at AS createdAt FROM media_files WHERE kind = 'drawing' ORDER BY ref DESC LIMIT ?").bind(drawings),
     db.prepare("SELECT COUNT(*) AS n FROM media_files WHERE kind = 'drawing'"),
     db.prepare('SELECT id, title, topic, interest, hobby, mood, musical_key AS musicalKey, tempo, seconds, why, created_at AS createdAt FROM tunes ORDER BY id DESC LIMIT ?').bind(tunes),
@@ -188,7 +189,7 @@ export async function galleryReport(db, { drawings = 60, tunes = 40 } = {}) {
   for (const row of live.results ?? []) byId.set(row.id, row);
   const list = [...byId.values()].sort((a, b) => b.id - a.id).slice(0, drawings).map(item => ({
     id: item.id, topic: item.topic, interest: item.interest ?? null, caption: item.caption, why: item.why ?? null, createdAt: item.createdAt,
-    ready: rendered.has(item.id), png: `/media/drawings/${item.id}.png`, download: `/media/drawings/${item.id}.png?download=1`
+    study:artStudyFor(item.motif), source:item.source ?? null, ready: rendered.has(item.id), png: `/media/drawings/${item.id}.png`, download: `/media/drawings/${item.id}.png?download=1`
   }));
   const done = new Set((mastered.results ?? []).map(row => row.ref));
   const songs = (tuneRows.results ?? []).map(row => ({ ...row, ready: done.has(row.id),

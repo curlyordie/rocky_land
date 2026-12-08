@@ -8,6 +8,7 @@ const circle = new THREE.CircleGeometry(1, 32);
 const plane = new THREE.PlaneGeometry(1, 1);
 const ink = '#17172b';
 const pavement = '#424254';
+const lakeRect = [11.7,-25.15,33.3,-11.3];
 const windowColors = ['#ffcba4', '#ae9acb', '#9be0df', '#515776'];
 
 export function makeArt() {
@@ -529,6 +530,113 @@ export function makeArt() {
       rod(parent,'#26223c',a,b); rod(parent,'#26223c',b,c);
     }
   }
+  function lakeside(parent) {
+    block(parent,'#48495d',0,-.14,-12.4,38.8,.41,2.24);
+    groundSurface(parent,'paving',0,-12.4,38.8,2.24,.070);
+    for(const side of [-1,1]) {
+      block(parent,'#4e5265',side*10.50,.20,-13.36,18.05,.49,.25);
+      for(let i=0;i<22;i++) {
+        const x=side*(1.71+i*.78);
+        block(parent,i%3===0?'#747281':'#555671',x,.28,-13.41,.77,.22,.30);
+        if(i%3===0) for(let r=0;r<4;r++) {
+          const blade=block(parent,r%2?'#507373':'#3b565e',x+r*.061,.36+r*.04,-13.75,.036,.47+r*.09,.036);
+          blade.rotation.z=side*(-.19+r*.075);
+        }
+      }
+    }
+    for(let plank=0;plank<19;plank++){
+      block(parent,['#6a5a58','#75645e','#625454'][plank%3],0,.047,-13.23-plank*.274,2.88,.112,.25);
+    }
+    for(const z of [-13.15,-15.1,-17.12,-18.19]) for(const x of [-1.32,1.32]) {
+      block(parent,'#494558',x,.39,z,.135,1.05,.15);
+      block(parent,'#caa886',x,.94,z,.19,.11,.19);
+      if(z===-15.1 || z===-18.19) {
+        block(parent,x<0?'#ffc38e':'#86e4ea',x,1.034,z,.13,.071,.13,true);
+        glow(parent,x<0?'#ffc38e':'#74d5e1',x,z,2.6,.39,.115);
+      }
+    }
+    for(const side of [-1,1]) {
+      block(parent,'#596071',side*2.21,1.19,-12.76,.13,2.42,.15);
+    }
+    sign(parent,'MERCURY LAKE','NORTH PIER','#8be0df',0,2.01,-12.72,4.56,1);
+    for(let i=0;i<17;i++) {
+      const x=-19+i*2.35;
+      const h=2.0+(i*9%11)*.37;
+      model(parent,customGeo(new THREE.ConeGeometry(1.26+(i%3)*.48,h,5)),
+        i%2?'#273940':'#303850',[x,h/2-.25,-24.83-(i%3)*.62]);
+      if(i%5===0) {
+        block(parent,'#638082',x,.68,-24.10,.08,1.45,.08);
+        block(parent,'#f3af82',x,1.43,-24.10,.16,.12,.13,true);
+        glow(parent,'#ffc38e',x,-23.65,4.0,.38,-.056);
+      }
+    }
+  }
+  function waterSurface(scene) {
+    const clock={value:0};
+    const material=new THREE.ShaderMaterial({
+      uniforms:{clock},
+      vertexShader:`
+        varying vec3 worldPosition;
+        void main() {
+          worldPosition=(modelMatrix*vec4(position,1.0)).xyz;
+          gl_Position=projectionMatrix*viewMatrix*vec4(worldPosition,1.0);
+        }`,
+      fragmentShader:`
+        varying vec3 worldPosition;
+        uniform float clock;
+        void main() {
+          vec2 q=worldPosition.xz-vec2(22.5,0.);
+          float low=sin(q.x*1.2+q.y*3.8+clock*.82);
+          float current=sin(q.x*.65-q.y*12.0+clock*1.25+low*.78);
+          float grain=sin(q.x*5.6+q.y*26.0+clock*1.7);
+          float broken=.35+.65*pow(sin(q.x*3.1+q.y*7.2+current*1.7)*.5+.5,2.);
+          float light=exp(-abs(q.x+sin(q.y*5.8)*.18)*.51)*exp(-abs(q.y+17.5)*.19);
+          float glow=exp(-abs(q.x-10.)*.63)*exp(-abs(q.y+23.0)*.24);
+          float reflection=pow(clamp((current+grain*.22)*.5+.5,0.,1.),9.)*broken;
+          vec3 water=mix(vec3(.018,.035,.063),vec3(.025,.077,.091),.42+low*.19);
+          water+=vec3(.09,.26,.29)*reflection*(.11+light);
+          water+=vec3(.27,.15,.08)*glow*reflection;
+          gl_FragColor=vec4(water,1.);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`
+    });
+    materials.set(Symbol(),material);
+    const mesh=model(scene,plane,material,[22.5,-.086,-19.0],[20.5,11.86,1]);
+    mesh.rotation.x=-Math.PI/2;
+    return clock;
+  }
+  function rowboat() {
+    const group=new THREE.Group();
+    const outline=new THREE.Shape();
+    outline.moveTo(0,-1.32);
+    outline.quadraticCurveTo(.51,-.89,.49,.23);
+    outline.quadraticCurveTo(.47,.92,.30,1.02);
+    outline.lineTo(-.30,1.02);
+    outline.quadraticCurveTo(-.47,.92,-.49,.23);
+    outline.quadraticCurveTo(-.51,-.89,0,-1.32);
+    const hull=model(group,customGeo(new THREE.ExtrudeGeometry(outline,{depth:.16,bevelEnabled:true,
+      bevelSize:.075,bevelThickness:.044,steps:1,bevelSegments:2,curveSegments:9})),
+      '#7f5749',[0,.08,0]);
+    hull.rotation.x=-Math.PI/2;
+    for(const x of [-.31,.31]) {
+      for(let i=0;i<4;i++) {
+        block(group,'#b88969',x,.248,-.58+i*.31,.077,.054,.31).rotation.y=x>0?-.08:.08;
+      }
+    }
+    block(group,'#4c414c',0,.259,.22,.73,.084,.18);
+    block(group,'#c09b78',0,.259,-.51,.66,.088,.16);
+    block(group,'#f4b882',0,.34,.86,.12,.092,.105,true);
+    const oars=[-1,1].map(side=>{
+      const pivot=new THREE.Group();
+      pivot.position.set(side*.34,.48,-.16);
+      block(pivot,'#aa896b',side*.30,0,0,1.54,.048,.053);
+      block(pivot,'#c49b72',side*1.00,-.014,0,.34,.054,.15);
+      group.add(pivot);
+      return pivot;
+    });
+    return {group,oars};
+  }
   // avoid: rectangles (districts Rocky has opened) the distant skyline must not stand in.
   function skyline(parent, avoid = []) {
     const clash=(x,z,w,d)=>avoid.some(([l,t,r,b])=>x+w/2>l-2 && x-w/2<r+2 && z+d/2>t-2 && z-d/2<b+2);
@@ -594,12 +702,18 @@ export function makeArt() {
     scene.add(set);
     const sky = new THREE.Group();
     scene.add(sky);
-    skyline(sky);
+    skyline(sky, [lakeRect]);
     bake(sky);
     scene.userData.skyline = sky;
     street(set);
+    const shore=new THREE.Group();
+    shore.position.x=22.5;
+    shore.scale.x=.53;
+    set.add(shore);
+    lakeside(shore);
+    scene.userData.waterClock=waterSurface(scene);
     let home = null;
-    Object.entries(landmarks).forEach(([id,place],i) => { home = building(set,id,place,i+3) ?? home; });
+    Object.entries(landmarks).filter(([,place])=>!place.outdoor).forEach(([id,place],i) => { home = building(set,id,place,i+3) ?? home; });
     kennel(set);
     scene.userData.home = home;
     scene.userData.wall = wallScreens;
@@ -622,7 +736,7 @@ export function makeArt() {
     for (const place of places) rockyBuilding(kit, group, place);
     bake(group);
     const sky = new THREE.Group();
-    skyline(sky, districts.map(d => d.rect));
+    skyline(sky, [lakeRect,...districts.map(d => d.rect)]);
     bake(sky);
     scene.userData.skyline?.removeFromParent();
     scene.userData.skyline = sky;
@@ -820,8 +934,17 @@ export function makeArt() {
     block(guitar,'#2b2238',0,.1,.04,.07,.07,.02);
     block(guitar,'#4a3426',0,.62,0,.05,.5,.05);
     block(guitar,'#4a3426',0,.92,0,.09,.12,.05);
+    const rowingArms=[-1,1].map(side=>{
+      const arm=new THREE.Group();
+      arm.position.set(.37*side,.60,.065);
+      block(arm,'#777289',0,-.05,.14,.11,.11,.30).rotation.x=.27;
+      block(arm,rocky.stone,0,-.10,.30,.133,.138,.139);
+      arm.visible=false;
+      body.add(arm);
+      return arm;
+    });
     drink.visible=food.visible=bag.visible=chalk.visible=guitar.visible=false;
-    return { group, body, feet, drink, food, bag, chalk, guitar };
+    return { group, body, feet, drink, food, bag, chalk, guitar, rowingArms };
   }
   // Rocky's black and tan dachshund. Long, low and built from the same flat-shaded blocks as the city.
   function dog() {
@@ -948,7 +1071,7 @@ export function makeArt() {
     return sprite;
   }
   return {
-    city, growCity, room, character, dog, dogBowl, dogTreat, reactionSprite,
+    city, growCity, room, character, dog, dogBowl, dogTreat, reactionSprite, rowboat,
     dispose() {
       for (const m of materials.values()) m.dispose();
       for (const geo of geometries) geo.dispose();

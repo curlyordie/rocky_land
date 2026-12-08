@@ -72,6 +72,10 @@ export function StudioView() {
           <img src={item.png} width="500" height="320" loading="lazy" decoding="async" alt={`Rocky’s chalk drawing of ${item.topic}`}/></a>
         <div className="drawing-info"><div><h3>{item.topic}</h3><p>{item.why ?? item.caption}</p><small>{when(item.createdAt)}</small></div>
           <a className="download" href={item.download} download aria-label={`Download the drawing of ${item.topic} as PNG`} title="Download PNG"><ArrowDownToLine size={19}/></a></div>
+        {item.study && <details className="studio-study"><summary>{item.study.style} · Study {item.study.revision}</summary>
+          <blockquote>{item.caption}</blockquote>
+          {item.source && <a href={item.source} target="_blank" rel="noopener noreferrer">What Rocky read</a>}
+        </details>}
       </article>)}</div> : <div className="empty">Nothing on the wall yet.</div>}
     </>}
   </>;

@@ -1,4 +1,5 @@
-import { composeDrawing, GALLERY_LIMIT, hashText, pickMotif, shortTopic, validStrokes } from '../src/drawings.js';
+import { artStyles } from '../src/art-studies.js';
+import { applyArtStudy, composeDrawing, GALLERY_LIMIT, hashText, pickMotif, shortTopic, validStrokes } from '../src/drawings.js';
 import { pet } from '../src/world-config.js';
 
 // Rocky's chalk wall: every picture he draws is kept here so the gallery fills up. Drawings are small procedural
@@ -84,9 +85,15 @@ export function chooseSubject({ slot, reading = [], drawn = [], interests = [], 
   return { topic: spare ?? stock[Math.floor(mix(slot, 13) * stock.length)], interest: '', why: null, url: null };
 }
 
-export function makeDrawing(subject, slot) {
+export function makeDrawing(subject, slot, study) {
   const drawing = composeDrawing({ topic: subject.topic, interest: subject.interest, seed: slot });
-  return { ...drawing, why: subject.why ?? null, url: subject.url ?? null };
+  if(!study) return { ...drawing, why: subject.why ?? null, url: subject.url ?? null };
+  const style=artStyles[study.style];
+  const revision=study.practices+1;
+  const chalk=applyArtStudy(drawing,study.style,Math.min(3,revision),slot);
+  return {...chalk,motif:'study-'+study.style+'-'+revision,
+    caption:revision===1 ? style.reflection : style.revision,
+    why:revision===1 ? style.exercise : style.nextExercise,url:study.source};
 }
 
 // Statements for the tick batch: add this picture, then drop the oldest ones beyond the gallery size.

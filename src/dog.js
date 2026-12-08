@@ -185,7 +185,7 @@ export function createDog(art, reduced, { onReaction } = {}) {
     action = { kind: reason === 'full' ? 'sniff' : 'sulk', time: 0, length: 1.8, visitor };
     return true;
   }
-  function react(kind, visitor) {
+  function react(kind, visitor, { quiet = false } = {}) {
     if (!leader || !parent) return false;
     if (bed) {
       onReaction?.(pick(lines.asleep));
@@ -194,7 +194,7 @@ export function createDog(art, reduced, { onReaction } = {}) {
     clock = performance.now() / 1000;
     meals = meals.filter(time => clock - time < 120);
     treats = treats.filter(time => clock - time < 90);
-    const say = text => onReaction?.(text);
+    const say = text => { if(!quiet) onReaction?.(text); };
     if (kind === 'feed' && meals.length >= 1) {
       say(pick(lines.full));
       action = { kind: 'sniff', time: 0, length: 1.6, visitor };
@@ -393,8 +393,21 @@ export function createDog(art, reduced, { onReaction } = {}) {
     }
   }
 
+  function ride(position, rotation) {
+    stop();
+    dog.group.position.copy(position);
+    dog.group.rotation.y=rotation;
+    dog.body.position.y=0;
+    dog.body.rotation.x=0;
+    dog.head.rotation.set(0,0,0);
+    dog.tail.rotation.y=0;
+    for(const leg of dog.legs) leg.rotation.set(0,0,0);
+    trail.length=0;
+    trail.push([position.x,position.z]);
+  }
+
   return {
-    group: dog.group, pickables: dog.pickables, attach, react, update, sleep, wake, fed, refuse,
+    group: dog.group, ride, pickables: dog.pickables, attach, react, update, sleep, wake, fed, refuse,
     point: () => [dog.group.position.x, dog.group.position.z],
     get busy() { return !!action; },
     get asleep() { return !!bed; },
