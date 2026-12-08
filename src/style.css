@@ -65,11 +65,7 @@ nav a.selected { background: #252c3b; border-color: #395360; color: var(--cyan) 
 .rocky-pin::after { content: ""; position: absolute; left: calc(50% - 3px); bottom: -4px; width: 5px; height: 5px; transform: rotate(45deg); background: #282136; border-right: 1px solid #a57470; border-bottom: 1px solid #a57470 }
 .resident-dock { position: absolute; left: 30px; bottom: 25px; width: min(366px,calc(100% - 60px)); background: #191829f2; border: 1px solid #51445a; border-radius: 8px; box-shadow: 0 10px 35px #09081570; }
 .resident-main { display: flex; align-items: flex-start; gap: 11px; padding: 12px 12px 10px }
-.resident-portrait { width: 46px; height: 47px; flex: none; position: relative; overflow: hidden; border: 1px solid #76545d; border-radius: 6px; background: radial-gradient(ellipse at 48% 62%,#674162,#2d243a) }
-.portrait-head { display: flex; justify-content: center; align-items: center; gap: 4px; position: absolute; top: 8px; left: 8px; width: 29px; height: 27px; background: #a9a8c5; clip-path: polygon(24% 0,76% 0,100% 27%,95% 78%,77% 97%,20% 97%,0 73%,0 31%); }
-.portrait-head::before { content: ""; position: absolute; width: 21px; height: 13px; background: #242235; border-radius: 4px; top: 8px; }
-.portrait-head i { z-index: 1; width: 4px; height: 3px; border-radius: 1px; background: #ff9e72; box-shadow: 0 0 4px #ff9e72 }
-.portrait-scarf { position: absolute; bottom: 9px; left: 10px; width: 25px; height: 5px; background: #ff9268; transform: rotate(-8deg); border-radius: 2px; }
+.resident-portrait { width: 46px; height: 47px; flex: none; object-fit: contain; border: 1px solid #5d5a76; border-radius: 6px; background: radial-gradient(ellipse at 48% 60%,#443e69,#292339) }
 .resident-copy { min-width: 0 }
 .resident-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 8px; color: #fff0e9; font-weight: 720; font-size: 15px }
 .resident-title span { font: 500 9px var(--mono); letter-spacing: .045em; color: var(--orange); text-transform: uppercase }
@@ -172,9 +168,6 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 21px; 
   .resident-dock { left: 12px; bottom: 13px; width: min(335px,calc(100% - 132px)); }
   .resident-main { gap: 7px; padding: 8px 7px }
   .resident-portrait { width: 31px; height: 34px }
-  .portrait-head { top: 5px; left: 3px; width: 24px; height: 22px }
-  .portrait-head::before { top: 6px; width: 18px; height: 11px }
-  .portrait-scarf { left: 4px; bottom: 5px; width: 21px; height: 4px }
   .resident-title { gap: 1px 5px; font-size: 13px }
   .resident-title span { font-size: 8px }
   .resident-copy p { font-size: 11px }

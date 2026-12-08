@@ -7,6 +7,7 @@ import { builtPlaces, cityLocation, district, landmarks, pet, placeOf, rocky, se
 import { openDistricts, placeFor } from './rocky-city.js';
 import { RockyChat } from './rocky-chat.jsx';
 import { strokesToSvg } from './drawings.js';
+import rockyPortrait from './assets/rocky-portrait.webp';
 
 const placeIcons = { lake: Waves, relay: Monitor, university: GraduationCap, kitchen: Utensils, pub: Music2, diner: Coffee, market: ShoppingCart, home: House, wall: Palette };
 const placeClass = id => `place-${id}`;
@@ -336,7 +337,7 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
 
     <aside className="resident-dock" aria-label="Rocky’s activity">
       <div className="resident-main">
-        <div className="resident-portrait" aria-hidden="true"><span className="portrait-head"><i/><i/></span><span className="portrait-scarf"/></div>
+        <img className="resident-portrait" src={rockyPortrait} width="46" height="47" alt="" />
         <div className="resident-copy" aria-live="polite">
           <div className="resident-title">{rocky.name}<span>{sleepLine && (bedtime==='inside' || asleep) ? `Asleep · ${place?.name ?? 'home'}` : walking ? 'On the move' : place?.name ?? 'Awaiting first tick'}</span></div>
           <p>{activity}</p>

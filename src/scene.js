@@ -5,6 +5,7 @@ import { builtPlaces, cityLocation, district, homeInterior, kennel, landmarks, p
 import { advanceBedtime, homeDoor, routeIntoHouse, routeToCollect, routeToKennel } from './bedtime.js';
 import { drawingProgress, paintBoard, paintGallery, paintKennelWindow, paintPoster, revealStrokes } from './wall.js';
 import { cityLayout, footprint, pathBetween, setCityLayout, walkable } from './navigation.js';
+import { createRockyRig, disposeRockyModel, loadRockyModel } from './rocky-model.js';
 
 const dogKeys = { f: 'pet', g: 'feed', t: 'treat' };
 const axes = { w: 'up', a: 'left', s: 'down', d: 'right', arrowup: 'up', arrowdown: 'down',
@@ -56,6 +57,27 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   const visitor={group:new THREE.Object3D()};
   const resident=art.character();
   const indoorRocky=art.character();
+  const rockyActors=[resident,indoorRocky];
+  let rockyModel, disposed=false;
+  loadRockyModel().then(asset=>{
+    if(disposed) {
+      disposeRockyModel(asset);
+      return;
+    }
+    rockyModel=asset;
+    for(const actor of rockyActors) {
+      actor.rig=createRockyRig(asset);
+      actor.body.add(actor.rig.model);
+      actor.body.position.y=0;
+      actor.placeholder.visible=false;
+      for(const foot of actor.feet) foot.visible=false;
+      actor.drink.position.x=.54;
+      actor.food.position.x=.55;
+      actor.bag.position.set(-.62,.37,.18);
+    }
+  }).catch(error=>{
+    if(!disposed) console.warn('Could not load Rocky’s character model',error);
+  });
   const camera=new THREE.PerspectiveCamera(60,1,.055,115);
   city.add(resident.group);
   visitor.group.position.set(...[district.spawn[0],0,district.spawn[1]]);
@@ -174,7 +196,12 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     camera.updateMatrixWorld();
   }
 
-  function pose(actor,moving,pace) {
+  function pose(actor,moving,pace,dt,resting=false) {
+    if(actor.rig) {
+      actor.body.position.y=0;
+      actor.rig.animate(dt,moving,reduced.matches || resting);
+      return;
+    }
     const swing=moving && !reduced.matches ? Math.sin(elapsed*pace) : 0;
     actor.body.position.y=Math.abs(swing)*.065;
     actor.feet[0].position.z=.055+swing*.17;
@@ -432,15 +459,21 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     boat.group.updateMatrixWorld();
     resident.group.position.copy(boat.group.localToWorld(lakeSeat.set(0,.22,-.40)));
     resident.group.rotation.y=boat.group.rotation.y+Math.PI;
-    pose(resident,false,0);
+    pose(resident,false,0,dt);
     resident.body.position.y=-.17+stroke*.03;
     resident.body.rotation.x=stroke*.12;
     showActivity(resident,false);
-    resident.rowingArms.forEach((arm,i)=>{
-      arm.visible=true;
-      arm.rotation.y=(i===0 ? -1 : 1)*stroke*.53;
-      arm.rotation.x=stroke*.16;
-    });
+    if(resident.rig) {
+      resident.rig.arms.forEach((arm,i)=>{
+        arm.rotation.set(-1.28+stroke*.38,(i===0 ? -1 : 1)*stroke*.42,0);
+      });
+    } else {
+      resident.rowingArms.forEach((arm,i)=>{
+        arm.visible=true;
+        arm.rotation.y=(i===0 ? -1 : 1)*stroke*.53;
+        arm.rotation.x=stroke*.16;
+      });
+    }
     indoorRocky.group.visible=false;
     dog.attach(city,resident);
     dog.ride(boat.group.localToWorld(lakeSeat.set(0,.26,.52)),boat.group.rotation.y);
@@ -489,7 +522,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
       }
     }
     if(changing && !npcRoute.length) changing=false;
-    pose(resident,moving,9);
+    pose(resident,moving,9,dt);
     showActivity(resident,moving);
     residentMoving=moving;
     const inBed=activeRoom==='home' && bedtime==='inside';
@@ -498,7 +531,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
       indoorRocky.group.visible=true;
       indoorRocky.group.position.set(bx,.34,bz);
       indoorRocky.group.rotation.set(Math.PI/2,0,Math.PI/2);
-      pose(indoorRocky,false,0);
+      pose(indoorRocky,false,0,dt,true);
       indoorRocky.body.rotation.x=0;
       indoorRocky.chalk.visible=false;
       indoorRocky.bag.visible=false;
@@ -524,7 +557,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
           indoorTime=8;
         }
         const walking=advance(indoorRocky,indoorRoute,dt*1.28,.051);
-        pose(indoorRocky,walking,8);
+        pose(indoorRocky,walking,8,dt);
         showActivity(indoorRocky,walking);
         residentMoving=walking;
       }
@@ -575,6 +608,14 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
       const sip=elapsed%8;
       actor.drink.position.y=.60+(sip<1.8 && !reduced.matches ? Math.sin(sip/1.8*Math.PI)*.24 : 0);
     }
+    if(actor.rig && !reduced.matches) {
+      const [left,right]=actor.rig.arms;
+      if(actor.bag.visible) left.rotation.x=-.55;
+      if(actor.chalk.visible) right.rotation.x=-1.58+Math.sin(elapsed*7)*.23;
+      else if(actor.drink.visible) right.rotation.x=-1.06-(actor.drink.position.y-.60)*2;
+      else if(actor.food.visible) right.rotation.x=-1.02;
+      else if(actor.guitar.visible && !moving) right.rotation.x=-1.27+Math.sin(elapsed*8)*.16;
+    }
   }
   function blockedView(position) {
     target.copy(position).sub(camera.position);
@@ -589,7 +630,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     const actor=activeRoom ? indoorRocky : resident;
     if(!actor.group.visible) return null;
     actor.group.getWorldPosition(ndc);
-    ndc.y+=1.43;
+    ndc.y+=actor.rig ? actor.rig.height*actor.group.scale.y+.08 : 1.43;
     if(!activeRoom && blockedView(ndc)) return null;
     ndc.project(camera);
     return ndc.z>-1 && ndc.z<1 && Math.abs(ndc.x)<.94 && Math.abs(ndc.y)<.91 ? actor : null;
@@ -921,6 +962,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
       else touchInput.delete(direction);
     },
     dispose() {
+      disposed=true;
       cancelAnimationFrame(frame);
       observer.disconnect();
       for(const [event,handler] of Object.entries(pointerEvents)) canvas.removeEventListener(event,handler);
@@ -930,6 +972,8 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
       document.removeEventListener('visibilitychange',clear);
       renderer.dispose();
       canvas.remove();
+      for(const actor of rockyActors) actor.rig?.dispose();
+      if(rockyModel) disposeRockyModel(rockyModel);
       art.dispose();
       if(pin) pin.hidden=true;
     }
