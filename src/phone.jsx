@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpRight, BatteryMedium, Bone, BookOpen, Brain, Building2, ChevronLeft, Droplet, Frown, Heart, Lightbulb, Meh, MessageSquare,
-  Moon, PawPrint, Palette, Smile, Sparkles, Utensils, X, Zap
+  GraduationCap, Moon, PawPrint, Palette, Smile, Sparkles, Utensils, X, Zap
 } from 'lucide-react';
 import { InterestsView } from './interests-view.jsx';
 import { StudioView } from './studio-view.jsx';
 import { CityPlanView } from './city-plan-view.jsx';
 import { JournalView } from './journal-view.jsx';
+import { LearningView } from './learning-view.jsx';
 import { RockyChat } from './rocky-chat.jsx';
 import { StatusBubble } from './bubble.jsx';
 import { pressingNeeds } from './status.js';
@@ -17,6 +18,7 @@ import rockyPortrait from './assets/rocky-portrait.webp';
 export const apps = [
   { id: 'mood', label: 'Mood', icon: Smile, tint: '#ff9a72' },
   { id: 'thoughts', label: 'Thoughts', icon: Lightbulb, tint: '#f4d27a' },
+  { id: 'learning', label: 'Learning', icon: GraduationCap, tint: '#ffd08a' },
   { id: 'interests', label: 'Interests', icon: Brain, tint: '#b6a0ff' },
   { id: 'hobbies', label: 'Hobbies', icon: Sparkles, tint: '#7fe0c4' },
   { id: 'ricky', label: 'Ricky', icon: PawPrint, tint: '#e0ab79' },
@@ -25,11 +27,11 @@ export const apps = [
   { id: 'city', label: 'City', icon: Building2, tint: '#9ec3ff' },
   { id: 'journal', label: 'Journal', icon: BookOpen, tint: '#c8e48a' }
 ];
-const titles = { mood: 'Mood', thoughts: 'Thoughts', interests: 'Interests', hobbies: 'Hobbies', ricky: pet.name, talk: 'Talk', studio: 'Studio', city: 'City', journal: 'Journal' };
+const titles = { mood: 'Mood', thoughts: 'Thoughts', learning: 'Learning', interests: 'Interests', hobbies: 'Hobbies', ricky: pet.name, talk: 'Talk', studio: 'Studio', city: 'City', journal: 'Journal' };
 // Old page addresses still open the right page of the phone.
 export const pageFromPath = pathname => {
   const key = pathname.replace(/\/$/, '').slice(1);
-  if (['mood', 'thoughts', 'interests', 'hobbies', 'ricky', 'talk', 'studio', 'city', 'journal'].includes(key)) return key;
+  if (['mood', 'thoughts', 'learning', 'interests', 'hobbies', 'ricky', 'talk', 'studio', 'city', 'journal'].includes(key)) return key;
   if (['activity', 'diary', 'research', 'gallery'].includes(key)) return 'journal';
   return null;
 };
@@ -217,6 +219,7 @@ export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rick
     switch (page) {
       case 'mood': return <MoodPage state={state} rockyNow={rockyNow} rickyNow={rickyNow} activity={activity}/>;
       case 'thoughts': return <ThoughtsPage state={state} reading={reading} thought={thought}/>;
+      case 'learning': return <LearningView/>;
       case 'interests': return <InterestsView section="interests" habits={state?.life?.habits}/>;
       case 'hobbies': return <InterestsView section="hobbies" habits={state?.life?.habits}/>;
       case 'ricky': return <RickyPage chats={snapshot?.rickyChats} fallback={state?.life?.exchange} learned={state?.life?.dog?.learned} status={rickyNow}/>;
