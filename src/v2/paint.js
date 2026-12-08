@@ -266,6 +266,16 @@ const recipes = {
       });
     }
   },
+  // A pebble's skin: warm grey, mottled, peppered with tiny dark and pale grains, a few hairline cracks and
+  // pale lichen freckles. Near-neutral so the vertex colour carries the stone's actual tint.
+  pebble(ctx, s, rand) {
+    ctx.fillStyle = warm(.8, 1, .15); ctx.fillRect(0, 0, s, s);
+    blotches(ctx, s, rand, 70, s * .03, s * .13, .96, .66, .28);
+    strokes(ctx, s, rand, s * 1.6, { len: [5, 16], width: [2, 6], tone: [.62, 1], alpha: [.05, .13] });
+    speckle(ctx, s, rand, s * 5, [.28, 1], .5, 1.3);
+    for (let i = 0; i < 5; i++) crack(ctx, s, rand, rand() * s, rand() * s, s * .06, .3, .3);
+    for (let i = 0; i < 16; i++) { ctx.fillStyle = 'rgba(205,215,150,.34)'; ctx.beginPath(); ctx.arc(rand() * s, rand() * s, 2 + rand() * 5, 0, Math.PI * 2); ctx.fill(); }
+  },
   stone(ctx, s, rand) {
     ctx.fillStyle = warm(.78, 1, .1); ctx.fillRect(0, 0, s, s);
     blotches(ctx, s, rand, 60, s * .04, s * .16, .95, .6, .3);
@@ -276,7 +286,7 @@ const recipes = {
   }
 };
 // How strongly each surface's paint turns into relief.
-const relief = { plaster: 1.2, brick: 3, planks: 2.2, shingles: 3, cobble: 3.2, paving: 2, asphalt: 1.4, ground: 1.6, bark: 3, fur: 1.4, knit: 3, foliage: 2.4, stone: 2.2 };
+const relief = { plaster: 1.2, brick: 3, planks: 2.2, shingles: 3, cobble: 3.2, paving: 2, asphalt: 1.4, ground: 1.6, bark: 3, fur: 1.4, knit: 3, foliage: 2.4, stone: 2.2, pebble: 2.6 };
 
 function normalFrom(canvas, strength) {
   const { width: w, height: h } = canvas;
