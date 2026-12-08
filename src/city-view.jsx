@@ -2,7 +2,7 @@ import { dogAgenda, STUDY_END, thoughtAt, worldSeconds } from './life-world.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, ArrowDown, ArrowLeft, ArrowUpRight, Building2, Hammer, ArrowRight, ArrowUp, Bone, ChevronRight, Cookie, HandHeart, Coffee, Compass, Crosshair,
-  DoorOpen, GraduationCap, House, Images, Map, Palette, ShoppingCart, MessageSquare, Monitor, Mouse, Music2, Smartphone, Sprout, Utensils, Waves, X
+  DoorOpen, PawPrint, GraduationCap, House, Images, Map, Palette, ShoppingCart, MessageSquare, Monitor, Mouse, Music2, Smartphone, Sprout, Utensils, Waves, X
 } from 'lucide-react';
 import { builtPlaces, cityLocation, landmarks, pet, placeOf, rocky, setBuiltPlaces } from './world-config.js';
 import { openDistricts, placeFor } from './rocky-city.js';
@@ -189,8 +189,8 @@ export function CityView({ snapshot, status, initialPage=null }) {
   const [mapOpen,setMapOpen]=useState(false);
   const [ready,setReady]=useState(false);
   const [unavailable,setUnavailable]=useState(false);
-  const [context,setContext]=useState({ room:null, near:null, walking:false, follow:false, canTalk:false, nearDog:false, nearWall:false, plaque:null, bedtime:'awake',atLake:false,atGarden:false,rowing:false });
-  const { room,near,walking,follow,canTalk,nearDog,nearWall,plaque,bedtime,rowing }=context;
+  const [context,setContext]=useState({ room:null, near:null, walking:false, follow:false, followRicky:false, canTalk:false, nearDog:false, nearWall:false, plaque:null, bedtime:'awake',atLake:false,atGarden:false,rowing:false });
+  const { room,near,walking,follow,followRicky,canTalk,nearDog,nearWall,plaque,bedtime,rowing }=context;
   const refocus=()=>requestAnimationFrame(()=>surface.current?.focus({preventScroll:true}));
   const closeActivity=()=>{
     setActivityOpen(false);
@@ -365,6 +365,9 @@ export function CityView({ snapshot, status, initialPage=null }) {
       </button>
       <button className="hud-button" type="button" disabled={!ready} aria-pressed={follow} aria-label={follow ? 'Stop following Rocky' : 'Find Rocky'} title={follow ? 'Stop following' : 'Find Rocky'} onClick={()=>scene.current?.focus()}>
         <Crosshair size={19}/>
+      </button>
+      <button className="hud-button hud-ricky" type="button" disabled={!ready} aria-pressed={followRicky} aria-label={followRicky ? 'Stop following Ricky' : 'Find Ricky'} title={followRicky ? 'Stop following' : 'Find Ricky'} onClick={()=>scene.current?.focusDog()}>
+        <PawPrint size={19}/>
       </button>
       {room && <button className="hud-button hud-text" type="button" onClick={()=>scene.current?.exit()}><ArrowLeft size={16}/> Outside</button>}
     </div>

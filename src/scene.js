@@ -129,7 +129,8 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
   let playerRoute=[];
   // After walking to a door or the kennel, turn to look at it.
   let lookAtOnArrival=null;
-  let follow=false;
+  // Which character the camera is following: null, 'rocky' or 'ricky'.
+  let follow=null;
   let followTime=0;
   let yaw=.095;
   let pitch=.055;
@@ -171,7 +172,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     const key=[activeRoom,near,changing,follow,canTalk,nearDog,nearWall,plaque,bedtime,atLake,atGarden,rowTime!==null].join('|');
     if(key===reported) return;
     reported=key;
-    onContext({room:activeRoom,near,walking:changing,follow,canTalk,nearDog,nearWall,plaque,bedtime,atLake,atGarden,rowing:rowTime!==null});
+    onContext({room:activeRoom,near,walking:changing,follow:follow==='rocky',followRicky:follow==='ricky',canTalk,nearDog,nearWall,plaque,bedtime,atLake,atGarden,rowing:rowTime!==null});
   }
   function resize() {
     width=element.clientWidth || 1;
@@ -244,7 +245,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     pitch*=Math.exp(-3.5*dt);
   }
   function followRocky(dt) {
-    if(!follow || activeRoom) return;
+    if(follow!=='rocky' || activeRoom) return;
     const from=point(visitor.group);
     const to=point(resident.group);
     followTime-=dt;
@@ -276,18 +277,72 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     followTime=.42;
     playerRoute=pathBetween(from,to);
   }
+  // Find Ricky: walk the visitor over to the dog and keep him in view, the same way Find Rocky works.
+  // If Ricky is somewhere the visitor can't stand (asleep in his kennel, out on the rowboat), stop at the nearest open spot and look at him.
+  function approachRicky(to,from) {
+    const env=environment();
+    if(walkable(to,env.bounds,env.blocks)) return to;
+    if(!activeRoom && dog.asleep && distance(to,kennel.bed)<1.6 && walkable(kennel.visit,env.bounds,env.blocks)) return kennel.visit;
+    for(let radius=.8;radius<=6.01;radius+=.5) {
+      let best=null;
+      for(let i=0;i<20;i++) {
+        const a=i/20*Math.PI*2;
+        const p=[to[0]+Math.cos(a)*radius,to[1]+Math.sin(a)*radius];
+        if(!walkable(p,env.bounds,env.blocks)) continue;
+        if(!best || distance(from,p)<distance(from,best)) best=p;
+      }
+      if(best && (distance(from,best)<.05 || pathBetween(from,best,env).length)) return best;
+    }
+    return null;
+  }
+  function aimAtRicky(from,to,dt) {
+    face(angleTo(from,to),dt);
+    const eye=camera.position.y;
+    dog.group.getWorldPosition(dogWorld);
+    const aim=dogWorld.y+.32;
+    const desired=THREE.MathUtils.clamp(Math.atan2(aim-eye,Math.max(distance(from,to),.6)),-.75,.15);
+    pitch+=(desired-pitch)*(reduced.matches ? 1 : 1-Math.exp(-4*dt));
+  }
+  const dogWorld=new THREE.Vector3();
+  function followRicky(dt) {
+    if(follow!=='ricky') return;
+    if(dog.group.parent!==scene) {
+      // Ricky is outdoors while the visitor is inside a building: step outside first.
+      if(activeRoom) exit();
+      return;
+    }
+    const from=point(visitor.group);
+    const to=[dog.group.position.x,dog.group.position.z];
+    followTime-=dt;
+    const spot=approachRicky(to,from);
+    if(!spot) return;
+    const atDog=spot===to;
+    dog.group.getWorldPosition(dogWorld);
+    target.set(dogWorld.x,dogWorld.y+.3,dogWorld.z);
+    const arrived=atDog ? distance(from,to)<2.3 && (activeRoom || !blockedView(target)) : distance(from,spot)<.5;
+    if(arrived) {
+      playerRoute=[]; lookAtOnArrival=null;
+      aimAtRicky(from,to,dt);
+      return;
+    }
+    if(followTime>0) return;
+    followTime=.42;
+    playerRoute=pathBetween(from,spot,environment());
+  }
+
   function movePlayer(dt) {
     const directions=new Set([...input,...touchInput]);
     const across=Number(directions.has('right'))-Number(directions.has('left'));
     const forward=Number(directions.has('up'))-Number(directions.has('down'));
     const turn=Number(directions.has('turnRight'))-Number(directions.has('turnLeft'));
     if(turn) {
-      follow=false;
+      follow=null;
       playerRoute=[]; lookAtOnArrival=null;
       yaw+=turn*dt*1.85;
     }
     if(!across && !forward) {
       followRocky(dt);
+      followRicky(dt);
       if(playerRoute.length) {
         face(angleTo(point(visitor.group),playerRoute[0]),dt);
         advance(visitor,playerRoute,dt*3.85,0);
@@ -298,7 +353,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
       }
       return;
     }
-    follow=false;
+    follow=null;
     playerRoute=[]; lookAtOnArrival=null;
     const {bounds,blocks}=environment();
     const scale=dt*3.9/Math.hypot(across,forward);
@@ -881,7 +936,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
 
   function moveTo(destination,lookAt=null) {
     lookAtOnArrival=lookAt;
-    follow=false;
+    follow=null;
     playerRoute=pathBetween(point(visitor.group),destination,environment());
   }
   function selectAt(event) {
@@ -926,7 +981,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     gesture.y=event.clientY;
     gesture.moved+=Math.abs(dx)+Math.abs(dy);
     if(gesture.moved<4) return;
-    follow=false;
+    follow=null;
     playerRoute=[]; lookAtOnArrival=null;
     yaw+=dx*.0045;
     pitch=THREE.MathUtils.clamp(pitch-dy*.004,-.92,.79);
@@ -954,7 +1009,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     indoorRocky.group.rotation.y=.19;
     yaw=-.06;
     pitch=.03;
-    follow=false;
+    follow=null;
     if(hut) {
       for(const z of bedZ) scene.add(z);
       paintHousePosters(); paintHouseWindow(true);
@@ -983,7 +1038,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
   }
   function watchBoat() {
     if(action()!=='row' || age()>=270) return;
-    follow=true;
+    follow='rocky';
     followTime=0;
     playerRoute=[];
     lookAtOnArrival=null;
@@ -1002,7 +1057,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     gesture=null;
   }
   function pause() {
-    follow=false;
+    follow=null;
     playerRoute=[]; lookAtOnArrival=null;
     clear();
     report();
@@ -1049,7 +1104,15 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     update:syncWorld,
     focus() {
       exit();
-      follow=!follow;
+      follow=follow==='rocky' ? null : 'rocky';
+      followTime=0;
+      playerRoute=[]; lookAtOnArrival=null;
+      report();
+      element.focus({preventScroll:true});
+    },
+    focusDog() {
+      if(dog.group.parent!==scene) exit();
+      follow=follow==='ricky' ? null : 'ricky';
       followTime=0;
       playerRoute=[]; lookAtOnArrival=null;
       report();
