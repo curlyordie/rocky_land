@@ -139,7 +139,6 @@ async function ensure(db) {
 export async function rickyChatStep(db, { slot, resident, action, location }) {
   try {
     if (!resident?.life || action === 'sleep') return false;
-    if(resident.life.dog?.stops && !resident.life.dog.stops.some(stop=>stop.mode==='together')) return false;
     if (!await ensure(db)) return false;
     const exchange = resident.life.exchange;
     let chat = null;
