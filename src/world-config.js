@@ -1,3 +1,4 @@
+import { cottages, lookout as lookoutSpot, mapBounds, setFlatPads } from './world-map.js';
 export const rocky = { name: 'Rocky', stone: '#a8adc8', scarf: '#ff754d', feet: '#454258', scale: 1.13 };
 // Rocky's black and tan sausage dog. Rename him here and the game, chat and voice all follow.
 export const pet = { name: 'Ricky', coat: '#1d1b24', tan: '#c47a3a', nose: '#0c0b10', scale: 1 };
@@ -5,7 +6,7 @@ export const pet = { name: 'Ricky', coat: '#1d1b24', tan: '#c47a3a', nose: '#0c0
 export const landmarks = {
   relay: {
     name: 'Relay Net Café', short: 'Net Café', sign: 'RELAY', suffix: 'NET CAFÉ', theme: 'network',
-    center: [-10.4, -7.0], size: [8.8, 5.8, 4.1], stop: [-10.4, -3.1], front: [0, 1],
+    center: [-10.4, -7.6], size: [8.8, 5.8, 4.1], stop: [-10.4, -3.75], front: [0, 1],
     color: '#55edff', walls: '#393c6e', subject: 'Networks & digital culture',
     description: 'Old terminals, local message boards, and a view of the network running under the street.',
     lessons: [
@@ -16,7 +17,7 @@ export const landmarks = {
   },
   university: {
     name: 'Glassline University', short: 'University', sign: 'GLASSLINE', suffix: 'UNIVERSITY', theme: 'science',
-    center: [8.5, -7.7], size: [10.0, 6.6, 6.9], stop: [8.5, -3.35], front: [0, 1],
+    center: [9.0, -8.0], size: [10.0, 6.6, 6.9], stop: [9.0, -3.75], front: [0, 1],
     color: '#a8a3ff', walls: '#454374', subject: 'Science & city systems',
     description: 'An open night campus with an observatory, public lectures, and a room full of city maps.',
     lessons: [
@@ -27,7 +28,7 @@ export const landmarks = {
   },
   kitchen: {
     name: 'Lantern Kitchen', short: 'Kitchen', sign: 'LANTERN', suffix: 'KITCHEN', theme: 'food',
-    center: [9.3, 7.8], size: [8.3, 5.9, 3.75], stop: [14.52, 7.8], front: [1, 0],
+    center: [8.6, 7.6], size: [8.3, 5.9, 3.75], stop: [8.6, 3.75], front: [0, -1],
     color: '#ff6589', walls: '#63384d', subject: 'Cooking & food science',
     description: 'A late-night noodle counter tucked under warm lanterns. There’s always room at the end of the bar.',
     lessons: [
@@ -38,7 +39,7 @@ export const landmarks = {
   },
   pub: {
     name: 'The Last Light', short: 'Pub', sign: 'LAST LIGHT', suffix: 'PUBLIC HOUSE', theme: 'music',
-    center: [-10.0, 7.3], size: [8.6, 5.6, 3.7], stop: [-4.69, 7.3], front: [1, 0],
+    center: [-10.5, 7.5], size: [8.6, 5.6, 3.7], stop: [-10.5, 3.75], front: [0, -1],
     color: '#ffaf58', walls: '#604053', subject: 'Music & local stories',
     description: 'A corner pub with a little stage, worn booths, and a pinboard full of neighborhood history.',
     lessons: [
@@ -49,7 +50,7 @@ export const landmarks = {
   },
   diner: {
     name: 'Orbit Diner', short: 'Diner', sign: 'ORBIT', suffix: 'ALL NIGHT DINER', theme: 'coffee',
-    center: [17.0, 0.4], size: [3.5, 6.1, 3.25], stop: [17, 4.57], front: [0, 1],
+    center: [17.6, 7.6], size: [3.5, 6.1, 3.25], stop: [17.6, 3.75], front: [0, -1],
     color: '#70ffc8', walls: '#34536b', subject: 'Coffee & sensory science',
     description: 'A chrome-sided café with a mint sign and a rotating list of coffees on the wall.',
     lessons: [
@@ -61,7 +62,7 @@ export const landmarks = {
   // Everyday places. Rocky shops and sleeps here; he does not study at them.
   market: {
     name: 'Night Owl Market', short: 'Shop', sign: 'NIGHT OWL', suffix: 'SUPERMARKET · 24/7', theme: 'market', everyday: true,
-    center: [16.6, -8.45], size: [4.6, 5.0, 3.55], stop: [16.6, -5.05], front: [0, 1],
+    center: [17.8, -7.4], size: [4.6, 5.0, 3.55], stop: [17.8, -3.75], front: [0, 1],
     color: '#9dff6a', walls: '#33524a', subject: 'Food, water & Ricky’s kibble',
     description: 'A bright all-night supermarket. Rocky stocks up on food and water here, and never leaves without Ricky’s kibble.',
     lessons: [
@@ -72,9 +73,9 @@ export const landmarks = {
   },
   home: {
     name: 'Rocky’s House', short: 'Home', sign: 'ROCKY’S', suffix: 'HOUSE', theme: 'home', everyday: true,
-    center: [-17.25, 9.0], size: [3.1, 2.9, 2.35], stop: [-17.25, 6.3], visit: [-17.25, 6.55], front: [0, -1],
+    center: [-25.5, 16.0], size: [3.1, 2.9, 2.35], stop: [-25.5, 13.3], visit: [-25.5, 13.55], front: [0, -1],
     color: '#ffc36b', walls: '#6a4e5a', subject: 'Where Rocky sleeps · Ricky’s kennel',
-    description: 'A little hut at the quiet end of the ward, with Ricky’s kennel by the door.',
+    description: 'A little hut on Willow Lane in the leafy end of town, with a garden, a brook out the back and Ricky’s kennel by the door.',
     lessons: [
       ['Lying awake listening to the rain on the roof', 'Rain sounds louder on a metal roof because thin sheets vibrate easily.'],
       ['Counting Ricky’s snores', 'Dogs dream during REM sleep, just like people.'],
@@ -83,9 +84,9 @@ export const landmarks = {
   },
   garden: {
     name: 'Lakeside Garden', short: 'Garden', theme: 'garden', everyday: true, enter: false, outdoor: true,
-    center:[15.8,-12.9], size:[7.6,1.0,0], stop:[16.3,-12.06], front:[0,1],
-    color:'#9acc8b', subject:'Rocky’s plants and lakeside path',
-    description:'A strip of ground above the water where Rocky tries out his own ideas.',
+    center:[8,-19], size:[8.6,4.0,0], stop:[8,-16.6], front:[0,1],
+    color:'#9acc8b', subject:'Rocky’s plants on the lake path',
+    description:'A fenced bed on the meadow between the university and the lake, where Rocky tries out his own ideas.',
     lessons:[
       ['Walking the garden path','The lake makes the air feel cooler here.'],
       ['Checking the soil','The shady end of the patch stays damp longer.'],
@@ -94,25 +95,37 @@ export const landmarks = {
   },
   lake: {
     name: 'Mercury Lake', short: 'Lake', theme: 'lake', everyday: true, enter: false, outdoor: true,
-    center: [22.5,-19.7], size: [19.4,12.1,0], stop: [22.5,-16.85], front: [0,1],
+    center: [22,-36], size: [20,20,0], stop: [22,-24.15], front: [0,1],
     color: '#86dbe9', subject: 'North pier and rowboat',
-    description: 'Follow the path behind the university to the pier. Rocky and Ricky sometimes take the rowboat out.',
+    description: 'Take Lake Road north past the university to the round lake and the pier. Rocky and Ricky sometimes take the rowboat out.',
     lessons: [
       ['Watching the far bank', 'Mist makes the far lights look soft around the edges.'],
       ['Watching the wake', 'The boat leaves two rows of ripples in its wake.'],
       ['Tying up the boat', 'The quietest part of the pier is just past the lamps.']
     ]
   },
-  // The big chalk wall at the south end of the avenue. Rocky draws what he has been reading about; the gallery of older pictures sits beside it.
+  // The big chalk wall closing off the south side of Wall Square. Rocky draws what he has been reading about; the gallery of older pictures sits beside it.
   wall: {
     name: 'Rocky’s Chalk Wall', short: 'Wall', sign: 'CHALK WALL', suffix: 'GALLERY', theme: 'wall', everyday: true, enter: false,
-    center: [0, 11.9], size: [9.6, .8, 3.9], stop: [2.9, 10.45], visit: [-1.9, 9.6], front: [0, -1],
+    center: [0, 21.2], size: [9.6, .8, 3.9], stop: [2.9, 19.75], visit: [-1.9, 18.9], front: [0, -1],
     color: '#ff9bd2', walls: '#2f2a4d', subject: 'Rocky’s drawings · the gallery',
     description: 'A huge slate wall where Rocky chalks up whatever he has been reading about, with his older pictures hung beside it.',
     lessons: [
       ['Looking over the chalk wall', 'Chalk is mostly calcium carbonate, the compressed shells of tiny sea creatures.'],
       ['Wiping down a corner of the slate', 'Slate splits into flat sheets because its minerals line up under pressure.'],
       ['Picking out a fresh stick of chalk', 'Blackboard chalk is usually gypsum these days, which makes less dust than limestone.']
+    ]
+  },
+  // A bench on top of the hill north-west of town, looking out over the rooftops and the lake.
+  lookout: {
+    name: 'Hilltop Lookout', short: 'Lookout', theme: 'lookout', everyday: true, enter: false, outdoor: true,
+    center: lookoutSpot.bench, size: [2.2, 1.2, 0], stop: lookoutSpot.stop, front: lookoutSpot.facing,
+    color: '#ffd28c', subject: 'A bench above the town',
+    description: 'Follow the gravel trail up from Lake Road. There’s a bench at the top with the whole town and the lake below it.',
+    lessons: [
+      ['Watching the lights come on below', 'From up here the main roads show up first, then the side streets fill in.'],
+      ['Following the river out of town', 'Rivers wander more on flat ground, where the water has less reason to go straight.'],
+      ['Counting rooftops from the bench', 'Distant things look bluer because the air between scatters blue light.']
     ]
   }
 };
@@ -121,7 +134,8 @@ export const landmarks = {
 export const studyVenues = Object.keys(landmarks).filter(id => !landmarks[id].everyday);
 // Ricky's kennel sits beside the front door of Rocky's House, facing the street (-z).
 // door is where Ricky walks in from, bed is where he curls up, visit is where a visitor stands to see him.
-export const kennel = { center: [-15.15, 7.0], size: [.9, .95], facing: -1, door: [-15.15, 6.2], bed: [-15.15, 6.72], visit: [-15.15, 5.45] };
+const [homeX, homeZ] = landmarks.home.center;
+export const kennel = { center: [homeX + 2.1, homeZ - 2.0], size: [.9, .95], facing: -1, door: [homeX + 2.1, homeZ - 2.8], bed: [homeX + 2.1, homeZ - 2.28], visit: [homeX + 2.1, homeZ - 3.55] };
 export const frontDoor = place => [place.center[0], place.center[1] + place.front[1] * (place.size[1] / 2 + .25)];
 // Walkable hut interior: origin is the middle of the room, +z is the front door (street side).
 export const homeInterior = {
@@ -154,9 +168,19 @@ export const sleepNightId = time => {
 };
 
 // Where the picture and the gallery hang, as world x offsets from the middle of the wall. A visitor facing the wall (looking south) sees the main picture on the left, the gallery on the right.
-export const wallLayout = { board: { x: 2.15, y: 2.0, w: 4.6, h: 3.23 }, gallery: { x: -2.35, y: 2.05, w: 3.2, h: 2.4 }, rockyRange: [.5, 3.9], rockyZ: 10.5 };
+// rockyRange and rockyZ are world positions where Rocky stands to draw: x along the wall, z just in front of it.
+const [wallX, wallZ] = landmarks.wall.center;
+export const wallLayout = { board: { x: 2.15, y: 2.0, w: 4.6, h: 3.23 }, gallery: { x: -2.35, y: 2.05, w: 3.2, h: 2.4 }, rockyRange: [wallX + .5, wallX + 3.9], rockyZ: wallZ - 1.4 };
 
-export const district = { name: 'Neon Ward', bounds: [19.5, 12.8], spawn: [1.25, 3.92] };
+// spawn is where a visitor arrives: on the pavement by the crossroads, looking up Lake Road.
+export const district = { name: 'Neon Ward', bounds: [Math.max(-mapBounds[0], mapBounds[2]), Math.max(-mapBounds[1], mapBounds[3])], spawn: [1.25, 3.6] };
+// Keep the ground level under every building, the kennel and the cottages.
+setFlatPads([
+  ...Object.values(landmarks).filter(place => !place.outdoor).map(({ center: [x, z], size: [w, d] }) => [x - w / 2 - 1.2, z - d / 2 - 1.2, x + w / 2 + 1.2, z + d / 2 + 1.2]),
+  ...cottages.map(({ center: [x, z], size: [w, d] }) => [x - w / 2 - 1.6, z - d / 2 - 1.6, x + w / 2 + 1.6, z + d / 2 + 1.6]),
+  [landmarks.garden.center[0] - 5.2, landmarks.garden.center[1] - 3, landmarks.garden.center[0] + 5.2, landmarks.garden.center[1] + 3],
+  [-9, 10.6, 9, 24.5]
+]);
 const formerLocations = { cabin: 'relay', garden: 'kitchen', pond: 'pub', lookout: 'university' };
 
 // Buildings Rocky has put up himself (ids like rocky-3). The browser fills this from the snapshot.

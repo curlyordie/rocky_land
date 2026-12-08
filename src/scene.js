@@ -171,7 +171,17 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   observer.observe(element);
   resize();
 
+  // Preview only: ?cam=x,y,z,lookX,lookY,lookZ pins the camera (used for aerial screenshots). Thins the fog so the whole map reads.
+  const pinnedCam=(new URLSearchParams(window.location.search).get('cam') ?? '').split(',').map(Number);
+  const camPinned=pinnedCam.length===6 && pinnedCam.every(Number.isFinite);
+  if(camPinned) { camera.far=400; camera.updateProjectionMatrix(); }
   function framing() {
+    if(camPinned && !activeRoom) {
+      camera.position.set(pinnedCam[0],pinnedCam[1],pinnedCam[2]);
+      camera.lookAt(pinnedCam[3],pinnedCam[4],pinnedCam[5]);
+      camera.updateMatrixWorld();
+      return;
+    }
     const {x,z}=visitor.group.position;
     camera.position.set(x,1.50,z);
     const flat=Math.cos(pitch);
@@ -777,7 +787,10 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
       nearWall=!activeRoom && Math.abs(vx)<6.2 && vz>7.3 && vz<11.1;
     }
     report();
-    if(scene===city) atmosphere.update(dt,camera);
+    if(scene===city) {
+      atmosphere.update(dt,camera);
+      if(camPinned) city.fog.density*=.2;
+    }
     else renderer.toneMappingExposure=1.18;
     renderer.render(scene,camera);
     if(pin) {
