@@ -201,7 +201,10 @@ export function makeStorybook({ tier = 'high', own, track }) {
     mesh(group, g(new THREE.PlaneGeometry(w - .05, .58)), own(new THREE.MeshBasicMaterial({ color: '#1b1418' })), 0, .31, -d / 2 + .06);
     const slope = Math.atan2(.35, w / 2), run = Math.hypot(w / 2, .35) + .12;
     for (const side of [-1, 1]) {
-      const slab = mesh(group, S.finish(S.box(run, .07, d + .22, .025), { color: '#b8573f', tile: .4, ao: .3 }), mats.surface('shingles'), side * run / 2 * Math.cos(slope) * .85, .62 + .35 / 2 + .06, 0);
+      // Sit each slab on its gable edge: from the ridge (0, .97) down the slope, lifted by half its thickness.
+      const cx = side * (run / 2 * Math.cos(slope) + .04 * Math.sin(slope));
+      const cy = .97 - run / 2 * Math.sin(slope) + .04 * Math.cos(slope);
+      const slab = mesh(group, S.finish(S.box(run, .07, d + .22, .025), { color: '#b8573f', tile: .4, ao: .3 }), mats.surface('shingles'), cx, cy, 0);
       slab.rotation.z = -side * slope;
     }
     const board = painter.signboard(pet.name.toUpperCase(), '', { board: '#f2e2c2', ink: '#6a3a28', border: '#8a5a3c', width: 256, height: 72, glowBorder: false });

@@ -172,11 +172,11 @@ export function createRicky(rig) {
     else if (!wantWalk && current !== idle) { idle.reset().play(); idle.crossFadeFrom(walk, .25, false); current = idle; }
     mixer.update(dt);
     shapeDog(model);
-    // Keep the paws on the ground: the shortened legs leave the body hanging, so drop the model by the lowest paw.
+    // Keep the paws on the ground (measured in Ricky's root space, so the body dropping to lie down can't sink him): the shortened legs leave the body hanging, so drop the model by the lowest paw.
     if (paws.length) {
-      holder.updateWorldMatrix(true, true);
+      rig.group.updateWorldMatrix(true, true);
       let low = Infinity;
-      for (const p of paws) { p.getWorldPosition(pawPos); holder.worldToLocal(pawPos); low = Math.min(low, pawPos.y); }
+      for (const p of paws) { p.getWorldPosition(pawPos); rig.group.worldToLocal(pawPos); low = Math.min(low, pawPos.y); }
       orient.position.y -= (low - .025) * (orient.userData.grounded ? Math.min(1, dt * 10) : 1);
       orient.userData.grounded = true;
     }
