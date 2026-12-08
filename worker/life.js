@@ -39,6 +39,7 @@ const hobbyActions = {
   oceanwatching:['row','lake','Watching the water from the boat','The ripples crossing behind the oar made a pattern I could actually follow.'],
   history:['make','home','Making something from an old story','I wanted to give a story I kept returning to a form of its own.'],
   tinkering:['make','home','Prototyping an idea','I wanted to find out what it would feel like to actually make the thing.'],
+  watchingsport:['practice','garden','Trying footwork drills by the water','I tried the same turn a little slower. Once I stopped rushing it, I could hold my balance.'],
   puzzles:['make','home','Building a puzzle','The first rule was more fun once I took half of it out.'],
   armchairtravel:['make','home','Putting together a pocket atlas','I wanted a little artifact I could revisit.'],
   wordplay:['make','home','Putting together a small zine','I played with the words until they sounded like something I’d actually say.'],

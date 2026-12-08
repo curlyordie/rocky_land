@@ -13,7 +13,7 @@ import { beginning, disposition, planResident, publicResident, remember, rested,
 import { isNight, landmarks as places, sleepNightId } from '../src/world-config.js';
 import { pickPosters } from '../src/posters.js';
 
-const names = ['RICKY', 'TICKS', 'BUDGET', 'FAIL', 'MISSING', 'ROUTES', 'SUCCESS', 'CHAT', 'BOOT', 'WEB', 'WEB2', 'WEB3', 'RANDOM', 'LEARN', 'INTEREST', 'BUDGETAPI', 'SLEEP'];
+const names = ['RICKY', 'TICKS', 'BUDGET', 'FAIL', 'MISSING', 'ROUTES', 'SUCCESS', 'AUTONOMY', 'CHAT', 'BOOT', 'WEB', 'WEB2', 'WEB3', 'RANDOM', 'LEARN', 'INTEREST', 'BUDGETAPI', 'SLEEP'];
 const runtime = new Miniflare({
   cf: false,
   enableDevRegistry: false,
@@ -220,6 +220,29 @@ test('confirmed policy records valid provider usage and dispatches the bounded a
   assert.equal(record.status, 'complete');
   assert.deepEqual(JSON.parse(record.usage), { prompt_tokens: 100, completion_tokens: 12 });
   assert.match(await db.prepare('SELECT title FROM projects').first('title'), /Little Horizons|Moss in the Morning|Blue Hour Study/);
+});
+
+test('Rocky can keep an original thought and a future impulse within his existing AI budget', async t => {
+  const now=Date.parse('2026-12-08T12:00:00Z');
+  t.mock.method(Date,'now',()=>now);
+  const db=databases.AUTONOMY;
+  const DB={...withDatabaseClock(db,'2026-12-08 12:00:00'),batch:db.batch.bind(db)};
+  let prompted=false;
+  const AI={run:async (_,request)=>{
+    prompted=true;
+    assert.equal(request.max_tokens,196);
+    const prompt=JSON.parse(request.messages[0].content);
+    assert.ok(prompt.activity);
+    assert.ok(prompt.impulses.includes('garden'));
+    return {response:{thought:'The ward looks different when I slow down.',impulse:'garden'},usage:{prompt_tokens:200,completion_tokens:24}};
+  }};
+  const env={DB,AI,AI_MODE:'cloudflare',LIFE_MODE:'autonomous',AI_ACCOUNT_POLICY:'dedicated-free-ledger-only'};
+  assert.equal(await runTick(env,now),true);
+  assert.ok(prompted);
+  const state=JSON.parse(await db.prepare('SELECT state FROM resident_memory').first('state'));
+  assert.equal(state.life.impulse.action,'garden');
+  assert.equal(await db.prepare('SELECT status FROM ai_usage').first('status'),'complete');
+  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM projects').first('n'),0);
 });
 
 test('notebook chat answers with a saved source while live AI is off', async () => {
