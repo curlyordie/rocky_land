@@ -1,0 +1,226 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowUpRight, BatteryMedium, Bone, BookOpen, Brain, Building2, ChevronLeft, Droplet, Frown, Heart, Lightbulb, Meh, MessageSquare,
+  Moon, PawPrint, Palette, Smile, Sparkles, Utensils, X, Zap
+} from 'lucide-react';
+import { InterestsView } from './interests-view.jsx';
+import { StudioView } from './studio-view.jsx';
+import { CityPlanView } from './city-plan-view.jsx';
+import { JournalView } from './journal-view.jsx';
+import { RockyChat } from './rocky-chat.jsx';
+import { StatusBubble } from './bubble.jsx';
+import { pet, rocky } from './world-config.js';
+import rockyPortrait from './assets/rocky-portrait.webp';
+
+// The phone is only ever a window onto Rocky's life. Nothing on it can tell him or Ricky what to do.
+export const apps = [
+  { id: 'mood', label: 'Mood', icon: Smile, tint: '#ff9a72' },
+  { id: 'thoughts', label: 'Thoughts', icon: Lightbulb, tint: '#f4d27a' },
+  { id: 'interests', label: 'Interests', icon: Brain, tint: '#b6a0ff' },
+  { id: 'hobbies', label: 'Hobbies', icon: Sparkles, tint: '#7fe0c4' },
+  { id: 'ricky', label: 'Ricky', icon: PawPrint, tint: '#e0ab79' },
+  { id: 'talk', label: 'Talk', icon: MessageSquare, tint: '#80d9f2' },
+  { id: 'studio', label: 'Studio', icon: Palette, tint: '#ff9bd2' },
+  { id: 'city', label: 'City', icon: Building2, tint: '#9ec3ff' },
+  { id: 'journal', label: 'Journal', icon: BookOpen, tint: '#c8e48a' }
+];
+const titles = { mood: 'Mood', thoughts: 'Thoughts', interests: 'Interests', hobbies: 'Hobbies', ricky: `${pet.name} chats`, talk: 'Talk', studio: 'Studio', city: 'City', journal: 'Journal' };
+// Old page addresses still open the right page of the phone.
+export const pageFromPath = pathname => {
+  const key = pathname.replace(/\/$/, '').slice(1);
+  if (['mood', 'thoughts', 'interests', 'hobbies', 'ricky', 'talk', 'studio', 'city', 'journal'].includes(key)) return key;
+  if (['activity', 'diary', 'research', 'gallery'].includes(key)) return 'journal';
+  return null;
+};
+
+const moodIcons = { Happy: Smile, Proud: Smile, Motivated: Zap, Curious: Lightbulb, Sad: Frown, Uneasy: Meh, Settled: Smile };
+const moodWords = { Happy: 'Happy', Proud: 'Proud', Motivated: 'Fired up', Curious: 'Curious', Sad: 'Low', Uneasy: 'Uneasy', Settled: 'Settled' };
+
+// A single line about how he is, from his real mood (and what is behind it).
+export function feeling(state) {
+  if (!state) return 'Rocky is getting his day started.';
+  if (state.asleep) return 'Asleep. Mumbles if you poke him.';
+  const mood = state.life?.mood;
+  if (mood?.strength > 0 && mood.reason) return mood.reason;
+  return state.disposition;
+}
+
+const clockText = value => new Date(value).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+const agoText = value => {
+  const seconds = Math.max(0, (Date.now() - Date.parse(value)) / 1000);
+  if (seconds < 90) return 'just now';
+  if (seconds < 3600) return Math.round(seconds / 60) + ' min ago';
+  if (seconds < 86400) return Math.round(seconds / 3600) + ' h ago';
+  return new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+};
+
+function Meter({ icon: Icon, label, value, tone }) {
+  const level = Math.max(0, Math.min(100, Math.round(value ?? 0)));
+  const state = level < 33 ? 'low' : level < 60 ? 'mid' : 'good';
+  return <div className={`meter-row ${state}`} style={tone ? { '--tone': tone } : undefined}>
+    <span className="meter-icon"><Icon size={16}/></span>
+    <div className="meter-body"><span>{label}</span><div className="meter-track" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={level}><i style={{ width: level + '%' }}/></div></div>
+    <b>{level}%</b>
+  </div>;
+}
+
+function MoodPage({ state, rockyNow, rickyNow, activity }) {
+  if (!state) return <p className="phone-empty">Rocky is waiting for his next visit.</p>;
+  const mood = state.life?.mood;
+  const kind = state.asleep ? 'Asleep' : mood?.strength > 0 ? mood.kind : 'Settled';
+  const MoodIcon = state.asleep ? Moon : moodIcons[kind] ?? Smile;
+  return <div className="phone-page mood-page">
+    <section className="mood-hero">
+      <img src={rockyPortrait} alt="" width="64" height="64"/>
+      <div>
+        <span className="mood-chip"><MoodIcon size={14}/> {state.asleep ? 'Asleep' : moodWords[kind] ?? kind}</span>
+        <p>{feeling(state)}</p>
+      </div>
+    </section>
+    <section className="now-card" aria-label="What they are doing">
+      <div><StatusBubble status={rockyNow} who="rocky"/><span><b>{rocky.name}</b>{rockyNow?.label}</span></div>
+      <div><StatusBubble status={rickyNow} who="ricky"/><span><b>{pet.name}</b>{rickyNow?.label}</span></div>
+    </section>
+    {activity && <p className="mood-activity">{activity}</p>}
+    <section className="meters" aria-label="Needs">
+      <h3>Rocky</h3>
+      <Meter icon={Droplet} label="Water" value={state.hydration}/>
+      <Meter icon={Utensils} label="Food" value={state.fullness}/>
+      <Meter icon={BatteryMedium} label="Energy" value={state.energy}/>
+      {state.buzz >= 18 && <Meter icon={Sparkles} label="Buzzed" value={state.buzz} tone="#ffc36b"/>}
+      <h3>{pet.name}</h3>
+      <Meter icon={Bone} label="Food" value={state.ricky?.fullness}/>
+      <Meter icon={Droplet} label="Water" value={state.ricky?.water}/>
+      {state.pantry && <p className="pantry">{state.pantry.dogFood} scoops of kibble and {state.pantry.treats} treats in the cupboard.</p>}
+    </section>
+    {state.want && <p className="want"><Heart size={14}/> {state.want}</p>}
+  </div>;
+}
+
+function ThoughtsPage({ state, reading, thought }) {
+  const now = thought ?? state?.life?.thought;
+  const life = state?.life;
+  if (!state) return <p className="phone-empty">Rocky is waiting for his next visit.</p>;
+  return <div className="phone-page thoughts-page">
+    {now ? <section className="thought-card">
+      <span className="thought-where">{life.mood?.kind ?? 'Settled'}{now.where && ` · ${now.where}`}{life.thought?.at && now === life.thought && <time> · {agoText(life.thought.at)}</time>}</span>
+      <blockquote>{now.text}</blockquote>
+      <p>{now.activity}</p>
+      {life.mood?.strength > 0 && life.mood.reason !== now.text && <p className="because">{life.mood.reason}</p>}
+      {life.mood.source && <a href={life.mood.source} target="_blank" rel="noopener noreferrer">What he read <ArrowUpRight size={12}/></a>}
+    </section> : <section className="thought-card"><blockquote>{state.view}</blockquote></section>}
+    {!now && state.want && <p className="want"><Heart size={14}/> {state.want}</p>}
+    {reading?.item?.observation && <section className="thought-card soft">
+      <span className="thought-where">Reading{reading.total > 1 && ` · ${reading.index + 1} of ${reading.total}`}{reading.item.why && ` · ${reading.item.why}`}</span>
+      <p>{reading.item.observation}</p>
+      {reading.item.url && <a href={reading.item.url} target="_blank" rel="noopener noreferrer">{reading.item.source} <ArrowUpRight size={12}/></a>}
+    </section>}
+    {life?.encounter && <section className="thought-card soft"><span className="thought-where">A familiar face</span><p>{life.encounter.text}</p></section>}
+    {life?.favorite && <section className="thought-card soft"><span className="thought-where">Can’t stop thinking about</span><p>{life.favorite.title}</p></section>}
+    {life?.traits && <section className="thought-card soft">
+      <span className="thought-where">Personality</span>
+      <dl className="life-traits">{Object.entries(life.traits).map(([trait, score]) => <div key={trait}><dt>{trait}</dt><dd><meter min={0} max={100} value={score} aria-label={trait}/></dd></div>)}</dl>
+    </section>}
+  </div>;
+}
+
+function RickyPage({ chats, fallback }) {
+  const items = chats?.length ? chats : fallback ? [{ id: 'now', at: fallback.at, place: fallback.where, lines: [
+    { who: 'rocky', text: fallback.rocky }, { who: 'ricky', text: fallback.ricky }, ...(fallback.after ? [{ who: 'rocky', text: fallback.after }] : [])] }] : [];
+  if (!items.length) return <p className="phone-empty">Rocky and {pet.name} haven’t had a proper chat yet. A few happen every day, all on their own.</p>;
+  const day = value => {
+    const d = new Date(value), now = new Date();
+    if (d.toDateString() === now.toDateString()) return 'Today';
+    if (new Date(now - 86400000).toDateString() === d.toDateString()) return 'Yesterday';
+    return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  };
+  let last = '';
+  return <div className="phone-page ricky-page">
+    {items.map(chat => {
+      const heading = day(chat.at);
+      const showDay = heading !== last;
+      last = heading;
+      return <React.Fragment key={chat.id}>
+        {showDay && <h3 className="chat-day">{heading}</h3>}
+        <article className="duo-chat">
+          <header>{clockText(chat.at)}{chat.place && <> · {chat.place}</>}</header>
+          {chat.lines.map((line, i) => <p key={i} className={'duo-line ' + line.who}>
+            {line.who === 'ricky' && <PawPrint size={13} aria-label={pet.name}/>}{line.text}
+          </p>)}
+        </article>
+      </React.Fragment>;
+    })}
+  </div>;
+}
+
+function Home({ state, rockyNow, rickyNow, open, activity }) {
+  return <div className="phone-home">
+    <section className="home-widget" aria-label="Right now">
+      <div className="home-row"><StatusBubble status={rockyNow} who="rocky"/><div><b>{rocky.name}</b><span>{rockyNow?.label ?? 'Getting started'}</span></div></div>
+      <div className="home-row"><StatusBubble status={rickyNow} who="ricky"/><div><b>{pet.name}</b><span>{rickyNow?.label ?? 'Getting started'}</span></div></div>
+      <p>{feeling(state)}</p>
+    </section>
+    <ul className="app-grid">{apps.map(({ id, label, icon: Icon, tint }) => <li key={id}>
+      <button type="button" onClick={() => open(id)} style={{ '--tint': tint }}><span><Icon size={26} strokeWidth={2}/></span>{label}</button>
+    </li>)}</ul>
+  </div>;
+}
+
+// The phone: a popup over the game. page is null when closed, 'home' for the app grid, otherwise an app id.
+export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rickyNow, activity, reading, thought }) {
+  const ref = useRef(null);
+  const state = snapshot?.resident;
+  const [talked, setTalked] = useState(false);
+  const [time, setTime] = useState(() => new Date());
+  const isOpen = page !== null;
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (isOpen && !dialog.open) dialog.showModal();
+    if (!isOpen && dialog.open) dialog.close();
+  }, [isOpen]);
+  useEffect(() => {
+    if (!isOpen) return;
+    const timer = setInterval(() => setTime(new Date()), 20000);
+    return () => clearInterval(timer);
+  }, [isOpen]);
+  useEffect(() => { if (page === 'talk') setTalked(true); }, [page]);
+  useEffect(() => { ref.current?.querySelector('.phone-body')?.scrollTo(0, 0); }, [page]);
+  const title = page && page !== 'home' ? titles[page] : null;
+  const connection = status === 'connected' ? (snapshot?.world ? 'online' : 'waiting') : 'connecting';
+
+  const body = useMemo(() => {
+    switch (page) {
+      case 'mood': return <MoodPage state={state} rockyNow={rockyNow} rickyNow={rickyNow} activity={activity}/>;
+      case 'thoughts': return <ThoughtsPage state={state} reading={reading} thought={thought}/>;
+      case 'interests': return <InterestsView section="interests" habits={state?.life?.habits}/>;
+      case 'hobbies': return <InterestsView section="hobbies" habits={state?.life?.habits}/>;
+      case 'ricky': return <RickyPage chats={snapshot?.rickyChats} fallback={state?.life?.exchange}/>;
+      case 'studio': return <StudioView projects={snapshot?.workshop}/>;
+      case 'city': return <CityPlanView/>;
+      case 'journal': return <JournalView snapshot={snapshot} status={status}/>;
+      default: return null;
+    }
+  }, [page, state, snapshot, status, rockyNow, rickyNow, activity, reading, thought]);
+
+  return <dialog ref={ref} className="phone-dialog" aria-label="Rocky’s phone"
+    onCancel={event => { event.preventDefault(); onClose(); }}
+    onClick={event => { if (event.target === ref.current) onClose(); }}>
+    {isOpen && <div className="phone">
+      <div className="phone-status"><time>{time.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</time>
+        <span className="phone-notch" aria-hidden="true"/>
+        <span className={`phone-signal ${connection}`} title={`World ${connection}`}><i/><i/><i/></span></div>
+      <header className="phone-bar">
+        {title ? <button type="button" className="phone-back" onClick={() => setPage('home')} aria-label="Back to home screen"><ChevronLeft size={20}/></button> : <span className="phone-bar-gap"/>}
+        <h2>{title ?? 'Rocky’s phone'}</h2>
+        <button type="button" className="phone-close" onClick={onClose} aria-label="Close phone"><X size={18}/></button>
+      </header>
+      <div className="phone-body">
+        {page === 'home' && <Home state={state} rockyNow={rockyNow} rickyNow={rickyNow} activity={activity} open={setPage}/>}
+        {body}
+        {talked && <div className="talk-page" hidden={page !== 'talk'}><RockyChat open={isOpen && page === 'talk'} embedded onClose={onClose}/></div>}
+      </div>
+      <button type="button" className="phone-home-bar" onClick={() => page === 'home' ? onClose() : setPage('home')} aria-label={page === 'home' ? 'Close phone' : 'Home'}><i/></button>
+    </div>}
+  </dialog>;
+}

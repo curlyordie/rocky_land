@@ -176,7 +176,7 @@ test('world routes stay read-only and artifact types and download headers are sa
   assert.equal(snapshot.gallery.length, 3);
   assert.equal(snapshot.research.length,3);
   assert.ok(snapshot.research.every(item=>item.url.startsWith('https://en.wikipedia.org/wiki/')));
-  assert.deepEqual(Object.keys(snapshot).sort(), ['activity', 'city', 'demo', 'diary', 'gallery', 'posters', 'research', 'resident', 'world']);
+  assert.deepEqual(Object.keys(snapshot).sort(), ['activity', 'city', 'demo', 'diary', 'gallery', 'posters', 'research', 'resident', 'rickyChats', 'world']);
   for (const item of snapshot.gallery) {
     const response = await get('/api/artifacts/' + item.slot);
     assert.match(response.headers.get('content-disposition'), /^attachment;/);

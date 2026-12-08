@@ -32,7 +32,7 @@ const distance = ([x,z],[a,b]) => Math.hypot(x-a,z-b);
 const angleTo = ([x,z],[a,b]) => Math.atan2(a-x,z-b);
 const angleDifference = (from,to) => Math.atan2(Math.sin(to-from),Math.cos(to-from));
 
-export function createWorld(element, { initialWorld, onContext, onTalk, onDog, onDogFood, onDogFed, pin, minimap }) {
+export function createWorld(element, { initialWorld, onContext, onTalk, onDog, onDogFood, onDogFed, pin, rickyPin, minimap }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -623,6 +623,37 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     return ndc.z>-1 && ndc.z<1 && Math.abs(ndc.x)<.94 && Math.abs(ndc.y)<.91 ? actor : null;
   }
 
+  // Status bubbles fade out as they get far away so they never shout from across the ward.
+  function pinFade(object) {
+    object.getWorldPosition(pinSpot);
+    return Math.max(0,Math.min(1,1.9-pinSpot.distanceTo(camera.position)/11)).toFixed(2);
+  }
+  const pinSpot=new THREE.Vector3(), dogSpot=new THREE.Vector3();
+  function shown(object) {
+    for(let node=object; node; node=node.parent) if(!node.visible) return false;
+    return !!object.parent;
+  }
+  // Ricky's bubble hangs just above his back, only while he's actually in view and not behind a wall.
+  function placeRickyPin() {
+    const visible=shown(dog.group);
+    if(visible) {
+      dog.group.getWorldPosition(dogSpot);
+      dogSpot.y+=.78;
+    }
+    const clear=visible && (activeRoom || !blockedView(dogSpot));
+    if(clear) {
+      const fade=pinFade(dog.group);
+      dogSpot.project(camera);
+      if(dogSpot.z>-1 && dogSpot.z<1 && Math.abs(dogSpot.x)<.96 && Math.abs(dogSpot.y)<.94) {
+        rickyPin.hidden=false;
+        rickyPin.style.transform=`translate3d(${(dogSpot.x+1)*width/2}px,${(1-dogSpot.y)*height/2}px,0) translate(-50%,-100%)`;
+        rickyPin.style.opacity=fade;
+        return;
+      }
+    }
+    rickyPin.hidden=true;
+  }
+
   function paintMap() {
     if(!map || activeRoom) return;
     const {width:w,height:h}=minimap;
@@ -721,8 +752,12 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     renderer.render(scene,camera);
     if(pin) {
       pin.hidden=!actor;
-      if(actor) pin.style.transform=`translate3d(${(ndc.x+1)*width/2}px,${(1-ndc.y)*height/2}px,0) translate(-50%,-100%)`;
+      if(actor) {
+        pin.style.transform=`translate3d(${(ndc.x+1)*width/2}px,${(1-ndc.y)*height/2}px,0) translate(-50%,-100%)`;
+        pin.style.opacity=pinFade(actor.group);
+      }
     }
+    if(rickyPin) placeRickyPin();
     if(time-painted>110) {
       painted=time;
       paintMap();
@@ -958,6 +993,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
       if(rockyModel) disposeRockyModel(rockyModel);
       art.dispose();
       if(pin) pin.hidden=true;
+      if(rickyPin) rickyPin.hidden=true;
     }
   };
 }

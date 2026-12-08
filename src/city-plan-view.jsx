@@ -77,8 +77,8 @@ export function CityPlanView() {
     </article>)}</div> : <div className="empty">Nothing finished yet.</div>}
 
     <h2 className="mind-heading"><MapPin size={15}/> Districts</h2>
-    {districts.length ? <p className="mind-note">{districts.map(d => d.name).join(' · ')}. New districts open off the ends of Neon Ward’s main roads, {rules.plotsPerDistrict} plots each.</p>
-      : <p className="mind-note">Only Neon Ward so far. His first building opens Eastside, off the east end of the main road.</p>}
+    {districts.length ? <p className="mind-note">{districts.map(d => d.name).join(' · ')}. New districts open off the ends of the main roads, {rules.plotsPerDistrict} plots each.</p>
+      : <p className="mind-note">Only the first district so far. His first building opens Eastside, off the east end of the main road.</p>}
 
     <h2 className="mind-heading"><Compass size={15}/> How he decides</h2>
     <p className="mind-note">Every active hobby earns a building, and so does any subject that reaches strength {rules.interestScore} from {rules.interestSources} sources and {Math.round(rules.interestShare * 100)}% of his reading. He picks the kind from what he’s actually been reading (pulsars make an observatory, octopuses an aquarium), names it after a topic, thinks it over for {rules.planMinutes} minutes, then builds: {rules.buildHours[0]}–{rules.buildHours[1]} hours, one site at a time, at most {rules.perDay} new buildings a day, {rules.maxBuildings} in total. No AI is used for any of it.</p>

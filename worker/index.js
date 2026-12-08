@@ -12,6 +12,7 @@ import { readLimited } from './limits.js';
 import { GALLERY_LIMIT } from '../src/drawings.js';
 import { listDrawings } from './drawings.js';
 import { visitorKey } from './chat.js';
+import { recentRickyChats } from './ricky-chat.js';
 import { MEDIA_CRON, mediaRoutes, mediaUpkeep } from './media.js';
 
 const safety = {
@@ -33,13 +34,13 @@ async function snapshot(db, mode, autonomous) {
   ];
   const [world, activity, diary, research, gallery] = await db.batch(queries.map(query => db.prepare(query)));
   const current=world.results[0] ?? null;
-  const [memory, sessions, feeds, buildings, profile] = await Promise.all([current ? residentMemory(db,current.slot+1) : null,recentSessions(db,research.results.map(note=>note.slot)),pendingFeeds(db),loadBuildings(db),cachedProfile(db)]);
+  const [memory, sessions, feeds, buildings, profile, rickyChats] = await Promise.all([current ? residentMemory(db,current.slot+1) : null,recentSessions(db,research.results.map(note=>note.slot)),pendingFeeds(db),loadBuildings(db),cachedProfile(db),recentRickyChats(db)]);
   const resident = publicResident(memory,current);
   if (resident) Object.assign(resident, liveRicky(memory, feeds));
   const posters = pickPosters(profile, memory?.slot ?? 0);
   return { world:current, resident, activity: activity.results, diary: diary.results,
     research: research.results.map(note=>({ ...note, session:sessions.get(note.slot) ?? null })),
-    gallery: gallery.results, ...(autonomous ? {workshop:(await workshopRows(db)).map(publicProject)} : {}), posters, demo: mode === 'mock', city: publicCity(buildings, world.results[0]?.slot, memory) };
+    gallery: gallery.results, rickyChats, ...(autonomous ? {workshop:(await workshopRows(db)).map(publicProject)} : {}), posters, demo: mode === 'mock', city: publicCity(buildings, world.results[0]?.slot, memory) };
 }
 
 // Rocky's city: his buildings, what's going up, what he's planning and what he's closest to wanting next.
