@@ -63,3 +63,21 @@ test('saved visitors from before the life update have a mood, a thought and a do
   assert.equal(result.life.dog.stops.length,2);
   assert.ok(result.life.dog.stops.every(stop=>stop.mode!=='together'));
 });
+
+test('Ricky remembers what he found on his own and sometimes chooses to let Rocky row alone',()=>{
+  let state=baseline;
+  const boat=new Set();
+  for(let slot=baseline.slot+1;slot<baseline.slot+55;slot++) {
+    const plan=planResident(state,slot,{autonomous:true});
+    Object.assign(plan,{action:slot%4===0 ? 'row' : 'quiet',location:slot%4===0 ? 'lake' : 'garden',interest:'nature',free:null});
+    remember(plan,null,null);
+    liveVisit(plan,null);
+    state=plan.state;
+    const stops=state.life.dog.stops;
+    assert.ok(stops.filter(stop=>stop.mode!=='together').every(stop=>stop.location!==plan.location));
+    if(plan.action==='row') boat.add(stops.some(stop=>stop.mode==='together'));
+  }
+  assert.deepEqual(boat,new Set([true,false]));
+  assert.ok(Object.values(state.life.dog.familiarity).some(count=>count>2));
+  assert.ok(state.life.dog.learned.some(item=>item.text.includes('Ricky')));
+});

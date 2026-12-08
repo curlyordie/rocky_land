@@ -34,22 +34,14 @@ function Gallery({ rows }) {
 function ResearchEntry({ item }) {
   const session=item.session;
   const place=landmarks[cityLocation(item.location)]?.name;
-  const findings=session?.findings ?? [{...item, question:item.source}];
+  const first=session?.findings?.[0] ?? item;
+  const title=first.title ?? item.source.split(' · ')[0];
+  const provider=first.fixture ? 'Library note' : first.provider ?? first.source?.split(' · ').at(-1) ?? 'Source';
   return <article className="record research-entry">
     <div className="record-date"><DateLabel value={item.created_at}/>{place && <span>{place}</span>}{session?.artStyle && <span>{artStyles[session.artStyle]?.name}</span>}</div>
-    <h2>{session ? findings[0].question : item.source}</h2>
-    <ol className="research-path">
-      {findings.map((finding,i)=><li key={finding.question}>
-        <p className="research-step">{i===0 ? 'Starting point' : 'Follow-up'}{i>0 && <strong>{finding.question}</strong>}</p>
-        {finding.why && <p className="research-why">{finding.why}</p>}
-        <p>{finding.observation}</p>
-        <a href={finding.url} target="_blank" rel="noopener noreferrer">{finding.source} <ArrowUpRight size={13}/></a>
-        {finding.fixture && <small className="reference-type">Library note</small>}
-      </li>)}
-    </ol>
-    {session?.view && <div className="research-takeaway"><span>Rocky’s takeaway</span><p>{session.view}</p>
-      {session.interestDelta>0 && <small>Interest grew in {session.interest==='motivation' ? 'motivational culture' : session.interest}.</small>}
-    </div>}
+    <h2>{title}</h2>
+    {session?.view && <div className="research-takeaway"><p>{session.view}</p></div>}
+    {first.url && <a href={first.url} target="_blank" rel="noopener noreferrer">{provider} <ArrowUpRight size={13}/></a>}
   </article>;
 }
 

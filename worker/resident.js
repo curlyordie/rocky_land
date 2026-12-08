@@ -65,7 +65,7 @@ const actions = {
   treat: { location:'relay', name:`Giving ${pet.name} a treat`, change:{}, ricky:{fullness:7}, pantry:{treats:-1},
     flavor:`One treat. Somehow this makes me responsible for every treat he’s ever missed.` },
   row: { location:'lake', name:'Rowing on Mercury Lake', change:{energy:-7,hydration:-5},
-    flavor:`Took the boat out. ${pet.name} claimed the bow. I’m stealing the way the shore lights broke into strips on the water.` },
+    flavor:'Took the boat out. I’m stealing the way the shore lights broke into strips on the water.' },
   draw: { location:'wall', name:'Drawing at Rocky’s Chalk Wall', change:{energy:-3}, flavor:'Chalk on my hands, a picture on the wall. Best way I know to think something through.' },
   coffee: { location:'diner', name:'Drinking a coffee', change:{hydration:4,fullness:3,energy:18}, flavor:'Good coffee. Still no substitute for an actual rest.' },
 };

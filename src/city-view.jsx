@@ -288,8 +288,8 @@ export function CityView({ snapshot, status, initialPage=null }) {
 
   const currentThought=thoughtAt(residentState?.life,world?.slot,now);
   const dogNow=dogAgenda(residentState?.life?.dog,world?.slot,now);
-  const visit=world?.kind==='learn' && research && world.sentence?.endsWith(research.observation)
-    ? world.sentence.slice(0,-research.observation.length).trim()
+  const visit=world?.kind==='learn' && place
+    ? `Studying at ${place.name}.`
     : world?.sentence;
   const sleepLine=bedtime==='inside' || (asleep && (!bedtime || bedtime==='awake'))
     ? 'Rocky is asleep. Ricky is asleep in his kennel.'
@@ -305,7 +305,7 @@ export function CityView({ snapshot, status, initialPage=null }) {
     : drawingVisit && !liveDrawing ? 'Finished drawing at the Chalk Wall.' : visit);
   // What the bubbles show comes straight from the simulation's state and where they physically are. Nothing here is a control.
   const rockyNow=useMemo(()=>rockyStatus(residentState,{walking,bedtime,rowing}),[residentState,walking,bedtime,rowing]);
-  const rickyNow=useMemo(()=>rickyStatus(residentState,{bedtime,rowing,dogMode:dogNow?.mode}),[residentState,bedtime,rowing,dogNow?.mode]);
+  const rickyNow=useMemo(()=>rickyStatus(residentState,{bedtime,rowing:rowing && dogNow?.mode==='together',dogMode:dogNow?.mode}),[residentState,bedtime,rowing,dogNow?.mode]);
   const prompt=near==='exit' ? 'Return to the street' : near==='lake' ? 'Watch the rowboat' : near ? `Enter ${placeOf(near)?.name}` : null;
 
   return <section className={`game-view${room ? ' game-interior' : ''}`} aria-label="Playable city">

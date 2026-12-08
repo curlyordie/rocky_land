@@ -1,5 +1,6 @@
 export const gardenPlots = [[13.4,-13.03],[15.1,-13.02],[17.2,-13.03],[19.3,-13.05],[24.4,-13.05],[26.2,-13.05],[28.2,-13.05],[30,-13.05]];
-export const dogStops = { wall: [1.5,8.7], garden: [16.9,-12.04], home: [-15.15,5.45], relay: [-7.2,-2.6], pub: [-5.3,5.4] };
+export const dogStops = { wall:[1.5,8.7], garden:[16.9,-12.04], home:[-15.15,5.45], relay:[-7.2,-2.6],
+  pub:[-5.3,5.4], market:[17.6,-4.6], lake:[22,-14.1], university:[8,-3.05], diner:[16.8,5.2] };
 
 export const WORLD_SLOT_MS = 600000;
 export const STUDY_END = 105;

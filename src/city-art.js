@@ -5,6 +5,7 @@ import { drawDistrict, rockyBuilding } from './city-growth-art.js';
 import { makeShelfKit } from './shelf-art.js';
 import { stockInterior, stockMarketFront } from './shelf-layouts.js';
 import { makeProps } from './world-props.js';
+import { venueLayout } from './venues.js';
 import { district, kennel as kennelSpot, landmarks, pet, rocky, wallLayout } from './world-config.js';
 
 const unit = new THREE.BoxGeometry();
@@ -19,6 +20,7 @@ export function makeArt() {
   const materials = new Map();
   const textures = new Set();
   const geometries = new Set();
+  const doorways=new Map();
   function material(color, lit) {
     const key = (lit ? 'light:' : '') + color;
     if (!materials.has(key)) {
@@ -166,7 +168,7 @@ export function makeArt() {
     return customGeo(new THREE.ShapeGeometry(s, 3));
   })();
   // Rounded window panes in soft frames with a pale sill. Some glow warm, some cool, some in the building's own colour.
-  function windows(group, width, depth, levels, color, seed) {
+  function windows(group, width, depth, levels, color, seed, doorFace=-1) {
     for (let face = 0; face < 4; face++) {
       const wall = new THREE.Group();
       wall.position.set(face % 2 ? width / 2 * (face === 1 ? 1 : -1) : 0, 0,
@@ -179,6 +181,7 @@ export function makeArt() {
         const y = .99 + level * 1.21;
         for (let i = 0; i < count; i++) {
           const x = ((i + .5) / count - .5) * span * .86;
+          if(face===doorFace && level===0 && Math.abs(x)<1.29) continue;
           const tint = (seed + i * 7 + level * 13 + face * 3) % 6;
           model(wall, props.soft, '#2b2942', [x,y,.03], [.84,.72,.1]);
           model(wall, pane, tint > 2 ? color : windowColors[tint], [x,y,.085], [.66,.54,1], true);
@@ -186,6 +189,44 @@ export function makeArt() {
         }
       }
     }
+  }
+  function entranceShell(facade,color,width,depth,height,lift=0) {
+    const recess=1.25, opening=1.72, head=Math.min(2.16,height-.16);
+    block(facade,color,0,lift+height/2,-(depth+recess)/2,width,height,depth-recess);
+    for(const sign of [-1,1]) block(facade,color,sign*(width+opening)/4,lift+height/2,-recess/2,(width-opening)/2,height,recess);
+    block(facade,color,0,lift+(height+head)/2,-recess/2,opening,height-head,recess);
+    block(facade,'#39313c',0,.11,-.58,opening,.19,1.19);
+    block(facade,'#fbcc88',0,head-.28,-.58,.84,.047,.19,true);
+  }
+  function entranceGate(parent,id,place,z=0,width=1.55) {
+    const sliding=['market','network','coffee','lab','aquarium'].includes(place.theme);
+    const height=place.theme==='home' ? 1.92 : 2.07;
+    const color=sliding ? '#496577' : place.theme==='home' ? '#814d35' : place.walls;
+    for(const side of [-1,1]) block(parent,place.color,side*(width/2+.05),height/2+.11,z+.17,.055,height,.055,true);
+    block(parent,'#2f263b',0,height+.15,z+.13,width+.19,.13,.18);
+    const panels=[];
+    const leaf=(x,w,side)=>{
+      const hinge=new THREE.Group();
+      hinge.position.set(x,0,z+.15);
+      parent.add(hinge);
+      const offset=sliding ? 0 : w/2;
+      block(hinge,color,offset,height/2+.075,0,w,height-.08,.105);
+      if(sliding || place.theme!=='home') {
+        block(hinge,'#67858d',offset,height*.65,.06,w*.78,height*.44,.023);
+        block(hinge,place.color,offset,height*.79,.077,w*.78,.06,.022,true);
+      }
+      block(hinge,'#ddaf7c',offset+side*w*.32,1.03,.066,.055,.17,.09);
+      hinge.traverse(node=>{node.userData.dynamic=true;});
+      panels.push({hinge,x,w,side});
+    };
+    if(sliding) for(const side of [-1,1]) leaf(side*width/4,width/2-.025,side);
+    else leaf(-width/2,width,1);
+    doorways.set(id,openness=>{
+      for(const {hinge,x,w,side} of panels) {
+        if(sliding) hinge.position.x=x+side*w*openness;
+        else hinge.rotation.y=openness*1.48;
+      }
+    });
   }
   function lantern(parent, color, x,y,z) {
     block(parent,ink,x,y+.38,z,.07,.47,.07);
@@ -213,7 +254,10 @@ export function makeArt() {
     const lights = new THREE.MeshBasicMaterial({ color: place.color, toneMapped: false });
     materials.set(Symbol(), lights);
     block(group,'#2b2639',0,.12,0,w+.4,.24,d+.4);
-    block(group,place.walls,0,h/2+.12,0,w,h,d);
+    const facade=new THREE.Group();
+    facade.position.z=d/2;
+    group.add(facade);
+    entranceShell(facade,place.walls,w,d,h,.12);
     for (const sx of [-1,1]) for (const sz of [-1,1]) block(group,'#3f2f3e',sx*(w/2-.06),h/2+.12,sz*(d/2-.06),.16,h+.02,.16);
     // Pitched roof: two slabs meeting at a ridge, with lit trim along the eaves.
     const pitch = .62;
@@ -227,9 +271,7 @@ export function makeArt() {
     block(group,'#ffb36b',w*.25,h+1.32,-.3,.36,.06,.36);
     // Front: door, porch light, two windows and a name board.
     const front = d/2;
-    block(group,'#2a2133',0,.82,front+.02,.82,1.4,.08);
-    block(group,'#7a4d3b',0,.8,front+.06,.68,1.3,.05);
-    block(group,'#ffd28c',.22,.78,front+.1,.06,.06,.04,true);
+    entranceGate(facade,'home',place,0,1.32);
     block(group,'#3b2a3a',0,.13,front+.45,1.2,.06,.7);
     block(group,'#c24f3c',0,.17,front+.4,.8,.02,.42);
     for (const sx of [-1,1]) {
@@ -330,12 +372,10 @@ export function makeArt() {
     parent.add(group);
     const round = id === 'diner' ? .9 : .38;
     props.slab(group,'#3a3550',0,.13,0,w+.5,.26,d+.5,.13);
-    props.slab(group,walls,0,h/2+.1,0,w,h-.2,d,round);
-    props.slab(group,base,0,.62,0,w+.05,.98,d+.05,Math.min(round,.45));
     // A pale cornice and a lighter band between the shop floor and the flats above.
     props.slab(group,trim,0,h+.02,0,w+.34,.24,d+.34,Math.min(round+.12,.6));
-    props.slab(group,trim,0,1.72,0,w+.1,.1,d+.1,Math.min(round,.4));
-    windows(group,w,d,Math.min(5,Math.floor(h/1.15)),place.color,seed);
+    const frontFace=(Math.round(Math.atan2(place.front[0],place.front[1])/(Math.PI/2))+4)%4;
+    windows(group,w,d,Math.min(5,Math.floor(h/1.15)),place.color,seed,frontFace);
     // Neon piping along the top edge.
     for (const side of [-1,1]) {
       props.pill(group,place.color,0,h+.16,side*(d/2+.17),w-.3,.06,.06,true);
@@ -346,15 +386,11 @@ export function makeArt() {
     facade.rotation.y=Math.atan2(place.front[0],place.front[1]);
     group.add(facade);
     const span = place.front[0] ? d : w;
-    // Arched doorway with a lit frame and a striped awning.
-    props.slab(facade,'#221f36',0,.98,.06,1.56,1.96,.24,.4);
-    props.slab(facade,'#4a5274',0,1.0,.15,1.18,1.66,.06,.3);
-    props.pill(facade,place.color,-.66,1.0,.2,.06,1.7,.08,true);
-    props.pill(facade,place.color,.66,1.0,.2,.06,1.7,.08,true);
-    props.pill(facade,place.color,0,.12,.3,1.7,.07,.2,true);
-    props.pill(facade,'#f1d9c4',.32,.92,.22,.06,.24,.06);
+    entranceShell(facade,walls,span,place.front[0] ? w : d,h);
+    entranceGate(facade,id,place);
     props.slab(facade,'#2f2b44',0,.08,.5,2.5,.16,.8,.08);
-    props.awning(facade,place.color,0,2.42,.2,Math.min(span-.6,3.4),.85);
+    if(id!=='university' && id!=='kitchen') props.awning(facade,place.color,0,2.42,.2,Math.min(span-.6,3.4),.85);
+    for(const side of [-1,1]) props.slab(facade,base,side*(span+1.8)/4,.43,.04,(span-1.8)/2,.66,.14,.06);
     sign(facade,place.sign,place.suffix,place.color,0,Math.min(h-.49,3.14),.24,
       Math.min(span-.35,5.2),.95);
     if (place.front[1] <= 0 || id==='diner') {
@@ -368,6 +404,10 @@ export function makeArt() {
 
     switch (id) {
       case 'relay':
+        for(const side of [-1,1]) {
+          block(facade,'#293344',side*1.52,1.22,.13,1.02,1.84,.32);
+          for(let i=0;i<6;i++) block(facade,i%3 ? '#3f8798' : place.color,side*1.52,.55+i*.26,.3,.72,.05,.035,true);
+        }
         props.slab(group,tone(walls,.15),-.85,h+.8,-.72,w*.56,1.25,d*.5,.4);
         props.pill(group,place.color,-.85,h+1.46,-.72,w*.56-.2,.06,d*.5-.2,true);
         sign(group,'ONLINE','',place.color,-.85,h+.82,-.72+d*.25+.04,2.2,.5);
@@ -376,6 +416,11 @@ export function makeArt() {
         props.waterTank(group,w*.32,h+.15,d*.12);
         break;
       case 'university': {
+        for(const side of [-1,1]) {
+          props.post(facade,'#a99abc',side*2.63,0,.61,.17,2.86);
+          props.slab(facade,'#665f87',side*2.63,.19,.61,.67,.26,.67,.07);
+        }
+        props.slab(facade,'#716a93',0,2.95,.61,5.9,.35,.86,.1);
         // A little observatory: a drum, a dome and a lit slit.
         props.post(group,trim,-1.6,h+.1,-.6,1.45,.8);
         model(group,props.dome,'#d7d0ea',[-1.6,h+.9,-.6],[1.42,1.3,1.42]);
@@ -390,12 +435,18 @@ export function makeArt() {
       case 'kitchen':
         // A soft barrel roof under a run of paper lanterns.
         model(group,props.dome,tone(walls,.2),[0,h+.12,0],[w/2+.1,.95,d/2+.1]);
+        for(let i=0;i<12;i++) block(facade,i%2 ? '#6e3b49' : '#ba665b',-2.53+i*.46,2.27,.62,.45,.12,1.16).rotation.x=.17;
         for (let i = 0; i < 5; i++) {
           lantern(facade,i%2 ? '#ffc479' : place.color,-2.3+i*1.16,1.85,.97);
           lantern(group,place.color,-2.3+i*1.16,2.06,d/2+.44);
         }
         break;
       case 'pub': {
+        for(const side of [-1,1]) {
+          model(facade,circle,'#c38c62',[side*1.74,1.46,.24],[.59,.59,1],true);
+          block(facade,'#593941',side*1.74,1.46,.26,.062,1.12,.045);
+          block(facade,'#593941',side*1.74,1.46,.27,1.12,.062,.045);
+        }
         // Pitched roof and a chimney, like an old corner local.
         const pitch=.5;
         for (const side of [-1,1]) {
@@ -411,8 +462,7 @@ export function makeArt() {
       case 'market': {
         // Glass shopfront with stocked shelves behind it, trolleys out front and fruit crates by the door.
         const front = d/2;
-        block(group,'#1d2a2c',0,1.05,front+.03,w-.4,1.5,.06);
-        block(group,'#3f6f66',0,1.05,front+.065,w-.55,1.36,.02);
+        for(const side of [-1,1]) block(group,'#3f6f66',side*(w/4+.43),1.05,front+.065,w/2-1,1.36,.02);
         stockMarketFront(shelves,group,place);
         for (let i=0;i<3;i++) {
           const cx=-1.9+i*.38;
@@ -429,7 +479,7 @@ export function makeArt() {
       case 'diner':
         model(group,customGeo(new THREE.CylinderGeometry(.68,.81,.82,16)), '#5e7d98',[.37,h+.56,.75]);
         model(group,customGeo(new THREE.CylinderGeometry(.75,.75,.07,24)),place.color,[.37,h+.66,.75],[1,1,1],true);
-        props.slab(group,'#c9d6dc',0,1.2,0,w+.12,.12,d+.12,.85);
+        for(const side of [-1,1]) props.pill(group,'#c9d6dc',side*(w/2+.035),1.2,0,.12,.12,d-.12);
         antenna(group,place.color,-.8,h+.2,-.9);
         break;
     }
@@ -722,7 +772,7 @@ export function makeArt() {
     root.updateMatrixWorld(true);
     const groups = new Map();
     root.traverse(obj => {
-      if (!obj.isMesh || obj.material.transparent) return;
+      if (!obj.isMesh || obj.material.transparent || obj.userData.dynamic) return;
       const geometry = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
       geometry.applyMatrix4(obj.matrixWorld);
       if (!groups.has(obj.material)) groups.set(obj.material,[]);
@@ -763,6 +813,7 @@ export function makeArt() {
     Object.entries(landmarks).filter(([,place])=>!place.outdoor).forEach(([id,place],i) => { home = building(set,id,place,i+3) ?? home; });
     kennel(set);
     scene.userData.home = home;
+    scene.userData.doorways=doorways;
     scene.userData.wall = wallScreens;
     scene.userData.set = set;
     scene.userData.keepLit = [home?.lights, wallScreens?.board?.material, wallScreens?.gallery?.material].filter(Boolean);
@@ -774,12 +825,13 @@ export function makeArt() {
   }
   // Rocky's own districts and buildings, plus a skyline that steps back out of their way. Rebuilt (and the old one
   // disposed) whenever his city changes, which is at most a few times a day.
-  const kit = { shelves, block, model, sign, glow, customGeo, windows, lantern, antenna, gable, rod, groundSurface, streetLamp, material, unit,
+  const kit = { shelves, block, model, sign, glow, customGeo, windows, lantern, antenna, gable, rod, groundSurface, streetLamp, material, unit, entranceShell, entranceGate,
     own: m => { materials.set(Symbol(), m); return m; } };
   let grown = null;
   function growCity(scene, { districts = [], places = [] } = {}) {
     const before = { m: new Set(materials.values()), g: new Set(geometries), t: new Set(textures) };
     const previous = grown;
+    for(const id of doorways.keys()) if(!Object.hasOwn(landmarks,id)) doorways.delete(id);
     const group = new THREE.Group();
     for (const info of districts) drawDistrict(kit, group, info);
     for (const place of places) rockyBuilding(kit, group, place);
@@ -855,6 +907,7 @@ export function makeArt() {
   }
   function room(place) {
     if (place.theme === 'home') return homeRoom(place);
+    const layout=venueLayout(place);
     const scene = new THREE.Scene();
     light(scene);
     scene.background = new THREE.Color('#222235');
@@ -864,16 +917,25 @@ export function makeArt() {
     lampLight(scene,4.7,2.9,1.8,'#ffd1b3',5.5,8);
     lampLight(scene,-4.7,2.9,1.8,'#a4bbfd',5.5,8);
     block(set,place.walls,0,-.21,0,13.5,.42,9.35);
-    block(set,'#61556d',0,.016,0,12.9,.031,8.85);
-    groundSurface(set,'paving',0,0,12.9,8.85,.04);
-    block(set,'#484059',6.56,1.53,0,.29,3.23,9.16);
-    for(const side of [-1,1]) block(set,'#473c59',side*3.82,1.68,4.55,5.36,3.37,.28);
+    block(set,layout.floor,0,.017,0,12.9,.035,8.85);
+    if(layout.type==='coffee' || layout.type==='market') {
+      for(let row=0;row<8;row++) for(let col=0;col<12;col++) {
+        if((row+col)%2===0) block(set,layout.trim,-5.94+col*1.08,.038,-3.85+row*1.1,1.06,.009,1.08);
+      }
+    } else if(layout.type==='music' || layout.type==='food' || layout.type==='library') {
+      for(let i=0;i<24;i++) block(set,i%2===0 ? layout.floor : layout.wall,0,.034,(i-11.5)*.36,12.68,.012,.35);
+    } else {
+      block(set,layout.trim,0,.036,.05,1.2,.01,7.85);
+      block(set,layout.floor,0,.043,.05,1.08,.012,7.85);
+    }
+    block(set,layout.wall,6.56,1.53,0,.29,3.23,9.16);
+    for(const side of [-1,1]) block(set,layout.wall,side*3.82,1.68,4.55,5.36,3.37,.28);
     for(const side of [-1,1]) {
       block(set,'#6f6881',side*6.38,2.9,0,.08,.37,8.62);
       for(let i=0;i<4;i++) block(set,place.color,side*6.33,2.94,-3+i*2,.08,.10,1.30,true);
     }
-    block(set,'#403651',0,1.98,-4.5,13.4,4.1,.34);
-    block(set,'#473c59',-6.55,1.53,0,.3,3.22,9.17);
+    block(set,layout.wall,0,1.98,-4.5,13.4,4.1,.34);
+    block(set,layout.wall,-6.55,1.53,0,.3,3.22,9.17);
     block(set,'#383345',0,3.54,0,13.3,.20,9.08);
     for(const z of [-2.7,.10,2.94]) {
       block(set,'#48445b',0,3.38,z,12.8,.19,.20);
@@ -885,12 +947,10 @@ export function makeArt() {
     block(set,'#736185',0,4.08,-4.5,13.4,.15,.37);
     block(set,place.color,0,3.34,-4.25,13.05,.05,.09,true);
     block(set,place.color,0,.069,4.62,13.52,.07,.13,true);
-    for (let n=-6;n<=6;n++) block(set,'#74637f',n,.034,0,.025,.01,8.9);
-    for (let n=-4;n<=4;n++) block(set,'#74637f',0,.035,n,12.9,.01,.025);
     sign(set,place.sign,place.suffix,place.color,0,2.54,-4.22,5.3,1.37);
     glow(set,place.color,0,-2.8,10.5,.58,.045);
     block(set,place.color,0,.049,3.92,2,.012,.21,true);
-    const network=place.theme==='network' || place.theme==='science';
+    const network=layout.type==='network' || layout.type==='science';
     for (let i=0;i<4;i++) {
       const x=-4.4+i*2.9;
       block(set,'#332d43',x,.53,-2.48,2.06,1.06,.90);
@@ -904,20 +964,38 @@ export function makeArt() {
         model(set,customGeo(new THREE.CylinderGeometry(.19,.18,.095,9)),'#c6a4ab',[x+.38,1.18,-2.50]);
       }
     }
-    for (const side of [-1,1]) {
-      block(set,place.walls,side*4.6,.67,1.30,2.08,.16,1.4);
-      block(set,'#372d45',side*4.6,.31,1.3,.31,.62,.33);
-      for (const z of [.27,2.29]) {
-        block(set,'#3d314a',side*4.6,.24,z,1.33,.46,.47);
-        block(set,place.color,side*4.6,.48,z,1.38,.085,.42);
+    for(const [kind,x,z,w,d] of layout.furniture) {
+      if(kind==='rack') {
+        for(let level=0;level<3;level++) {
+          const y=.33+level*.48;
+          block(set,layout.trim,x,y,z,w,.075,d);
+          for(let i=0;i<5;i++) block(set,[place.color,'#4b5265','#d9986a'][(i+level)%3],x,y+.18,z-d*.37+i*d*.184,w*.66,.27,.13+i*.024);
+        }
+        continue;
       }
-      block(set,place.walls,side*5.21,1.43,-4.13,1.49,2.77,.51);
-    }
-    if (place.theme==='music') {
-      block(set,'#3a2941',0,.18,-1.05,3.37,.34,1.23);
-      for (const x of [-1.02,1.02]) {
-        block(set,ink,x,.65,-1.18,.58,.65,.5);
-        block(set,place.color,x,.65,-.916,.28,.28,.025,true);
+      if(kind==='stage') {
+        block(set,'#3a2941',x,.18,z,w,.34,d);
+        for(const side of [-1,1]) {
+          block(set,ink,x+side*w*.35,.65,z,.56,.68,.5);
+          block(set,place.color,x+side*w*.35,.65,z+.26,.24,.24,.025,true);
+        }
+        continue;
+      }
+      const top=kind==='exhibit' ? .76 : kind==='counter' ? .97 : kind==='bench' ? .46 : .68;
+      block(set,layout.wall,x,top/2,z,w*.88,top,d*.8);
+      block(set,layout.trim,x,top,z,w,.1,d);
+      if(kind==='terminal') {
+        block(set,ink,x-.31,top+.31,z,.13,.56,d*.85);
+        block(set,place.color,x-.23,top+.32,z,.045,.33,d*.72,true);
+        block(set,'#6a748a',x+.22,top+.09,z,.23,.05,d*.61);
+      } else if(kind==='booth') {
+        for(const side of [-1,1]) block(set,place.walls,x,top+.09,z+side*d*.43,w,.32,.17);
+      } else if(kind==='exhibit') {
+        const sphere=model(set,customGeo(new THREE.IcosahedronGeometry(.35,0)),place.color,[x,top+.43,z]);
+        sphere.rotation.set(.2,.9,.4);
+        block(set,'#6f8197',x,top+.06,z,w*.84,.08,d*.82);
+      } else if(kind==='counter' || kind==='table') {
+        for(const side of [-1,1]) model(set,customGeo(new THREE.CylinderGeometry(.12,.095,.19,8)),place.color,[x+side*w*.31,top+.14,z]);
       }
     }
     bake(set);

@@ -388,26 +388,6 @@ export function stockInterior(shelf, parent, place) {
   }
   if (theme === 'market') marketSides(S);
   cornerShelves(S, themes[wallSets[theme]] ?? themes.parts);
-  if (theme === 'network' || theme === 'science') {
-    // Reading nook benches get a few stacked books.
-    for (const side of [-1, 1]) for (const z of [.27, 2.29]) { across(side * 4.6 - .5, side * 4.6 + .5, 4, (x, i) => S.book(x, .525, z, { w: .2, h: .045, d: .14, color: ['#e63946', '#2a9d8f', '#457b9d', '#e9c46a'][i], lean: 0 })); S.bookRow(side * 4.6 - .5, side * 4.6 + .2, .525, z - .1, { h: .6, d: .1 }); }
-  } else if (theme === 'coffee') {
-    for (const side of [-1, 1]) for (const z of [.27, 2.29]) across(side * 4.6 - .5, side * 4.6 + .5, 5, (x, i) => { for (let k = 0; k < 3; k++) S.cup(x, .525 + k * .026, z, { cell: i % 2 ? 'cupMint' : 'cupSleeve', open: k < 2 }); });
-  } else if (theme === 'food') {
-    for (const side of [-1, 1]) for (const z of [.27, 2.29]) across(side * 4.6 - .5, side * 4.6 + .5, 4, (x, i) => bowl(S, x, .525, z, ['#f8f9fa', '#d9334f'][i % 2], '#e9b44c'));
-  } else if (theme === 'music') {
-    for (const side of [-1, 1]) for (const z of [.27, 2.29]) across(side * 4.6 - .5, side * 4.6 + .5, 5, x => S.pint(x, .525, z, ['#d9871a', '#4a2a14', '#e8c34a'][Math.floor(S.rnd() * 3)]));
-  }
-  if (theme !== 'market') {
-    // Side tables: a dressed top per shop.
-    for (const side of [-1, 1]) {
-      const x = side * 4.6;
-      if (theme === 'coffee') across(x - .7, x + .7, 5, (px, i) => { S.cyl(px, .83, 1.3, .12, .12, .018, '#f8f9fa', { seg: 10 }); S.croissant(px, .85, 1.3); S.cup(px + .1, .76, .95, { cell: 'cupSleeve', open: true }); });
-      else if (theme === 'food') across(x - .7, x + .7, 4, (px, i) => { bowl(S, px, .76, 1.1 + (i % 2) * .4, '#d9334f', '#e9b44c'); });
-      else if (theme === 'music') across(x - .7, x + .7, 5, (px, i) => { S.pint(px, .76, 1.05 + (i % 2) * .4, ['#d9871a', '#4a2a14'][i % 2]); });
-      else { S.bookRow(x - .6, x + .6, .76, 1.0, { h: .7 }); across(x - .5, x + .5, 5, (px, i) => S.book(px, .76, 1.55, { w: .2, h: .045, d: .15, color: ['#e63946', '#2a9d8f', '#457b9d', '#e9c46a', '#9b5de5'][i], lean: 0 })); }
-    }
-  }
   return S.finish(parent);
 }
 
@@ -416,7 +396,7 @@ export function stockMarketFront(shelf, group, place) {
   const [w, d] = place.size;
   const S = shelf.stock(91);
   const front = d / 2;
-  S.glowBox(0, 1.05, front + .075, w - .6, 1.34, .012, '#fff', { cell: 'shopwindow' });
+  for(const side of [-1,1]) S.glowBox(side*(w/4+.43),1.05,front+.075,w/2-1,1.34,.012,'#fff',{cell:'shopwindow'});
   const heap = (maker, step = .1) => (cx, cy, cz) => { for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) maker(cx - .15 + c * step, cy, cz + .08 - r * step); for (let c = 0; c < 3; c++) maker(cx - .1 + c * step, cy + .055, cz); };
   S.crate(1.55, 0, front + .9, .5, .38, heap((x, y, z) => S.apple(x, y, z, S.pick(['#d6364a', '#c42a3a', '#7cc04a']))), { h: .22 });
   S.crate(2.05, 0, front + .9, .5, .38, heap((x, y, z) => S.orange(x, y, z)), { h: .22 });

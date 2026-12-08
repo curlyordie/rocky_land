@@ -27,7 +27,8 @@ export function rockyBuilding(kit, parent, place) {
   if (stage < 4) {
     constructionSite(kit, group, place, w, d, h, stage, seed);
   } else {
-    shapes[place.kind]?.(kit, group, place, w, d, h, seed) ?? shapes.studyhall(kit, group, place, w, d, h, seed);
+    const shape=shapes[place.kind] ?? shapes.studyhall;
+    shape(kit,group,place,w,d,h,seed);
     plaque(kit, group, place, w, d);
     glow(parent, place.color, ...place.stop, 4.6, .36);
   }
@@ -101,17 +102,20 @@ function plaque(kit, group, place, w, d) {
 // Common pieces.
 function body(kit, group, place, w, d, h, seed, { windows = true, trim = true } = {}) {
   const { block } = kit;
-  block(group, place.walls, 0, h / 2 + .24, 0, w, h, d);
+  const facade=new THREE.Group();
+  facade.position.z=d/2;
+  group.add(facade);
+  kit.entranceShell(facade,place.walls,w,d,h,.24);
   block(group, '#27243d', 0, h + .34, 0, w + .2, .2, d + .2);
   if (trim) {
     block(group, place.color, 0, h + .44, d / 2 + .11, w + .2, .06, .06, true);
     block(group, place.color, 0, h + .44, -d / 2 - .11, w + .2, .06, .06, true);
   }
-  if (windows) kit.windows(group, w, d, Math.max(1, Math.min(4, Math.floor(h / 1.2))), place.color, seed);
+  if (windows) kit.windows(group, w, d, Math.max(1, Math.min(4, Math.floor(h / 1.2))), place.color, seed,0);
 }
 function door(kit, group, place, d, width = 1.3) {
   const { block } = kit;
-  block(group, '#1e1d32', 0, .95, d / 2 + .05, width, 1.5, .12);
+  kit.entranceGate(group,place.id,place,d/2,width);
   block(group, place.color, 0, .25, d / 2 + .14, width + .2, .07, .12, true);
   block(group, place.color, -width / 2 - .05, 1.0, d / 2 + .12, .06, 1.5, .08, true);
   block(group, place.color, width / 2 + .05, 1.0, d / 2 + .12, .06, 1.5, .08, true);
@@ -152,7 +156,7 @@ const shapes = {
     const { block, model, customGeo } = kit;
     body(kit, g, p, w, d, h, seed, { windows: false });
     // A big glowing tank for a front wall, with fish.
-    block(g, '#1a4b66', 0, h * .45 + .24, d / 2 + .06, w * .86, h * .62, .1, true);
+    for(const side of [-1,1]) block(g,'#1a4b66',side*(w*.215+.46),h*.45+.24,d/2+.06,w*.43-.92,h*.62,.1,true);
     for (let i = 0; i < 9; i++) {
       const fish = block(g, ['#ffd36b', '#ff7a7a', '#9dff6a', '#ffffff'][i % 4], -w * .36 + noise(seed, i) * w * .72,
         .5 + noise(seed, i + 20) * h * .55, d / 2 + .13, .22, .1, .03, true);
@@ -165,7 +169,7 @@ const shapes = {
   },
   garden(kit, g, p, w, d, h, seed) {
     const { block, model, customGeo } = kit;
-    block(g, p.walls, 0, .55, 0, w, .6, d);
+    for(const side of [-1,1]) block(g,p.walls,side*(w+1.6)/4,.55,0,(w-1.6)/2,.6,d);
     // Glass house: lit pale frame and panes.
     const glass = kit.material('#9fe7c4', true);
     for (const side of [-1, 1]) {
@@ -255,6 +259,7 @@ const shapes = {
       block(g, '#fffbe0', x * w * .42, h + 2.05, z * d * .42, .5, .3, .2, true);
     }
     kit.sign(g, p.sign, p.suffix, p.color, 0, h + .9, d / 2 + .05, Math.min(w - .3, 4.4), .85);
+    door(kit,g,p,d,1.35);
   },
   workshop(kit, g, p, w, d, h, seed) {
     const { block, model, customGeo } = kit;
@@ -265,8 +270,7 @@ const shapes = {
       tooth.rotation.z = .5;
       block(g, p.color, -w / 3 + i * w / 3 + w / 7, h + .7, 0, .05, .7, d - .1, true);
     }
-    block(g, '#5a5570', 0, 1.0, d / 2 + .04, 2, 1.6, .06);
-    for (let y = .3; y < 1.8; y += .2) block(g, '#47435c', 0, y, d / 2 + .08, 2, .03, .02);
+    door(kit,g,p,d,1.65);
     const gear = model(g, customGeo(new THREE.CylinderGeometry(.5, .5, .1, 8)), p.color, [w / 2 - .8, h - .3, d / 2 + .1], [1, 1, 1], true);
     gear.rotation.x = Math.PI / 2;
     frontSign(kit, g, p, w, d, h - .3);

@@ -1,4 +1,15 @@
-import { pathBetween } from './navigation.js';
+import { pathBetween, walkable } from './navigation.js';
+
+export function nearbyPoint(origin, slot, environment, spread = 4) {
+  for(let attempt=0;attempt<10;attempt++) {
+    const seed=(Math.imul(slot ^ Math.imul(attempt+1,0x9e3779b9),0x85ebca6b)>>>0)/4294967296;
+    const angle=seed*Math.PI*2;
+    const radius=spread*(.45+.55*((seed*53)%1));
+    const point=[origin[0]+Math.cos(angle)*radius,origin[1]+Math.sin(angle)*radius];
+    if(walkable(point,environment.bounds,environment.blocks) && pathBetween(origin,point,environment).length) return point;
+  }
+  return origin;
+}
 
 export function timedPath(start, stops, speed, environment) {
   const legs=[];

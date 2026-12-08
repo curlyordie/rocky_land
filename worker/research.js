@@ -7,6 +7,7 @@ import { loadGuidance } from './guidance.js';
 import { scoreLimits, seriesKey, specificity, storySeeds } from './specificity.js';
 import { diveLimits, loadDives } from './deepdive-store.js';
 import { diveVisit } from './deepdive.js';
+import { communityReading, readingKey } from './community-reading.js';
 
 const articles = {
   relay: [['Wireless mesh network','Wireless_mesh_network'], ['Bulletin board system','Bulletin_board_system'], ['Domain Name System','Domain_Name_System']],
@@ -213,6 +214,11 @@ export async function studyVisit(env, topic, plan, request = fetch, seen = []) {
     }
     return {location:plan.location,interest:'art',artStyle:topic.artStyle,findings};
   }
+  if(live && plan.autonomous && topic.kind!=='dive' && mixOf(slot,89)<.49) {
+    const post=await communityReading({interest:plan.interest,slot,request,seen:explored,
+      reserve:provider=>reserveBudget(env.DB,'reading-'+provider,36)});
+    if(post) return {location:plan.location,interest:plan.interest,findings:[post]};
+  }
   let current = topic;
   // A deep dive visit: he goes further into his current fascination, one planned angle after another.
   let diveReport = null;
@@ -337,9 +343,9 @@ export async function studiedSlugs(db, limit = 1500) {
   const slugs = [];
   try {
     const rows = await db.prepare('SELECT url FROM research WHERE fixture=0 ORDER BY slot DESC LIMIT ?').bind(limit).all();
-    for (const row of rows.results ?? []) slugs.push(slugOf(row.url));
+    for (const row of rows.results ?? []) slugs.push(readingKey(row.url));
     const facts = await db.prepare('SELECT url FROM knowledge ORDER BY learned_at DESC LIMIT ?').bind(limit).all();
-    for (const row of facts.results ?? []) slugs.push(slugOf(row.url));
+    for (const row of facts.results ?? []) slugs.push(readingKey(row.url));
   } catch { /* the knowledge table may not exist yet */ }
   return [...new Set(slugs.filter(Boolean))];
 }
