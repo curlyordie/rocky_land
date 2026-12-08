@@ -233,7 +233,7 @@ function pastryCase(S, ux) {
   S.sph(ux + .62, 1.88, -2.52, .026, '#d6364a', { detail: 0 });
   S.box(ux + .62, 1.85, -2.4, .05, .06, .05, '#f6d7e6');
   // Third shelf: boxed pastries.
-  across(ux - .8, ux + .8, 6, (x, i) => S.cerealBox(x, TIER[2] - .1, -2.55, i % 2 ? 'biscuits' : 'treats', { w: .18, h: .16, d: .1 }));
+  across(ux - .8, ux + .8, 6, (x, i) => S.cerealBox(x, TIER[2] - .1, -2.55, i % 2 ? 'biscuits' : 'tea', { w: .18, h: .16, d: .1 }));
   // Glass cover.
   S.glass(ux, 1.7, -2.18, 2.0, 1.06, .012, '#ffe6c2');
   S.glass(ux, 2.2, -2.5, 2.0, .015, .7, '#ffe6c2');
