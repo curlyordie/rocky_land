@@ -304,9 +304,11 @@ export async function pickTopic(db, slot, plan, profile = null) {
   const dive = dives.active && !avoid?.(dives.active.topic + ' ' + (dives.active.description ?? '')) ? dives.active : null;
   const learned=plan.state?.art ?? {};
   const waiting=Object.values(learned).some(study=>!study.practices);
-  const styleId=plan.action==='study' && !asked && !waiting && slot-(plan.state?.lastArtStudy ?? -Infinity)>=9
-    ? Object.keys(artStyles).find(id=>!learned[id] && !avoid?.(artStyles[id].name)
-      && artStyles[id].leads.every(([title])=>!avoid?.(title))) : null;
+  const wantsArt=plan.autonomous ? interest==='art' || (active.includes('sketching') && mixOf(slot,66)<.22) : !waiting;
+  const availableStyles=Object.keys(artStyles).filter(id=>!learned[id] && !avoid?.(artStyles[id].name)
+    && artStyles[id].leads.every(([title])=>!avoid?.(title)));
+  const styleId=plan.action==='study' && !asked && wantsArt && slot-(plan.state?.lastArtStudy ?? -Infinity)>=9
+    ? (plan.autonomous ? oneOf(availableStyles,slot,67) : availableStyles[0]) : null;
   if(styleId) {
     const style=artStyles[styleId];
     plan.interest='art';

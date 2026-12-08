@@ -189,7 +189,8 @@ export async function galleryReport(db, { drawings = 60, tunes = 40 } = {}) {
   for (const row of live.results ?? []) byId.set(row.id, row);
   const list = [...byId.values()].sort((a, b) => b.id - a.id).slice(0, drawings).map(item => ({
     id: item.id, topic: item.topic, interest: item.interest ?? null, caption: item.caption, why: item.why ?? null, createdAt: item.createdAt,
-    study:artStudyFor(item.motif), source:item.source ?? null, ready: rendered.has(item.id), png: `/media/drawings/${item.id}.png`, download: `/media/drawings/${item.id}.png?download=1`
+    painting:item.motif?.startsWith('painting-') ?? false, study:artStudyFor(item.motif), source:item.source ?? null,
+    ready:rendered.has(item.id), png:`/media/drawings/${item.id}.png`, download:`/media/drawings/${item.id}.png?download=1`
   }));
   const done = new Set((mastered.results ?? []).map(row => row.ref));
   const songs = (tuneRows.results ?? []).map(row => ({ ...row, ready: done.has(row.id),

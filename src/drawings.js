@@ -1,9 +1,13 @@
-// Rocky's drawing library. Everything here is procedural line art: no AI calls, no neurons, no network.
-// A drawing is a list of strokes on a 100 x 64 sheet. Each stroke is { c: colour index, w: line weight, p: [[x,y],...] }.
-// Motifs are keyed to topics and interests, so what he draws follows what he has been reading about.
+// A drawing is a list of marks on a 100 x 64 sheet. Each mark has a color index, line weight and points.
+// Marks with f:true are filled shapes. The older line-art motifs are still used by posters and archived sketches.
 
 export const SHEET = { width: 100, height: 64 };
-export const INK = ['#f4f1ea', '#ff754d', '#55edff', '#ffd166', '#a8a3ff', '#70ffc8', '#ff6589', '#242039', '#645479', '#81b2b4', '#f5dcb1'];
+export const INK = ['#f4f1ea', '#ff754d', '#55edff', '#ffd166', '#a8a3ff', '#70ffc8', '#ff6589', '#242039', '#645479', '#81b2b4', '#f5dcb1',
+  '#10192b', '#24304b', '#3e5675', '#678ca1', '#d68676', '#f7ceb1', '#9abcc1',
+  '#211921', '#48313b', '#7c454d', '#bd6d61', '#e6a365', '#ffe8b9', '#a7a2ac',
+  '#152524', '#2b4640', '#456752', '#7a9066', '#d99069', '#eed7a0', '#b0b899',
+  '#231d3a', '#42355e', '#725084', '#a37a9f', '#ed968d', '#fbd9c7', '#87b9c6',
+  '#171b22', '#343a44', '#59616b', '#8d9398', '#c29d82', '#f1ddba', '#afb8ba', '#ad724f'];
 export const GALLERY_LIMIT = 24;
 
 function rng(seed) {
@@ -259,11 +263,19 @@ export function composeDrawing({ topic = '', interest = '', seed = 1, motif = nu
 
 export const strokeCount = strokes => strokes.reduce((n, s) => n + s.p.length, 0);
 export function strokesToSvg(strokes, { background = '#16172b', width = 400 } = {}) {
-  const paths = strokes.map(s => `<path d="M${s.p.map(([x, y]) => `${x} ${y}`).join(' L')}" stroke="${INK[s.c] ?? INK[0]}" stroke-width="${s.w}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
+  const paths = strokes.map(s => {
+    const colour=INK[s.c] ?? INK[0];
+    const coordinates=s.p.map(([x,y])=>`${x} ${y}`).join(' L');
+    return s.f ? `<path d="M${coordinates} Z" fill="${colour}" fill-rule="evenodd"/>` :
+      `<path d="M${coordinates}" stroke="${colour}" stroke-width="${s.w}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+  }).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SHEET.width} ${SHEET.height}" width="${width}"><rect width="100" height="64" fill="${background}"/>${paths}</svg>`;
 }
 export function validStrokes(strokes) {
-  return Array.isArray(strokes) && strokes.length > 0 && strokes.length <= 140 && strokes.every(s => s && Number.isInteger(s.c) && s.c >= 0 && s.c < INK.length && typeof s.w === 'number' && Array.isArray(s.p) && s.p.length >= 2 && s.p.length <= 90 && s.p.every(pt => Array.isArray(pt) && pt.length === 2 && pt.every(Number.isFinite)));
+  return Array.isArray(strokes) && strokes.length > 0 && strokes.length <= 140 && strokes.every(s => s &&
+    Number.isInteger(s.c) && s.c >= 0 && s.c < INK.length && Number.isFinite(s.w) && s.w>=0 && s.w<=16 &&
+    (s.f===undefined || s.f===true) && Array.isArray(s.p) && s.p.length >= (s.f ? 3 : 2) && s.p.length <= 90 &&
+    s.p.every(pt => Array.isArray(pt) && pt.length === 2 && pt.every(n=>Number.isFinite(n) && Math.abs(n)<=200)));
 }
 
 const shapes = {

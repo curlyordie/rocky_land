@@ -6,7 +6,10 @@ import worker from '../worker/index.js';
 import { runTick, SLOT_MS } from '../worker/simulation.js';
 import { beginning, planResident } from '../worker/resident.js';
 import { chooseSubject, drawingStatements, ensureDrawings, listDrawings, makeDrawing } from '../worker/drawings.js';
-import { GALLERY_LIMIT, validStrokes } from '../src/drawings.js';
+import { GALLERY_LIMIT, validStrokes, strokesToSvg } from '../src/drawings.js';
+import { makePainting, validPaintingBrief } from '../worker/paintings.js';
+import { lifeState } from '../worker/life.js';
+import { isPng } from '../src/png.js';
 import { landmarks } from '../src/world-config.js';
 
 const runtime = new Miniflare({
@@ -14,17 +17,17 @@ const runtime = new Miniflare({
   workers: [{ config: {
     name: 'wall-tests', compatibilityDate: '2025-11-01',
     manifest: { mainModule: 'index.js', modules: { 'index.js': { type: 'esm', contents: 'export default {fetch(){return new Response()}}' } } },
-    env: { WALL: { type: 'd1', id: 'WALL' }, EMPTY: { type: 'd1', id: 'EMPTY' } }
+    env: { WALL: { type: 'd1', id: 'WALL' }, EMPTY: { type: 'd1', id: 'EMPTY' }, PAINT: {type:'d1',id:'PAINT'} }
   } }]
 });
-let DB, EMPTY;
+let DB, EMPTY, PAINT;
 before(async () => {
   const sql = (await Promise.all(['0001_world.sql', '0002_chat.sql'].map(file => readFile(new URL('../migrations/' + file, import.meta.url), 'utf8'))))
     .join('\n').split(';').filter(statement => statement.trim());
-  for (const name of ['WALL', 'EMPTY']) {
+  for (const name of ['WALL', 'EMPTY', 'PAINT']) {
     const db = await runtime.getD1Database(name);
     await db.batch(sql.map(statement => db.prepare(statement)));
-    if (name === 'WALL') DB = db; else EMPTY = db;
+    if (name === 'WALL') DB = db; else if (name === 'EMPTY') EMPTY = db; else PAINT=db;
   }
 });
 after(() => runtime.dispose());
@@ -143,4 +146,56 @@ test('practicing different techniques changes the strokes, and revisions keep th
   assert.notDeepEqual(first.strokes,revised.strokes);
   assert.notDeepEqual(first.strokes,geometric.strokes);
   for(const drawing of [first,revised,geometric]) assert.ok(validStrokes(drawing.strokes));
+});
+
+const brief={title:'The Unfinished Arch',intent:'I put the rocks from my reading under Neon Ward’s streetlights.',
+  critique:'The violet shadow needs more air.',scene:'street',subject:'custom',palette:'violet',framing:'wide',
+  marks:'warm:29,50 36,27 46,23 50,28 43,31 39,50',change:'light'};
+
+test('an original silhouette and its critique can carry through a revision',()=>{
+  const slot=180004;
+  const state={...beginning,slot,life:lifeState(null,slot)};
+  assert.equal(validPaintingBrief({...brief,marks:'light:0,0 2,2 4,4'}),null);
+  const first=makePainting(state,{brief:validPaintingBrief(brief)});
+  const life={...state.life,paintings:[first.record]};
+  const follow=makePainting({...state,life,slot:slot+10},
+    {brief:validPaintingBrief({...brief,title:'The Same Arch After Dark',revisit:true,marks:''})});
+  assert.equal(follow.record.revision,2);
+  assert.equal(follow.record.seed,first.record.seed);
+  assert.deepEqual(follow.record.marks,first.record.marks);
+  assert.notEqual(follow.record.palette,first.record.palette,'the saved light critique changes the palette');
+  assert.notDeepEqual(first.drawing.strokes,follow.drawing.strokes);
+  assert.match(strokesToSvg(first.drawing.strokes),/fill-rule="evenodd"/);
+});
+
+test('an autonomous draw visit saves an AI-authored painting and renders it through Studio',async t=>{
+  const day='2026-12-07';
+  const start=Date.parse(day+'T08:00:00Z')/SLOT_MS;
+  const slot=Array.from({length:30},(_,i)=>start+i).find(slot=>planResident(null,slot,{autonomous:true}).action==='draw');
+  assert.ok(slot);
+  t.mock.method(Date,'now',()=>slot*SLOT_MS);
+  const DB={prepare:sql=>PAINT.prepare(sql.replaceAll("'now'", "'2026-12-07 09:00:00'")),batch:PAINT.batch.bind(PAINT)};
+  let calls=0;
+  const AI={run:async(_model,request)=>{
+    calls++;
+    assert.ok(request.response_format.json_schema.properties.marks);
+    assert.ok(request.max_tokens<=220);
+    return {response:brief,usage:{prompt_tokens:400,completion_tokens:104}};
+  }};
+  const env={DB,AI,AI_MODE:'cloudflare',AI_ACCOUNT_POLICY:'dedicated-free-ledger-only'};
+  assert.equal(await runTick(env,slot*SLOT_MS),true);
+  assert.equal(calls,1);
+  const [painting]=await listDrawings(DB);
+  assert.equal(painting.topic,brief.title);
+  assert.equal(painting.caption,brief.critique);
+  assert.ok(painting.strokes.some(mark=>mark.f && mark.p.some(point=>point[0]===46 && point[1]===23)));
+  const saved=JSON.parse(await DB.prepare('SELECT state FROM resident_memory').first('state'));
+  assert.equal(saved.life.paintings[0].critique,brief.critique);
+  assert.equal(saved.life.thought.text,brief.critique);
+  const file=await worker.fetch(new Request('https://x.test/media/drawings/'+painting.id+'.png'),env);
+  assert.equal(file.status,200);
+  assert.ok(isPng(new Uint8Array(await file.arrayBuffer())));
+  const studio=await (await worker.fetch(new Request('https://x.test/api/rocky/gallery'),env)).json();
+  assert.equal(studio.drawings[0].painting,true);
+  assert.equal(studio.drawings[0].why,brief.intent);
 });

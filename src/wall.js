@@ -48,7 +48,7 @@ export function revealStrokes(strokes, progress) {
         left = 0;
       }
     }
-    if (points.length > 1) shown.push({ ...stroke, p: points });
+    if (points.length > 1) shown.push(budget>=need ? stroke : { c:stroke.c, w:stroke.f ? .45 : stroke.w, p:points });
     tip = points[points.length - 1];
     budget = 0;
   }
@@ -59,6 +59,11 @@ export function revealStrokes(strokes, progress) {
 function chalkLine(ctx, stroke, scale, ox, oy, weight) {
   ctx.beginPath();
   stroke.p.forEach(([x, y], i) => (i ? ctx.lineTo(ox + x * scale, oy + y * scale) : ctx.moveTo(ox + x * scale, oy + y * scale)));
+  if(stroke.f) {
+    ctx.fillStyle=INK[stroke.c] ?? INK[0];
+    ctx.fill('evenodd');
+    return;
+  }
   ctx.strokeStyle = INK[stroke.c] ?? INK[0];
   ctx.lineWidth = Math.max(1.2, stroke.w * weight);
   ctx.stroke();
@@ -116,9 +121,11 @@ export function paintBoard(canvas, drawing, progress, { time = 0, waiting = 'Roc
   const oy = (art - SHEET.height * scale) / 2;
   const { strokes, tip } = revealStrokes(drawing.strokes, progress);
   for (const stroke of strokes) {
-    ctx.globalAlpha = .38;
-    chalkLine(ctx, stroke, scale, 0, oy, scale * 1.55);
-    ctx.globalAlpha = .95;
+    if(!stroke.f) {
+      ctx.globalAlpha = .38;
+      chalkLine(ctx, stroke, scale, 0, oy, scale * 1.55);
+    }
+    ctx.globalAlpha = stroke.f ? 1 : .95;
     chalkLine(ctx, stroke, scale, 0, oy, scale * .9);
   }
   ctx.globalAlpha = 1;

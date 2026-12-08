@@ -50,6 +50,6 @@ export const artStyles = {
 };
 
 export function artStudyFor(motif) {
-  const match=/^study-(ukiyo|bauhaus|chiaroscuro|pointillism)-(\d+)$/.exec(motif ?? '');
+  const match=/^(?:study|painting)-(ukiyo|bauhaus|chiaroscuro|pointillism)-(\d+)$/.exec(motif ?? '');
   return match ? {style:artStyles[match[1]].name, revision:Number(match[2])} : null;
 }

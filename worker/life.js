@@ -24,7 +24,8 @@ export function lifeState(previous, slot) {
     free:memory?.free ?? [], favorite:memory?.favorite ?? null, garden:memory?.garden ?? [],
     thought:memory?.thought ?? null, exchange:memory?.exchange ?? null, dog:memory?.dog ?? null,
     asides:memory?.asides ?? [], recentAsides:memory?.recentAsides ?? memory?.asides?.map(aside=>aside.text) ?? [],
-    lastDive:memory?.lastDive, lastVoice:memory?.lastVoice, lastDiary:memory?.lastDiary
+    lastDive:memory?.lastDive, lastVoice:memory?.lastVoice, lastDiary:memory?.lastDiary,
+    paintings:memory?.paintings ?? [], artMemories:memory?.artMemories ?? []
   };
 }
 
@@ -83,7 +84,7 @@ export function chooseFreeLife(state, profile) {
     [null, last.slice(0,2).includes('study') ? 0 : 1.4+life.traits.curiosity/100],
     [quiet, mood==='Sad' ? 5 : mood==='Uneasy' ? 4 : 1.1],
     [together, mood==='Sad' ? 4 : 1+life.traits.empathy/50],
-    [draw, Object.values(state.art ?? {}).some(study=>!study.practices) ? 3.8 : 1.1+life.traits.creativity/80],
+    [draw, 1.1+life.traits.creativity/80],
     [gardening, mood==='Happy' || mood==='Motivated' ? 2.7 : 1.1+life.traits.outdoors/100],
     [option('walkDog','garden','nature',`Taking ${pet.name} out for a walk`,'We followed the long path past the water.'), 1+life.traits.outdoors/50],
     [journal, life.lastDiary==null ? 3.5 : slot-life.lastDiary>=18 ? 3 : .4],
@@ -293,6 +294,10 @@ export function liveVisit(plan, finding, { voice, visitor }={}) {
   life.thought={text:thought,activity:plan.activity,where,at:slot};
   if(action!=='sleep' && action!=='diary') {
     life.journal=[...life.journal,{text:thought,activity:plan.activity,where,slot}].slice(-8);
+  }
+  if(action!=='sleep' && action!=='draw') {
+    const memory={text:thought.slice(0,180),where,location,slot};
+    life.artMemories=[...life.artMemories.filter(item=>item.location!==location || item.text!==memory.text),memory].slice(-12);
   }
   const journalDue=action!=='sleep' && (action==='diary' || (!life.lastDiary && state.visits>=3) ||
     (life.lastDiary && slot-life.lastDiary>=18));

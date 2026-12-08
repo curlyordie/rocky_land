@@ -51,11 +51,39 @@ function palette() {
   return colours;
 }
 
+function fillPolygon(pixels,width,height,stroke,scale) {
+  const points=stroke.p.map(([x,y])=>[x*scale,y*scale]);
+  const rows=points.map(([,y])=>y);
+  const first=Math.max(0,Math.ceil(Math.min(...rows)-.5));
+  const last=Math.min(height,Math.ceil(Math.max(...rows)-.5));
+  const colour=(stroke.c+1)*STEPS;
+  const intersections=[];
+  for(let y=first;y<last;y++) {
+    intersections.length=0;
+    const row=y+.5;
+    for(let i=0,j=points.length-1;i<points.length;j=i++) {
+      const [x0,y0]=points[j], [x1,y1]=points[i];
+      if((y0>row)!==(y1>row)) intersections.push(x0+(x1-x0)*(row-y0)/(y1-y0));
+    }
+    intersections.sort((a,b)=>a-b);
+    for(let i=1;i<intersections.length;i+=2) {
+      const left=Math.max(0,Math.ceil(intersections[i-1]-.5));
+      const right=Math.min(width,Math.ceil(intersections[i]-.5));
+      if(left<right) pixels.fill(colour,y*width+left,y*width+right);
+    }
+  }
+}
+
 export function rasterise(strokes, scale = PNG_SCALE) {
   const width = Math.round(SHEET.width * scale), height = Math.round(SHEET.height * scale);
   const pixels = new Uint8Array(width * height);
   const cover = new Uint8Array(width * height);
+  const layered=strokes.some(stroke=>stroke.f);
   for (const stroke of strokes) {
+    if(stroke.f) {
+      fillPolygon(pixels,width,height,stroke,scale);
+      continue;
+    }
     const radius = Math.max(.6, stroke.w * scale / 2);
     let x0 = width, y0 = height, x1 = 0, y1 = 0;
     // Long lines are cut into short pieces so each piece only touches a small box of pixels.
@@ -95,7 +123,7 @@ export function rasterise(strokes, scale = PNG_SCALE) {
         cover[at] = 0;
         // Later chalk over earlier chalk: only paint if this stroke is at least as strong as what is there.
         const here = pixels[at], hereLevel = here ? (here - 1) % STEPS + 1 : 0;
-        if (level >= hereLevel || !here) pixels[at] = base + level;
+        if (layered || level >= hereLevel || !here) pixels[at] = base + (layered && level<3 && here ? STEPS : level);
       }
     }
   }

@@ -78,11 +78,11 @@ export function StudioView({ projects = [] }) {
         : <div className="empty">He hasn’t composed anything yet. Every few hours, on a free visit, he might.</div>}
       <h2 className="mind-heading"><Palette size={15}/> Drawings <small className="count">{data.totals.drawings} saved as PNG</small></h2>
       {drawings.length ? <div className="drawing-grid">{drawings.map(item => <article className="drawing-card" key={item.id}>
-        <a href={item.png} target="_blank" rel="noopener noreferrer" aria-label={`Open the drawing of ${item.topic}`}>
-          <img src={item.png} width="500" height="320" loading="lazy" decoding="async" alt={`Rocky’s chalk drawing of ${item.topic}`}/></a>
+        <a href={item.png} target="_blank" rel="noopener noreferrer" aria-label={`Open ${item.topic}`}>
+          <img src={item.png} width="500" height="320" loading="lazy" decoding="async" alt={`${item.topic}, artwork by Rocky`}/></a>
         <div className="drawing-info"><div><h3>{item.topic}</h3><p>{item.why ?? item.caption}</p><small>{when(item.createdAt)}</small></div>
           <a className="download" href={item.download} download aria-label={`Download the drawing of ${item.topic} as PNG`} title="Download PNG"><ArrowDownToLine size={19}/></a></div>
-        {item.study && <details className="studio-study"><summary>{item.study.style} · Study {item.study.revision}</summary>
+        {(item.study || item.painting) && <details className="studio-study"><summary>{item.study?.style ?? 'Rocky’s reflection'}</summary>
           <blockquote>{item.caption}</blockquote>
           {item.source && <a href={item.source} target="_blank" rel="noopener noreferrer">What Rocky read</a>}
         </details>}
