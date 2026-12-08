@@ -2,6 +2,8 @@ import { gardenPlots } from './life-world.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { drawDistrict, rockyBuilding } from './city-growth-art.js';
+import { makeShelfKit } from './shelf-art.js';
+import { stockInterior, stockMarketFront } from './shelf-layouts.js';
 import { district, kennel as kennelSpot, landmarks, pet, rocky, wallLayout } from './world-config.js';
 
 const unit = new THREE.BoxGeometry();
@@ -41,6 +43,7 @@ export function makeArt() {
     textures.add(texture);
     return texture;
   };
+  const shelves = makeShelfKit({ useTexture, customGeo, own: m => { materials.set(Symbol(), m); return m; } });
   let glowTexture;
   function glow(parent, color, x, z, radius, opacity = .31, height = .043) {
     if (!glowTexture) {
@@ -403,21 +406,12 @@ export function makeArt() {
         const front = d/2;
         block(group,'#1d2a2c',0,1.05,front+.03,w-.4,1.5,.06);
         block(group,'#3f6f66',0,1.05,front+.065,w-.55,1.36,.02);
-        for (const row of [.55,1.0,1.45]) {
-          for (let i=0;i<7;i++) {
-            if (Math.abs(-1.6+i*.53)<.8) continue;
-            block(group,['#ff7a7a','#ffd36b','#7ad7ff','#b98cff','#9dff6a'][(i+row*10)%5|0],-1.6+i*.53,row,front+.09,.34,.2,.02,true);
-          }
-        }
+        stockMarketFront(shelves,group,place);
         for (let i=0;i<3;i++) {
           const cx=-1.9+i*.38;
           block(group,'#3c4b57',cx,.42,front+1.05,.34,.32,.56);
           block(group,'#9aa7b6',cx,.62,front+.8,.34,.04,.06);
           for (const wz of [-.2,.2]) block(group,ink,cx,.06,front+1.05+wz,.32,.08,.06);
-        }
-        for (const [cx,c] of [[1.55,'#ff6d5e'],[2.0,'#ffd36b'],[1.78,'#9dff6a']]) {
-          block(group,'#7a5a3a',cx,.2,front+.9+(c==='#9dff6a'?.42:0),.4,.3,.38);
-          block(group,c,cx,.37,front+.9+(c==='#9dff6a'?.42:0),.34,.08,.32,true);
         }
         sign(group,'OPEN','24/7',place.color,w/2+.12,h-.9,-.6,1.6,.62,Math.PI/2);
         sign(group,'NIGHT OWL','SUPERMARKET',place.color,-w/2-.12,h-.9,-.6,2.6,.72,-Math.PI/2);
@@ -760,7 +754,7 @@ export function makeArt() {
   }
   // Rocky's own districts and buildings, plus a skyline that steps back out of their way. Rebuilt (and the old one
   // disposed) whenever his city changes, which is at most a few times a day.
-  const kit = { block, model, sign, glow, customGeo, windows, lantern, antenna, gable, rod, groundSurface, streetLamp, material, unit,
+  const kit = { shelves, block, model, sign, glow, customGeo, windows, lantern, antenna, gable, rod, groundSurface, streetLamp, material, unit,
     own: m => { materials.set(Symbol(), m); return m; } };
   let grown = null;
   function growCity(scene, { districts = [], places = [] } = {}) {
@@ -880,13 +874,7 @@ export function makeArt() {
       const x=-4.4+i*2.9;
       block(set,'#332d43',x,.53,-2.48,2.06,1.06,.90);
       block(set,place.walls,x,1.09,-2.48,2.19,.10,1.05);
-      if (place.theme==='market') {
-        for (const [y,c] of [[1.24,'#ff7a7a'],[1.5,'#7ad7ff'],[1.76,'#ffd36b']]) {
-          block(set,'#55606e',x,y-.09,-2.55,2.0,.04,.6);
-          for (let k=0;k<6;k++) block(set,[c,'#9dff6a','#b98cff'][k%3],x-.82+k*.33,y+.02,-2.5,.2,.18,.2,true);
-        }
-        block(set,'#7a8696',x,1.5,-2.86,2.1,.9,.06);
-      } else if (network) {
+      if (network) {
         block(set,'#232438',x,1.47,-2.69,.71,.52,.14);
         block(set,place.color,x,1.48,-2.60,.58,.39,.03,true);
         block(set,'#8f83a6',x,1.14,-2.32,.54,.042,.24);
@@ -903,8 +891,6 @@ export function makeArt() {
         block(set,place.color,side*4.6,.48,z,1.38,.085,.42);
       }
       block(set,place.walls,side*5.21,1.43,-4.13,1.49,2.77,.51);
-      for (let j=0;j<3;j++) for(let i=0;i<4;i++) block(set,windowColors[(i+j)%4],
-        side*5.21-.51+i*.33,.69+j*.74,-3.83,.19,.46,.17);
     }
     if (place.theme==='music') {
       block(set,'#3a2941',0,.18,-1.05,3.37,.34,1.23);
@@ -914,6 +900,7 @@ export function makeArt() {
       }
     }
     bake(set);
+    stockInterior(shelves,scene,place);
     return scene;
   }
   function character(player = false) {
