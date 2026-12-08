@@ -272,8 +272,8 @@ const recipes = {
     ctx.fillStyle = warm(.8, 1, .15); ctx.fillRect(0, 0, s, s);
     blotches(ctx, s, rand, 70, s * .03, s * .13, .96, .66, .28);
     strokes(ctx, s, rand, s * 1.6, { len: [5, 16], width: [2, 6], tone: [.62, 1], alpha: [.05, .13] });
-    speckle(ctx, s, rand, s * 5, [.28, 1], .5, 1.3);
-    for (let i = 0; i < 5; i++) crack(ctx, s, rand, rand() * s, rand() * s, s * .06, .3, .3);
+    speckle(ctx, s, rand, s * 3.5, [.4, 1], .32, 1.2);
+    for (let i = 0; i < 9; i++) crack(ctx, s, rand, rand() * s, rand() * s, s * .07, .28, .4);
     for (let i = 0; i < 16; i++) { ctx.fillStyle = 'rgba(205,215,150,.34)'; ctx.beginPath(); ctx.arc(rand() * s, rand() * s, 2 + rand() * 5, 0, Math.PI * 2); ctx.fill(); }
   },
   stone(ctx, s, rand) {

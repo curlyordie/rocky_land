@@ -11,18 +11,18 @@ import { makeShaper } from './geo.js';
 export const ROCKY_HEIGHT = 1.3;
 const palette = {
   stone: '#aaa59e', stoneDeep: '#7d7a86', stoneWarm: '#c3b8a8', moss: '#7aa653', mossDeep: '#4f7d3b', mossLight: '#a6c86a',
-  lichen: '#cfd59a', blush: '#f2948f', scarf: '#e8683f', scarfDeep: '#c24e2c', eye: '#1c1520', line: '#4a3038', foot: '#8c8893'
+  lichen: '#cfd59a', blush: '#f2948f', scarf: '#e8683f', scarfDeep: '#c24e2c', eye: '#1c1520', line: '#4a3038', foot: '#938c8e'
 };
-const CENTER = [0, .64, 0], RADII = [.52, .55, .47];
+const CENTER = [0, .6, 0], RADII = [.56, .6, .51];
 // Cut planes of the boulder in its unit space: [nx, ny, nz, offset]. The broad front plate carries the face.
 const PLANES = [
-  [0, .1, 1, .93], [-.62, .45, .65, .97], [.6, .5, .62, .96], [0, 1, .05, .9], [-.65, .8, -.1, .95], [.7, .75, 0, .94], [0, .75, -.65, .95],
-  [0, 0, -1, .92], [-.75, 0, -.65, .93], [.7, .1, -.7, .94], [-1, .05, .1, .93], [1, 0, .08, .92], [0, -1, .05, .8], [-.55, -.75, .2, .9], [.6, -.7, -.1, .9], [0, -.65, .75, .9]
+  [0, .1, 1, .86], [-.62, .45, .65, .83], [.6, .5, .62, .82], [0, 1, .05, .81], [-.65, .8, -.1, .83], [.7, .75, 0, .82], [0, .75, -.65, .83],
+  [0, 0, -1, .83], [-.75, 0, -.65, .82], [.7, .1, -.7, .83], [-1, .05, .1, .83], [1, 0, .08, .82], [0, -1, .05, .73], [-.55, -.75, .2, .79], [.6, -.7, -.1, .79], [0, -.65, .75, .81]
 ].map(([x, y, z, o]) => { const l = Math.hypot(x, y, z); return [x / l, y / l, z / l, o]; });
 
 function radial(d) {
   // Smooth minimum of every plane's distance along this direction (and of the bounding ball).
-  const k = 15; let sum = Math.exp(-k * 1.04);
+  const k = 38; let sum = Math.exp(-k * 1.04);
   for (const [nx, ny, nz, o] of PLANES) {
     const dot = d.x * nx + d.y * ny + d.z * nz;
     if (dot > .05) sum += Math.exp(-k * (o / dot));
@@ -31,6 +31,12 @@ function radial(d) {
   // Weathering: slow swell plus finer chips.
   r *= 1 + .022 * Math.sin(d.x * 5.1 + d.y * 3.3 + 1.2) + .018 * Math.sin(d.y * 7.7 - d.z * 4.1 + .4) + .008 * Math.sin(d.x * 19 + d.z * 17 + d.y * 13);
   return r;
+}
+// Which cut plane owns this direction (for painting each facet a slightly different stone tone).
+function facetOf(d) {
+  let best = -1, bestV = 1.04;
+  PLANES.forEach(([nx, ny, nz, o], i) => { const dot = d.x * nx + d.y * ny + d.z * nz; if (dot > .05 && o / dot < bestV) { bestV = o / dot; best = i; } });
+  return best;
 }
 const inside = (x, y, z) => {
   const qx = (x - CENTER[0]) / RADII[0], qy = (y - CENTER[1]) / RADII[1], qz = (z - CENTER[2]) / RADII[2];
@@ -106,7 +112,7 @@ function pebble(sx, sy, sz, seed, detail = 2, chip = .16) {
   }
   geo.deleteAttribute('uv');
   geo.computeVertexNormals();
-  return geo;
+  return weld(geo);
 }
 
 export function makeRocky({ painter, own }) {
@@ -148,6 +154,8 @@ export function makeRocky({ painter, own }) {
     colorize(body, (p, n, out) => {
       const m = vnoise(p.x * 5 + 3, p.y * 5, p.z * 5) * .6 + vnoise(p.x * 13, p.y * 13 + 7, p.z * 13) * .4;
       // Cool, shaded stone low down and on the back; warm, sunned stone up top; faint horizontal strata.
+      const fd = new THREE.Vector3((p.x - CENTER[0]) / RADII[0], (p.y - CENTER[1]) / RADII[1], (p.z - CENTER[2]) / RADII[2]).normalize();
+      const fi = facetOf(fd), fv = fi < 0 ? .5 : hash3(fi * 1.7, 3.1, fi * .37);
       out.copy(stone).lerp(deep, Math.max(0, .55 - p.y) * .55 + Math.max(0, -n.z) * .12 + (m - .5) * .35);
       out.lerp(warm, smooth(.5, 1, n.y) * .35 * m + (Math.sin(p.y * 38 + m * 5) * .5 + .5) * .06);
       // Pale lichen freckles on the shoulders.
@@ -158,6 +166,7 @@ export function makeRocky({ painter, own }) {
       const cap = smooth(edge, edge + .12, n.y);
       tmp.copy(moss).lerp(mossDeep, (1 - m) * .6);
       out.lerp(tmp, cap);
+      out.multiplyScalar(.9 + fv * .2 + (fi === 0 ? .03 : 0));
       // Blush cheeks.
       if (n.z > .35) for (const [bx, by] of blushSpots) out.lerp(blush, Math.exp(-(((p.x - bx) / .09) ** 2 + ((p.y - by) / .065) ** 2)) * .72);
     });
@@ -204,12 +213,12 @@ export function makeRocky({ painter, own }) {
   const mouth = keep(shaper.tube(mouthPoints, t => .0085 * (1 - Math.abs(t * 2 - 1) ** 3 * .45), 6, 24));
   const browLine = side => {
     const pts = [];
-    for (let i = 0; i <= 4; i++) { const t = i / 4, x = side * (.2 + (t - .5) * .13), y = .85 + (t - .5) * side * .018 + Math.sin(t * Math.PI) * .012; const f = front(x, y); pts.push([f.p.x, f.p.y, f.p.z + .004]); }
+    for (let i = 0; i <= 4; i++) { const t = i / 4, x = side * (.2 + (t - .5) * .13), y = .86 + Math.sin(t * Math.PI) * .016; const f = front(x, y); pts.push([f.p.x, f.p.y, f.p.z + .004]); }
     return keep(shaper.tube(pts, () => .0065, 5, 10));
   };
 
   // ---- Limbs. ------------------------------------------------------------------------------------------
-  const hand = side => keep(tint(pebble(.082, .105, .088, side * 5.5 + 2, 2, .3), palette.stone, .15));
+  const hand = side => keep(tint(pebble(.082, .105, .088, side * 5.5 + 2, 2, .3), '#9d9891', .2));
   const footG = side => keep(colorize(pebble(.135, .085, .17, side * 3.1 + 11, 2, .26), (p, n, out) => out.set(palette.foot).multiplyScalar(.82 + .22 * smooth(-.4, .8, n.y))));
 
   // ---- Scarf: a knitted loop round his middle with a tail down the front. ------------------------------
@@ -217,7 +226,7 @@ export function makeRocky({ painter, own }) {
   const ringR = a => { const dx = Math.sin(a), dz = Math.cos(a); return march([0, scarfY, 0], [dx, 0, dz]); };
   const loop = [];
   for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2, r = ringR(a) + .018; loop.push([Math.sin(a) * r, scarfY + Math.cos(a) * .006, Math.cos(a) * r]); }
-  const scarfRing = keep(tint(shaper.tube(loop, () => .058, 12, 80, false, true), palette.scarf, .25));
+  const scarfRing = keep(tint(shaper.tube(loop, () => .047, 12, 80, false, true), palette.scarf, .25));
   const tailPts = [];
   for (let i = 0; i <= 5; i++) {
     const y = scarfY + .02 - i * .045, x = .16 + i * .012;
@@ -243,7 +252,7 @@ export function makeRocky({ painter, own }) {
     for (const [x, y] of [eyeAt, eyeAtR]) {
       const f = faceFrame(x, y);
       const eye = mesh(eyeGeo, mats.eye, headGroup, f.p.x, f.p.y - .64, f.p.z - .3 - .012);
-      eye.quaternion.copy(f.q); eye.scale.set(.062, .082, .034);
+      eye.quaternion.copy(f.q); eye.scale.set(.068, .09, .034);
       eye.userData.blinkScale = eye.scale.clone();
       const big = mesh(shineBig, mats.shine, eye, .3, .36, .86); big.scale.set(.3, .27, .12); big.castShadow = false;
       const small = mesh(shineBig, mats.shine, eye, -.34, -.38, .9); small.scale.set(.14, .12, .08); small.castShadow = false;
