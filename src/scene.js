@@ -195,6 +195,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
   const rockyCam=(new URLSearchParams(window.location.search).get('rockycam') ?? '').split(',').map(Number);
   const rockyCamOn=rockyCam.length===3 && rockyCam.every(Number.isFinite);
   let eyeY=0;
+  let dtFrame=1/60;
   function framing() {
     if(rockyCamOn && !activeRoom) {
       const {x,y,z}=resident.group.position, a=rockyCam[2]*Math.PI/180;
@@ -212,7 +213,14 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     const {x,z}=visitor.group.position;
     const groundY=activeRoom ? 0 : surfaceAt(x,z);
     eyeY=Math.abs(eyeY-groundY)>3 ? groundY : eyeY+(groundY-eyeY)*.25;
-    camera.position.set(x,1.50+eyeY,z);
+    rickyLift+=(rickyLiftWant-rickyLift)*(reduced.matches ? 1 : 1-Math.exp(-3*dtFrame));
+    camera.position.set(x,1.50+eyeY+rickyLift,z);
+    const baseFov=camera.aspect < .85 ? 67 : 59;
+    const wantFov=rickyZoom ? (camera.aspect < .85 ? 46 : 40) : baseFov;
+    if(Math.abs(camera.fov-wantFov)>.05) {
+      camera.fov+=(wantFov-camera.fov)*(reduced.matches ? 1 : 1-Math.exp(-3*dtFrame));
+      camera.updateProjectionMatrix();
+    }
     const flat=Math.cos(pitch);
     target.set(x+Math.sin(yaw)*flat,camera.position.y+Math.sin(pitch),z-Math.cos(yaw)*flat);
     camera.lookAt(target);
@@ -287,89 +295,122 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     followTime=.42;
     playerRoute=pathBetween(from,to);
   }
-  // Find Ricky: walk the visitor to a viewing spot about 3.5 units from the dog and keep him in view.
-  // If Ricky is somewhere the visitor can't stand (asleep in his kennel, out on the rowboat), the ring search
-  // settles on the nearest open spot. If Rocky stands between the spot and Ricky, a spot off to the side is picked.
-  const rickyLos=new THREE.Vector3(), rickyFrom=new THREE.Vector3();
-  let rickySpot=null, rickySpotDog=null;
-  function losBlocked(fromXZ,toWorld) {
-    if(activeRoom) return false;
-    rickyFrom.set(fromXZ[0],1.5+surfaceAt(fromXZ[0],fromXZ[1]),fromXZ[1]);
-    rickyLos.copy(toWorld).sub(rickyFrom);
-    const length=rickyLos.length();
-    hiddenRay.set(rickyFrom,rickyLos.normalize());
-    return colliders.some(([,bounds])=>{
-      const hit=hiddenRay.intersectBox(bounds,rayHit);
-      return hit && hit.distanceTo(rickyFrom)<length-.12;
-    });
+  // Find Ricky: pick a viewing spot around Ricky with a clear line of sight to his chest.
+  // Candidates: 12 yaw angles x 2 distances (3 and 4.5 units) x 2 camera heights (eye level, raised).
+  // Each candidate is raycast against every mesh in the scene (stairs, posts, benches, props, walls, Rocky),
+  // ignoring Ricky himself, the sky and the ground. If every candidate is blocked, fall back to a high overhead angle.
+  const rickyRay=new THREE.Raycaster();
+  const rickyBox=new THREE.Box3(), rickyChest=new THREE.Vector3(), rickyCamPos=new THREE.Vector3(), rickyDir=new THREE.Vector3();
+  const dogWorld=new THREE.Vector3();
+  let rickySpot=null, rickySpotDog=null, rickyLift=0, rickyLiftWant=0, rickyZoom=0;
+  function underNamed(object,names) {
+    for(let node=object; node; node=node.parent) if(names.includes(node.name)) return true;
+    return false;
   }
-  // Rocky is a boulder about 0.6 units wide; if he sits on the line from the spot to Ricky and is nearer the spot, he hides the dog.
-  function rockyHidesDog(from,dogPos) {
-    if(activeRoom || !resident.group.visible) return false;
-    const r=point(resident.group);
-    const vx=dogPos[0]-from[0], vz=dogPos[1]-from[1], len2=vx*vx+vz*vz;
-    if(len2<1e-6) return false;
-    const t=((r[0]-from[0])*vx+(r[1]-from[1])*vz)/len2;
-    if(t<=.05 || t>=.97) return false;
-    return Math.hypot(r[0]-(from[0]+vx*t), r[1]-(from[1]+vz*t)) < .8;
+  function isDogObject(object) {
+    for(let node=object; node; node=node.parent) if(node===dog.group) return true;
+    return false;
+  }
+  function rickyIgnored(object) {
+    if(!object.visible) return true;
+    if(object.isSprite || object.isPoints || object.isLine) return true;
+    if(isDogObject(object)) return true;
+    if(underNamed(object,['sky','ground'])) return true;
+    return false;
+  }
+  function rickyChestPoint() {
+    rickyBox.setFromObject(dog.group);
+    if(rickyBox.isEmpty()) {
+      dog.group.getWorldPosition(dogWorld);
+      rickyChest.copy(dogWorld); rickyChest.y+=.3;
+    } else rickyBox.getCenter(rickyChest);
+    // Before the render lift the dog sits on the flat map; raise him onto the ground like the renderer does.
+    if(scene===city && Math.abs(dog.group.position.y)<1e-6) rickyChest.y+=surfaceAt(rickyChest.x,rickyChest.z);
+    return rickyChest;
+  }
+  function rickyRayHits(from,to) {
+    rickyDir.copy(to).sub(from);
+    const length=rickyDir.length();
+    if(length<1e-4) return [];
+    rickyRay.set(from,rickyDir.normalize());
+    rickyRay.near=0; rickyRay.far=length-.08;
+    const hits=rickyRay.intersectObject(scene,true);
+    return hits.filter(hit=>!rickyIgnored(hit.object));
   }
   function rickyViewSpot(dogPos,from) {
     const env=environment();
-    dog.group.getWorldPosition(dogWorld);
-    const dogAim=new THREE.Vector3(dogWorld.x,dogWorld.y+.3,dogWorld.z);
-    let best=null, bestScore=Infinity;
-    for(const radius of [3.5,3.0,4.1,2.6,4.7]) {
-      for(let i=0;i<20;i++) {
-        const a=i/20*Math.PI*2;
+    const chest=rickyChestPoint().clone();
+    let best=null, bestScore=Infinity, fallback=null, fallbackScore=Infinity;
+    const heights=[1.5,2.6];
+    for(const radius of [3,4.5]) {
+      for(let i=0;i<12;i++) {
+        const a=i/12*Math.PI*2;
         const p=[dogPos[0]+Math.sin(a)*radius,dogPos[1]-Math.cos(a)*radius];
         if(!walkable(p,env.bounds,env.blocks)) continue;
-        let score=distance(from,p)+Math.abs(radius-3.5)*2;
-        if(rockyHidesDog(p,dogPos)) score+=9;
-        if(losBlocked(p,dogAim)) score+=12;
-        if(score<bestScore) {
-          if(distance(from,p)>.08 && !pathBetween(from,p,env).length) continue;
-          bestScore=score; best=p;
+        const reachable=distance(from,p)<.08 || pathBetween(from,p,env).length>0;
+        if(!reachable) continue;
+        const ground=activeRoom ? 0 : surfaceAt(p[0],p[1]);
+        for(const h of heights) {
+          rickyCamPos.set(p[0],ground+h,p[1]);
+          const blocked=rickyRayHits(rickyCamPos,chest).length>0;
+          // Wall or large mesh close behind the camera.
+          rickyDir.copy(rickyCamPos).sub(chest); rickyDir.y=0;
+          const behind=rickyCamPos.clone().add(rickyDir.normalize().multiplyScalar(1.3));
+          const behindHits=rickyRayHits(rickyCamPos,behind).length>0;
+          const viewYaw=angleTo(p,dogPos);
+          const turn=Math.abs(angleDifference(yaw,viewYaw));
+          let score=turn*1.2+Math.abs(radius-3)*.6+(h>2 ? .4 : 0)+distance(from,p)*.08;
+          if(behindHits) score+=4;
+          if(blocked) {
+            if(score<fallbackScore) { fallbackScore=score; fallback={point:p,height:h,blocked:true}; }
+            continue;
+          }
+          if(score<bestScore) { bestScore=score; best={point:p,height:h,blocked:false}; }
         }
       }
     }
-    return best;
+    if(best) return best;
+    // Everything is blocked: look down from above, from the least-bad spot (or straight above a nearby open spot).
+    const base=fallback?.point ?? from;
+    return {point:base,height:5.2,blocked:true,overhead:true};
   }
-  function aimAtRicky(from,to,dt) {
-    face(angleTo(from,to),dt);
-    const eye=camera.position.y;
-    dog.group.getWorldPosition(dogWorld);
-    const aim=dogWorld.y+.45;
-    // Gentle downward tilt: from ~3.5 units away the dog sits in the lower-middle of the frame without diving at the ground.
-    const desired=THREE.MathUtils.clamp(Math.atan2(aim-eye,Math.max(distance(from,to),.6))*.6,-.26,.1);
+  function aimAtRicky(from,dt) {
+    const chest=rickyChestPoint();
+    face(angleTo(from,[chest.x,chest.z]),dt);
+    const camY=(activeRoom ? 0 : eyeY)+1.5+rickyLift;
+    const horiz=Math.max(Math.hypot(chest.x-from[0],chest.z-from[1]),.6);
+    const desired=THREE.MathUtils.clamp(Math.atan2(chest.y-camY,horiz),-.95,.15);
     pitch+=(desired-pitch)*(reduced.matches ? 1 : 1-Math.exp(-4*dt));
   }
-  const dogWorld=new THREE.Vector3();
   function followRicky(dt) {
-    if(follow!=='ricky') { rickySpot=null; return; }
+    if(follow!=='ricky') { rickySpot=null; rickyLiftWant=0; rickyZoom=0; return; }
     if(dog.group.parent!==scene) {
       // Ricky is outdoors while the visitor is inside a building: step outside first.
       if(activeRoom) exit();
       return;
     }
     const from=point(visitor.group);
-    const to=[dog.group.position.x,dog.group.position.z];
+    const chest=rickyChestPoint();
+    const to=[chest.x,chest.z];
     followTime-=dt;
     const dogMoved=!rickySpotDog || distance(rickySpotDog,to)>.7;
-    if(!rickySpot || dogMoved || (followTime<=0 && (rockyHidesDog(from,to) && distance(from,rickySpot)<.6))) {
+    if(!rickySpot || dogMoved) {
       rickySpot=rickyViewSpot(to,from);
       rickySpotDog=[to[0],to[1]];
     }
     if(!rickySpot) return;
-    const arrived=distance(from,rickySpot)<.45;
+    const arrived=distance(from,rickySpot.point)<.45;
     if(arrived) {
       playerRoute=[]; lookAtOnArrival=null;
-      aimAtRicky(from,to,dt);
-      followTime=Math.max(followTime,0);
+      rickyLiftWant=Math.max(0,rickySpot.height-1.5);
+      rickyZoom=1;
+      aimAtRicky(from,dt);
       return;
     }
+    rickyLiftWant=0;
     if(followTime>0 && playerRoute.length) return;
     followTime=.42;
-    playerRoute=pathBetween(from,rickySpot,environment());
+    playerRoute=pathBetween(from,rickySpot.point,environment());
   }
 
   function movePlayer(dt) {
@@ -925,6 +966,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
   function tick(time) {
     const dt=last ? Math.min(.29,(time-last)/1000) : 0;
     last=time;
+    dtFrame=dt||1/60;
     elapsed+=dt;
     city.userData.waterClock.value=elapsed;
     movePlayer(dt);

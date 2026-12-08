@@ -125,6 +125,7 @@ function waterMaterial(kit) {
 export function drawLand(kit, set, scene) {
   const { model, props, material, customGeo, own } = kit;
   const ground = new THREE.Group();
+  ground.name = 'ground';
   set.add(ground);
   ground.add(terrainMesh(kit));
   // Everything planted on the ground goes in a group lifted to the ground height there.

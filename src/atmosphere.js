@@ -149,6 +149,7 @@ export function createAtmosphere({ scene, renderer, search = '', mobile = false 
   const sky = new THREE.Mesh(new THREE.SphereGeometry(90, 32, 16),
     new THREE.ShaderMaterial({ uniforms, vertexShader: skyVertex, fragmentShader: skyFragment, side: THREE.BackSide, depthWrite: false }));
   sky.frustumCulled = false;
+  sky.name = 'sky';
   sky.renderOrder = -10;
   scene.add(sky);
   scene.background = null;
