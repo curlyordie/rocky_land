@@ -55,6 +55,28 @@ if (view === 'rocky') {
   camera.position.set(Math.sin(yaw) * dist, h + .35, Math.cos(yaw) * dist);
   camera.lookAt(0, Number(params.get('look') ?? .7), 0);
 }
+if (view === 'dog') {
+  const loader = new (await import('three/addons/loaders/GLTFLoader.js')).GLTFLoader();
+  loader.loadAsync(params.get('src') ?? '/assets/v2/ricky-dog.gltf').then(gltf => {
+    const obj = gltf.scene;
+    const box = new THREE.Box3().setFromObject(obj);
+    const size = box.getSize(new THREE.Vector3());
+    const sc = 1.2 / Math.max(size.x, size.y, size.z);
+    obj.scale.setScalar(sc); obj.position.y = -box.min.y * sc;
+    if (params.get('ry')) obj.rotation.y = Number(params.get('ry'));
+    obj.traverse(o => { if (o.isMesh) { o.castShadow = true; console.log('mesh', o.name, o.isSkinnedMesh); } });
+    const mixer = new THREE.AnimationMixer(obj);
+    const clip = THREE.AnimationClip.findByName(gltf.animations, params.get('anim') ?? 'Idle');
+    if (clip) mixer.clipAction(clip).play();
+    scene.add(obj);
+    const d = Number(params.get('dist') ?? 2.4), yaw = Number(params.get('yaw') ?? .9);
+    camera.position.set(Math.sin(yaw) * d, .8, Math.cos(yaw) * d); camera.lookAt(0, .35, 0);
+    let last = performance.now();
+    const tick = () => { const now = performance.now(); mixer.update((now - last) / 1000); last = now; requestAnimationFrame(tick); };
+    tick();
+    window.__labReady = true;
+  });
+}
 if (view === 'kit' || view === 'asset') {
   const only = params.get('name');
   loadKit({ painter }).then(kit => {
