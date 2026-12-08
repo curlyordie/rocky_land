@@ -4,7 +4,9 @@ import { Miniflare } from 'miniflare';
 import { choosePlan, districtInfo, growth, kindForCandidate, maxPlots, nextPlot, openDistricts, placeFor, plotInfo, progressOf } from '../src/rocky-city.js';
 import { candidatesFrom, cityLine, cityStep, loadBuildings, publicCity, visitable } from '../worker/city.js';
 import { planResident } from '../worker/resident.js';
-import { walkable, pathBetween, setCityLayout, cityLayout } from '../src/navigation.js';
+import { walkable, pathBetween, setCityLayout, cityLayout, footprint } from '../src/navigation.js';
+import { landmarks } from '../src/world-config.js';
+import { cottages, heightAt, waterDistance } from '../src/world-map.js';
 
 const runtime = new Miniflare({ cf: false, enableDevRegistry: false, telemetry: { enabled: false }, workers: [{ config: {
   name: 'city-tests', compatibilityDate: '2025-11-01',
@@ -58,6 +60,23 @@ test('plots fill a district before opening the next, all inside their district a
   assert.equal(districtInfo(3).arm, 'south');
 });
 
+test('every plot sits on level dry ground, clear of landmarks, cottages, water and the other plots', () => {
+  const boxes = [...Object.values(landmarks).filter(place => !place.outdoor).map(footprint), ...cottages.map(footprint)];
+  const placed = [];
+  for (let plot = 0; plot < maxPlots; plot++) {
+    const place = placeFor({ id: plot, plot, kind: 'museum', name: 'The Test Museum', sign: 'TEST', suffix: 'MUSEUM', reason: 'x' });
+    const box = footprint(place);
+    const [l, t, r, b] = box;
+    for (const [x, z] of [[l, t], [r, t], [l, b], [r, b], place.center]) {
+      assert.ok(Math.abs(heightAt(x, z)) < .05, `plot ${plot} is level at ${x},${z}: ${heightAt(x, z)}`);
+      assert.ok(waterDistance([x, z]) > 1, `plot ${plot} is dry`);
+    }
+    const hit = [...boxes, ...placed].find(([l2, t2, r2, b2]) => l < r2 && r > l2 && t < b2 && b > t2);
+    assert.ok(!hit, `plot ${plot} overlaps ${hit}`);
+    placed.push(box);
+  }
+});
+
 test('construction progresses through stages and finishes', () => {
   const b = { started_slot: 100, build_ticks: 40, completed_slot: null };
   assert.deepEqual(progressOf(b, 100), { progress: 0, stage: 0 });
@@ -74,10 +93,12 @@ test('a visitor and Rocky can walk from the ward into an opened district and up 
   const route = pathBetween([0, 0], building.stop);
   assert.ok(route.length > 0);
   assert.deepEqual(route.at(-1), building.stop);
-  // Outside every area is still off limits.
-  assert.ok(!walkable([30, 12.5], bounds, blocks));
+  // Off the edge of the map, and in the river, are still off limits.
+  assert.ok(!walkable([75, 0], bounds, blocks));
+  assert.ok(!walkable([31, 12.5], bounds, blocks));
+  // Before the building goes up, its plot is just open ground.
   setCityLayout({ districts: [], places: [] });
-  assert.ok(!walkable(building.stop, cityLayout().bounds, cityLayout().blocks));
+  assert.ok(walkable(building.center, cityLayout().bounds, cityLayout().blocks));
 });
 
 test('ticks plan, break ground (paced) and finish buildings, with no AI', async () => {

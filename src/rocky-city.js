@@ -1,5 +1,6 @@
 // Rocky's own city. Shared by the Worker (deciding what to build) and the browser (drawing it).
 // Everything here is pure and deterministic: no AI calls, no randomness that isn't seeded.
+import { districtGeometry } from './world-map.js';
 
 // ---- Pacing and caps --------------------------------------------------------------------------
 export const growth = Object.freeze({
@@ -25,13 +26,6 @@ export const growth = Object.freeze({
 // South comes last: the Chalk Wall stands across the south road, so that arm is the last one he opens.
 export const arms = ['east', 'west', 'north', 'south'];
 export const maxPlots = growth.plotsPerDistrict * arms.length * growth.rings;
-const core = { x: 19.5, z: 12.8 };
-const armVector = { east: [1, 0], west: [-1, 0], south: [0, 1], north: [0, -1] };
-const district = { length: 22, halfWidth: 11, overlap: 2, road: 2.4 };
-const districtNames = {
-  east: ['Eastside', 'Far East End'], west: ['Westgate', 'Old West Reach'],
-  south: ['Southbank', 'Low South'], north: ['North Rise', 'High North']
-};
 
 // ---- Building templates -----------------------------------------------------------------------
 // Each kind is a low-poly shape the browser knows how to draw. match tests the interest key, its label,
@@ -112,38 +106,19 @@ export function nameFor(kind, titles = [], seed = 0) {
 
 // ---- Plots and districts ----------------------------------------------------------------------
 // Plot i: district floor(i/6); districts go east, west, north, south, then a second ring further out.
+// The streets themselves are planned in world-map.js (on land the terrain keeps flat), so the browser,
+// the Worker and the tests all agree where each plot is.
 export function districtInfo(index) {
-  const arm = arms[index % arms.length];
-  const ring = Math.floor(index / arms.length);
-  const [ax, az] = armVector[arm];
-  const start = (ax ? core.x : core.z) + ring * district.length;
-  const end = start + district.length;
-  // Rectangle in world coordinates [left, top, right, bottom], overlapping the previous area so the seam is walkable.
-  const near = start - district.overlap;
-  const rect = ax
-    ? [ax > 0 ? near : -end, -district.halfWidth, ax > 0 ? end : -near, district.halfWidth]
-    : [-district.halfWidth, az > 0 ? near : -end, district.halfWidth, az > 0 ? end : -near];
-  const roadRect = ax
-    ? [ax > 0 ? start - .5 : -end, -district.road, ax > 0 ? end : -start + .5, district.road]
-    : [-district.road, az > 0 ? start - .5 : -end, district.road, az > 0 ? end : -start + .5];
-  const lanes = [];
-  for (let along = start - 1; along <= end - .8; along += 3.6) lanes.push(ax ? [ax * along, 0] : [0, az * along]);
-  return { index, arm, ring, name: districtNames[arm][ring] ?? `${arm} ${ring + 1}`, rect, roadRect, lanes, start, end, axis: [ax, az] };
+  const d = districtGeometry(index);
+  if (!d) return null;
+  return { index, arm: d.arm, ring: d.ring, name: d.name, rect: d.rect, roadRect: d.roadRect, lanes: d.lanes,
+    start: d.start, end: d.end, axis: d.dir, plots: d.plots };
 }
 
 export function plotInfo(plot) {
-  const districtIndex = Math.floor(plot / growth.plotsPerDistrict);
-  const local = plot % growth.plotsPerDistrict;
-  const d = districtInfo(districtIndex);
-  const column = Math.floor(local / 2);
-  const side = local % 2 ? 1 : -1;
-  const along = d.start + 4.2 + column * 7;
-  const across = side * 7.3;
-  const [ax, az] = d.axis;
-  const center = ax ? [ax * along, across] : [across, az * along];
-  // The building faces the road down the middle of its district.
-  const front = ax ? [0, -side] : [-side, 0];
-  return { plot, district: d, center, front, side };
+  const d = districtInfo(Math.floor(plot / growth.plotsPerDistrict));
+  const { center, front, side } = d.plots[plot % growth.plotsPerDistrict];
+  return { plot, district: d, center: [...center], front: [...front], side };
 }
 
 // World-space footprint, door and stand-in-front point for a building on a plot.

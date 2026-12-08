@@ -56,3 +56,30 @@ test('Rocky’s House is enterable and the bedtime walk is a real path', () => {
   assert.equal(advanceBedtime('waking', { sleepy: false, arrived: true }), 'collecting');
   assert.equal(advanceBedtime('collecting', { sleepy: false, waited: 2 }), 'awake');
 });
+
+test('walks cross water only on bridges and the pier, and never climb a cliff', async () => {
+  const { inWater, onDeck, surfaceAt } = await import('../src/world-map.js');
+  const pairs = [[landmarks.home.stop, landmarks.lookout.stop], [landmarks.home.stop, landmarks.lake.stop],
+    [landmarks.diner.stop, landmarks.lookout.stop], [landmarks.wall.stop, landmarks.lake.stop], [district.spawn, [36, 28]]];
+  for (const [from, to] of pairs) {
+    const route = pathBetween(from, to);
+    assert.ok(route.length, `route ${from} -> ${to}`);
+    let [x, z] = from;
+    for (const [nx, nz] of route) {
+      const steps = Math.ceil(Math.hypot(nx - x, nz - z) / .2);
+      for (let i = 1; i <= steps; i++) {
+        const px = x + (nx - x) * i / steps, pz = z + (nz - z) * i / steps;
+        assert.ok(!inWater([px, pz]) || onDeck([px, pz]), `dry at ${px.toFixed(1)},${pz.toFixed(1)}`);
+        const rise = Math.abs(surfaceAt(px, pz) - surfaceAt(px - (nx - x) / steps, pz - (nz - z) / steps));
+        assert.ok(rise < .3, `gentle at ${px.toFixed(1)},${pz.toFixed(1)} (${rise.toFixed(2)})`);
+      }
+      [x, z] = [nx, nz];
+    }
+  }
+});
+
+test('the lookout bench sits up the hill, with a view and a walkable stop', async () => {
+  const { heightAt, lookout } = await import('../src/world-map.js');
+  assert.ok(heightAt(...lookout.bench) > 5);
+  assert.ok(walkable(landmarks.lookout.stop, cityLayout().bounds, cityBlocks));
+});

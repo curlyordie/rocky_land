@@ -78,6 +78,8 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   const [initialX,initialZ]=(placeOf(location) ?? landmarks.relay).stop;
   resident.group.position.set(initialX,.10,initialZ);
   let terrain=null;
+  // The town's walking grid takes a moment to build; do it just after the first frame is on screen rather than before.
+  requestAnimationFrame(()=>setTimeout(()=>(window.requestIdleCallback ?? (f=>setTimeout(f,30)))(()=>cityLayout().grid,{timeout:1500}),0));
   city.traverse(obj=>{ if(obj.userData.terrain) terrain=obj; });
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const dog=createDog(art,reduced,{onReaction:text=>onDog?.(text)});

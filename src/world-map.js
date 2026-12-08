@@ -263,6 +263,14 @@ function flatness(x, z) {
     const { distance } = nearestOnLine(road.line, p);
     f = Math.max(f, 1 - smooth((distance - road.width / 2 - .6) / 3.4));
   }
+  // Bridge approaches are levelled with the deck, so a footbridge never ends in a step.
+  for (const deck of decks) {
+    if (f >= 1) break;
+    const dx = x - deck.center[0], dz = z - deck.center[1];
+    const along = Math.abs(dx * deck.dir[0] + dz * deck.dir[1]) - deck.length / 2, across = Math.abs(-dx * deck.dir[1] + dz * deck.dir[0]) - deck.width / 2;
+    if (along > 6 || across > 6) continue;
+    f = Math.max(f, 1 - smooth((Math.hypot(Math.max(along + 1.2, 0), Math.max(across, 0)) - .2) / 3.4));
+  }
   return f;
 }
 // Water carving: returns the lowest the ground may be here (Infinity when no water is near).
