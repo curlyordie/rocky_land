@@ -136,17 +136,33 @@ function reaction(finding, interest, state) {
 
 function researchOpinion(state,interest,finding,feel,voice) {
   const evidence=(feel.title+' '+finding.observation).toLowerCase();
-  const previous=state.life.opinions.find(item=>item.interest===interest);
+  const used=new Set(state.life.opinions.map(item=>item.text));
   const ideas=[
     [/repair|repairing|repairable|maintenance|broken|tinkering/, 'I’m starting to like things I can fix myself. It’s harder to get attached to something sealed shut.', 'try'],
     [/steam|roast|brew|ferment|ingredient|broth/, 'I’d change one thing and taste it again. My tongue doesn’t care how good the theory sounds.', 'try'],
     [/sketch|paint|composition|contrast|pigment|shadow/, 'I could try leaving more of the page alone. I tend to cover the best bit because it looks unfinished.', 'try'],
+    [/theremin/, 'Playing with nothing under your hands sounds impossible. I’d like to know how long it takes before you can hit the same note twice.', 'try'],
     [/record|melody|rhythm|tune|guitar|music/, 'It makes me want to play something with a bit of room in it. I keep filling the silence before I hear it.', 'try'],
+    [/braille|sensory|sign language/, 'I keep assuming everyone gets the same information from a room. I wonder how much of this one I’d miss if I had to read it by touch.', 'try'],
+    [/petra|carved into|rock-cut|ancient city/, 'I got hung up on the stone at first. Then I started wondering where they got their water.', 'curious'],
+    [/crispr|gene editing/, 'I want to know how they tell whether a small change caused the whole effect. That’s the part I’d have trouble believing straight away.', 'doubt'],
     [/river|lake|plant|bird|wildlife|ecosystem|species/, 'I want to take Ricky out and pay attention for once. There’s a lot going on at knee height.', 'try'],
     [/founder|profit|price|marketing|productivity|inspirational|advertis/, 'I keep looking for who gets something out of this. The pitch usually leaves that part until last.', 'doubt'],
     [/city|district|road|building|street|architecture|island/, 'Now I want to look at the ward from the back streets. You get a different idea of who a place was built for.', 'try']
   ];
-  const matched=ideas.find(([pattern,text])=>pattern.test(evidence) && text!==previous?.text);
+  const matched=ideas.find(([pattern,text])=>pattern.test(evidence) && !used.has(text));
+  const angle={
+    history:'I want to know who kept the record. That changes whose version I’m hearing.',
+    science:'I want to know where the result stops holding up. That would tell me more than another clean example.',
+    language:'I’m checking what happens when ordinary people use it. The tidy definition only gets me so far.',
+    places:'I’d look at where people actually spend time there. The landmark can wait.',
+    art:'I’d like to see what someone tried before the piece worked. The finished version makes it look too easy.',
+    coffee:'I’d try it once and compare the taste. The fancy kit can wait.',
+    nature:'I’d watch for a while before trusting the neat explanation. Most things I see by the lake take a minute to show themselves.',
+    tech:'I want to find the cheap version someone built that still works. That’s usually where the clever bit is.',
+    music:'I want to hear someone do it live. A clean recording can hide half the work.',
+    people:'I’d like to know what they did on an ordinary day. That’s usually the part the profile skips.'
+  }[interest];
   const community=finding.mode==='community';
   const ordinary=community ? ['One person’s experience. I like hearing how it actually went for them.',
     'I’d want to see whether the same thing happens for someone else.'] :
@@ -155,7 +171,10 @@ function researchOpinion(state,interest,finding,feel,voice) {
       'I thought I was done with this subject. Turns out I’d been paying attention to the wrong bit.'];
   const heavy=feel.kind==='Sad' ? pick(['Damn. I had to put that down for a minute.',
     'I keep coming back to the part about what was lost. I could do with some quiet.'],state.slot,296) : null;
-  const response=voice?.thought || heavy || matched?.[1] || pick(ordinary.filter(text=>text!==previous?.text),state.slot,295);
+  const model=voice?.thought && !/^(?:(?:it|that)[’']s fascinating|how fascinating|in today[’']s world|what a fascinating|that’s incredibly interesting)/i.test(voice.thought)
+    ? voice.thought : null;
+  const options=[model,heavy,matched?.[1],angle,pick(ordinary,state.slot,295),...ordinary];
+  const response=options.find(text=>text && !used.has(text)) ?? `I’d sit with “${feel.title}” a little longer. ${angle ?? 'There’s something I still want to check for myself.'}`;
   return {interest,title:feel.title,url:finding.url,text:response,stance:voice?.stance ?? matched?.[2] ?? (community ? 'doubt' : 'curious'),at:state.slot};
 }
 

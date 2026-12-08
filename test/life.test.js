@@ -81,3 +81,21 @@ test('Ricky remembers what he found on his own and sometimes chooses to let Rock
   assert.ok(Object.values(state.life.dog.familiarity).some(count=>count>2));
   assert.ok(state.life.dog.learned.some(item=>item.text.includes('Ricky')));
 });
+
+test('Rocky keeps a distinct takeaway for each subject even when a proposed reply repeats',()=>{
+  let state=baseline;
+  const repeated='That’s fascinating.';
+  for(const [i,interest] of ['science','history','music'].entries()) {
+    const plan=planResident(state,baseline.slot+i+1,{autonomous:true});
+    const finding={title:['Parallax','Petra','Theremin'][i],source:'Article',
+      observation:'Shapes that were common at the time are now considered unusual.',url:'https://en.wikipedia.org/wiki/'+interest};
+    Object.assign(plan,{action:'study',activity:'Reading',location:'relay',interest,free:null});
+    remember(plan,finding,{findings:[finding]});
+    liveVisit(plan,finding,{voice:{thought:repeated}});
+    state=plan.state;
+    assert.equal(state.session.view,state.life.thought.text);
+  }
+  const opinions=state.life.opinions.map(item=>item.text);
+  assert.equal(new Set(opinions).size,3);
+  assert.ok(!opinions.includes(repeated));
+});
