@@ -229,10 +229,11 @@ test('confirmed policy records valid provider usage and dispatches the bounded a
 });
 
 test('Rocky can keep an original thought and a future impulse within his existing AI budget', async t => {
-  const now=Date.parse('2026-12-08T12:00:00Z');
+  // 13:00 is a free-time visit he voices himself (12:00 is now one of his learning sessions, which uses its own budget slice).
+  const now=Date.parse('2026-12-08T13:00:00Z');
   t.mock.method(Date,'now',()=>now);
   const db=databases.AUTONOMY;
-  const DB={...withDatabaseClock(db,'2026-12-08 12:00:00'),batch:db.batch.bind(db)};
+  const DB={...withDatabaseClock(db,'2026-12-08 13:00:00'),batch:db.batch.bind(db)};
   let prompted=false;
   const AI={run:async (_,request)=>{
     prompted=true;

@@ -3,7 +3,7 @@ import { ArrowDownToLine, ArrowUpRight, BookOpen, FlaskConical, Footprints, Musi
 import { artStyles } from './art-studies.js';
 import { cityLocation, landmarks } from './world-config.js';
 
-const labels = { row:'Rowing trip', learn: 'Research visit', life: 'Daily life', walk: 'Walk', diary: 'Diary entry', research: 'Research note', art: 'Illustration', midi: 'MIDI composition', score: 'Melody score' };
+const labels = { row:'Rowing trip', learn: 'Learning', life: 'Daily life', walk: 'Walk', diary: 'Diary entry', research: 'Research note', art: 'Illustration', midi: 'MIDI composition', score: 'Melody score' };
 const formatLabels = { svg: 'SVG illustration', mid: 'MIDI composition', js: 'JavaScript score' };
 const date = value => new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 const clock = value => new Date(value).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });

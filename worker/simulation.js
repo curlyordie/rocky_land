@@ -8,6 +8,8 @@ import { operator } from './operator.js';
 import { pickTopic, studyVisit } from './research.js';
 import { diveAfterVisit } from './deepdive.js';
 import { rickyChatStep } from './ricky-chat.js';
+import { afterLearning, learningSession, planLearning } from './learning.js';
+import { lessonThought } from './learning-core.js';
 import { settleGuidance } from './guidance.js';
 import { ensureKnowledge, researchStatements } from './memory.js';
 import { chooseSubject, drawingStatements, ensureDrawings, makeDrawing, recentDrawings, recentReading } from './drawings.js';
@@ -174,6 +176,16 @@ export async function runTick(env, timestamp) {
   const plan = planResident(previous,tick.slot,{night:isNight(tick.slot*SLOT_MS),feeds,autonomous,profile,affinity:affinity(autonomous && profile ? {...profile,guidance:null} : profile),built:visitable(buildings,tick.slot)});
   if(autonomous) plan.depth=1+Number(tick.slot%3===0);
   plan.deep = (profile?.interests.find(item=>item.id===plan.interest)?.score ?? 0) >= 3;
+  // A learning session: he picks the question from his own notebook and life, and the place to think it through.
+  let learning = null;
+  if (autonomous && plan.free?.learn) {
+    learning = await planLearning(db,{slot:tick.slot,previous,profile,life:plan.state.life}).catch(error=>{ console.warn('Learning plan skipped',error?.message); return null; });
+    if (learning) {
+      const area = selectable.includes(learning.pick.area) ? learning.pick.area : plan.interest;
+      plan.free = {...plan.free,location:learning.location,interest:area,activity:learning.activity,thought:learning.pick.reason};
+      Object.assign(plan,{location:learning.location,interest:area,activity:learning.activity,want:learning.activity,place:null});
+    } else plan.free = null; // nothing to plan from: an ordinary reading visit instead
+  }
   tick.location = plan.location;
   const claim = await db.prepare(
     "INSERT INTO ticks (slot, location, created_at) SELECT ?, ?, ? " +
@@ -182,7 +194,7 @@ export async function runTick(env, timestamp) {
   if (!claim) return false;
 
   const onBreak=['sleep','row','pet','treat'].includes(plan.action);
-  const studies = plan.action==='study' || (!autonomous && env.AI_MODE==='mock' && !onBreak);
+  const studies = (plan.action==='study' && !learning) || (!autonomous && env.AI_MODE==='mock' && !onBreak);
   let session = null, topicKind = 'curated', picked = null, diveRead = false;
   plan.now = timestamp;
   if (studies) try {
@@ -202,6 +214,13 @@ export async function runTick(env, timestamp) {
     console.warn('Rocky continued after a research failure',error?.name);
     session=null;
   }
+  let lessonRun = null;
+  if (learning) try {
+    lessonRun = await learningSession(env,{slot:tick.slot,plan,learning,life:plan.state.life});
+    plan.free = {...plan.free,thought:lessonThought(learning.pick,lessonRun.lesson)};
+  } catch(error) {
+    console.warn('Learning session failed',error?.message);
+  }
   const fact = session?.findings[0] ?? null;
   const evidence = session?.findings.find(item=>!item.fixture) ?? fact;
   const resident = remember(plan,evidence,session);
@@ -212,6 +231,19 @@ export async function runTick(env, timestamp) {
     resident.art={...resident.art,[session.artStyle]:{source:fact.url,practices:0}};
     resident.view=artStyles[session.artStyle].exercise;
     resident.session.view=resident.view;
+  }
+  if (lessonRun) {
+    const { pick, lesson, source, topic } = lessonRun;
+    const life = resident.life;
+    life.traits = lessonRun.traits;
+    life.learnNudges = lessonRun.nudges;
+    life.lastLearn = tick.slot;
+    life.lesson = {topic:pick.label,title:pick.title,summary:lesson.summary,question:pick.question,next:lesson.next,url:source.url,kind:pick.kind,depth:topic.depth,at:tick.slot};
+    life.mood = {kind:'Curious',strength:lesson.confidence>.6 ? 44 : 34,reason:`${pick.question} ${lesson.summary}`.slice(0,240),source:source.url,at:tick.slot};
+    if (source.url && (topic.depth>=2 || !life.favorite)) life.favorite = {title:pick.title,url:source.url};
+    if (selectable.includes(pick.area)) resident.interests[pick.area] = Math.min(30,(resident.interests[pick.area] ?? 0)+1);
+    resident.experience = {...resident.experience,learning:{topic:pick.label,question:pick.question,kind:pick.kind}};
+    if (lesson.next) resident.want = `Find out: ${lesson.next}`;
   }
   const artVisit=autonomous && plan.action==='draw';
   const drawingReady=plan.action==='draw' && await ensureDrawings(db);
@@ -260,7 +292,7 @@ export async function runTick(env, timestamp) {
     if(autonomous && !tune) resident.view='I knocked a few ideas together on the bench. I’m still finding the one worth keeping.';
     if (tune) resident.experience = { ...resident.experience, composing:{ title:tune.title, interest:tune.interest, mood:tune.mood } };
   }
-  const voice=artVisit ? artVoice : autonomous && !onBreak ? await decide(env,tick,resident,session,true,visitor) : null;
+  const voice=artVisit ? artVoice : autonomous && !onBreak && !lessonRun ? await decide(env,tick,resident,session,true,visitor) : null;
   const decision=autonomous || onBreak ? null : await decide(env,tick,resident,session);
   if (decision?.reflection && !drawing && !session?.artStyle) {
     resident.view=decision.reflection;
@@ -287,7 +319,7 @@ export async function runTick(env, timestamp) {
   if(autonomous && resident.life.thought) resident.view=resident.life.thought.text;
   let kind = plan.action==='study' ? 'learn' : plan.action==='row' ? 'row' : 'life';
   const where = landmarks[tick.location]?.name ?? placeName(tick.location,buildings) ?? 'Neon Ward';
-  let sentence = plan.action==='study' ? 'Studying at ' + where + '. ' + (autonomous ? resident.view : fact?.observation ?? resident.view) : plan.activity + '. ' + resident.view;
+  let sentence = lessonRun ? `${plan.activity} at ${where}. ${resident.view}` : plan.action==='study' ? 'Studying at ' + where + '. ' + (autonomous ? resident.view : fact?.observation ?? resident.view) : plan.activity + '. ' + resident.view;
   const changes = [];
   const add = (sql,...values) => changes.push(db.prepare(sql).bind(tick.slot,...values));
   if (workshop) changes.push(workshop.statement);
@@ -342,6 +374,11 @@ export async function runTick(env, timestamp) {
   await db.batch(changes);
   // Now and then Rocky and Ricky chat on their own (templated from his state, no AI). Best effort and separate from the visit.
   if (autonomous) await rickyChatStep(db,{ slot:tick.slot, resident, action:plan.action, location:tick.location });
+  // The lesson is its own batch too: if his notebook can't be written, he still had the visit.
+  if (lessonRun?.statements.length) {
+    const saved = await db.batch(lessonRun.statements).then(()=>true,error=>{ console.warn('Lesson writes failed',error?.message); return false; });
+    if (saved) await afterLearning(db,lessonRun,tick.slot,timestamp).catch(error=>console.warn('Lesson follow-up skipped',error?.message));
+  }
   // Deep-dive bookkeeping is its own batch: a failure here is logged and never costs him the visit he just made.
   if (dives.statements.length) await db.batch(dives.statements).catch(error=>console.warn('Deep dive writes failed',error?.message));
   // Interests and hobbies grow from what was just read. Best effort: it never blocks or fails the visit.

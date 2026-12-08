@@ -1,0 +1,38 @@
+/* The phone's Learning app. Same warm card language as Thoughts and Ricky. */
+.learning-page { gap:10px }
+.learn-h { font:500 10.5px var(--mono); letter-spacing:.08em; text-transform:uppercase; color:#ffc2a6; margin:8px 4px 7px }
+.learn-card { padding:13px 14px; border-radius:18px; background:#ffffff0e; border:1px solid #ffffff14; display:grid; gap:5px }
+.learn-card.now { background:linear-gradient(140deg,#4d3a58,#35294a); border-color:#ffffff1c }
+.learn-card.skim { padding:10px 14px; opacity:.86 }
+.learn-card header { display:flex; justify-content:space-between; gap:8px; font:500 10px var(--mono); letter-spacing:.05em; text-transform:uppercase; color:#ffc2a6 }
+.learn-card header time { color:#c3b3cf; text-transform:none; letter-spacing:0 }
+.learn-card h3 { margin:0; font-size:16px; line-height:1.25; color:#fff3ec; text-transform:none; letter-spacing:normal; font-family:inherit }
+.learn-card h3::first-letter, .learn-topics b::first-letter { text-transform:uppercase }
+.learn-card p { margin:0; font-size:13px; line-height:1.5; color:#dccfe5 }
+.learn-card .learn-q { color:#f4d27a; font-style:italic }
+.learn-card .learn-reaction { color:#c6b6d2 }
+.learn-card footer { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; font:400 10.5px var(--mono); color:#b9a9c7; margin-top:2px }
+.learn-card footer span { display:inline-flex; align-items:center; gap:4px }
+.learn-card footer a { color:var(--cyan); display:inline-flex; align-items:center; gap:3px; margin-left:auto }
+.learn-idle { display:flex; gap:9px; align-items:center; padding:12px 14px; border-radius:16px; background:#ffffff0a; color:#dccfe5; font-size:13px }
+.learn-idle p { margin:0; line-height:1.4 }
+.learn-idle svg { color:#f4d27a; flex:none }
+.learn-stats { margin:0 4px; font:400 10.5px var(--mono); color:#b9a9c7 }
+.learn-list { display:grid; gap:8px }
+.learn-growth, .learn-topics, .learn-questions { list-style:none; margin:0; padding:0; display:grid; gap:6px }
+.learn-growth li { display:grid; grid-template-columns:auto 1fr auto; gap:8px; align-items:start; padding:9px 12px; border-radius:14px; background:#ffffff0b; font-size:13px; line-height:1.4; color:#efe4f4 }
+.learn-growth li svg { margin-top:2px; color:#7fe0c4 }
+.learn-growth li.faded { color:#b9a9c7 }
+.learn-growth li.faded svg { color:#b9a9c7; transform:scaleY(-1) }
+.learn-growth li.hobby svg { color:#c8e48a }
+.learn-growth time { font:400 10px var(--mono); color:#a998b8; white-space:nowrap; margin-top:2px }
+.learn-topics li { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 12px; border-radius:12px; background:#ffffff09 }
+.learn-topics li div { display:grid; gap:1px; min-width:0 }
+.learn-topics b { font-weight:500; text-transform:none; font-size:13.5px; color:#fff3ec; display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.learn-topics small { display:inline-flex; gap:4px; align-items:center; font:400 10px var(--mono); color:#a998b8; text-transform:none }
+.learn-depth { display:inline-flex; gap:3px; flex:none }
+.learn-depth i { width:7px; height:7px; border-radius:50%; background:#ffffff1f }
+.learn-depth i.on { background:#f4d27a; box-shadow:0 0 6px #f4d27a66 }
+.learn-faded { margin:6px 4px 0; font-size:12px; color:#a998b8 }
+.learn-questions li { display:flex; gap:8px; align-items:flex-start; font-size:13px; line-height:1.4; color:#efe4f4; padding:0 4px }
+.learn-questions svg { color:#80d9f2; margin-top:2px; flex:none }

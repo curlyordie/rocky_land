@@ -35,6 +35,12 @@ const doing = {
   burger: ['food', 'Eating'], beer: ['beer', 'Having a beer'], coffee: ['coffee', 'Having a coffee'], pet: ['pet', 'Petting Ricky'], lookout: ['lookout', 'Sitting at the lookout'], treat: ['pet', 'Giving Ricky a treat']
 };
 
+// "Learning about tides", kept short enough for a bubble.
+export const learningLabel = topic => {
+  const text = `Learning about ${topic}`;
+  return text.length <= 34 ? text : text.slice(0, 33).replace(/\s+\S*$/, '') + '…';
+};
+
 // context: { walking, bedtime, rowing } come from the scene (where he physically is right now).
 export function rockyStatus(resident, { walking = false, bedtime = 'awake', rowing = false, showNeeds = true } = {}) {
   if (!resident) return null;
@@ -46,6 +52,7 @@ export function rockyStatus(resident, { walking = false, bedtime = 'awake', rowi
   if (need && (walking || !relief[need.kind]?.includes(action))) return { icon: need.kind, label: need.label, kind: 'need' };
   if (rowing) return { icon: 'row', label: 'Rowing', kind: 'activity' };
   if (walking) return { icon: 'walk', label: 'Walking', kind: 'activity' };
+  if (action === 'study' && resident.experience?.learning?.topic) return { icon: 'read', label: learningLabel(resident.experience.learning.topic), kind: 'activity' };
   const [icon, label] = doing[action] ?? ['think', 'Thinking'];
   return { icon, label, kind: 'activity' };
 }

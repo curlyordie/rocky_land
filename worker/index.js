@@ -14,6 +14,7 @@ import { listDrawings } from './drawings.js';
 import { visitorKey } from './chat.js';
 import { recentRickyChats } from './ricky-chat.js';
 import { MEDIA_CRON, mediaRoutes, mediaUpkeep } from './media.js';
+import { learningProfile } from './learning.js';
 
 const safety = {
   'X-Content-Type-Options': 'nosniff',
@@ -135,6 +136,15 @@ export default {
       } catch (error) {
         console.error('City read failed', error?.name);
         return json({ error: 'City temporarily unavailable' }, 503);
+      }
+    }
+    if (pathname === '/api/rocky/learning') {
+      if (request.method !== 'GET') return json({ error: 'Method not allowed' }, 405, { Allow: 'GET' });
+      try {
+        return json(await learningProfile(env.DB), 200, { 'Cache-Control': 'public, max-age=30', 'Access-Control-Allow-Origin': '*' });
+      } catch (error) {
+        console.error('Learning read failed', error?.name);
+        return json({ error: 'Learning temporarily unavailable' }, 503);
       }
     }
     if (pathname === '/api/rocky/interests' || pathname === '/api/rocky/budget') {
