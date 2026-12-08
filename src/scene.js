@@ -287,35 +287,65 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     followTime=.42;
     playerRoute=pathBetween(from,to);
   }
-  // Find Ricky: walk the visitor over to the dog and keep him in view, the same way Find Rocky works.
-  // If Ricky is somewhere the visitor can't stand (asleep in his kennel, out on the rowboat), stop at the nearest open spot and look at him.
-  function approachRicky(to,from) {
+  // Find Ricky: walk the visitor to a viewing spot about 3.5 units from the dog and keep him in view.
+  // If Ricky is somewhere the visitor can't stand (asleep in his kennel, out on the rowboat), the ring search
+  // settles on the nearest open spot. If Rocky stands between the spot and Ricky, a spot off to the side is picked.
+  const rickyLos=new THREE.Vector3(), rickyFrom=new THREE.Vector3();
+  let rickySpot=null, rickySpotDog=null;
+  function losBlocked(fromXZ,toWorld) {
+    if(activeRoom) return false;
+    rickyFrom.set(fromXZ[0],1.5+surfaceAt(fromXZ[0],fromXZ[1]),fromXZ[1]);
+    rickyLos.copy(toWorld).sub(rickyFrom);
+    const length=rickyLos.length();
+    hiddenRay.set(rickyFrom,rickyLos.normalize());
+    return colliders.some(([,bounds])=>{
+      const hit=hiddenRay.intersectBox(bounds,rayHit);
+      return hit && hit.distanceTo(rickyFrom)<length-.12;
+    });
+  }
+  // Rocky is a boulder about 0.6 units wide; if he sits on the line from the spot to Ricky and is nearer the spot, he hides the dog.
+  function rockyHidesDog(from,dogPos) {
+    if(activeRoom || !resident.group.visible) return false;
+    const r=point(resident.group);
+    const vx=dogPos[0]-from[0], vz=dogPos[1]-from[1], len2=vx*vx+vz*vz;
+    if(len2<1e-6) return false;
+    const t=((r[0]-from[0])*vx+(r[1]-from[1])*vz)/len2;
+    if(t<=.05 || t>=.97) return false;
+    return Math.hypot(r[0]-(from[0]+vx*t), r[1]-(from[1]+vz*t)) < .8;
+  }
+  function rickyViewSpot(dogPos,from) {
     const env=environment();
-    if(walkable(to,env.bounds,env.blocks)) return to;
-    if(!activeRoom && dog.asleep && distance(to,kennel.bed)<1.6 && walkable(kennel.visit,env.bounds,env.blocks)) return kennel.visit;
-    for(let radius=.8;radius<=6.01;radius+=.5) {
-      let best=null;
+    dog.group.getWorldPosition(dogWorld);
+    const dogAim=new THREE.Vector3(dogWorld.x,dogWorld.y+.3,dogWorld.z);
+    let best=null, bestScore=Infinity;
+    for(const radius of [3.5,3.0,4.1,2.6,4.7]) {
       for(let i=0;i<20;i++) {
         const a=i/20*Math.PI*2;
-        const p=[to[0]+Math.cos(a)*radius,to[1]+Math.sin(a)*radius];
+        const p=[dogPos[0]+Math.sin(a)*radius,dogPos[1]-Math.cos(a)*radius];
         if(!walkable(p,env.bounds,env.blocks)) continue;
-        if(!best || distance(from,p)<distance(from,best)) best=p;
+        let score=distance(from,p)+Math.abs(radius-3.5)*2;
+        if(rockyHidesDog(p,dogPos)) score+=9;
+        if(losBlocked(p,dogAim)) score+=12;
+        if(score<bestScore) {
+          if(distance(from,p)>.08 && !pathBetween(from,p,env).length) continue;
+          bestScore=score; best=p;
+        }
       }
-      if(best && (distance(from,best)<.05 || pathBetween(from,best,env).length)) return best;
     }
-    return null;
+    return best;
   }
   function aimAtRicky(from,to,dt) {
     face(angleTo(from,to),dt);
     const eye=camera.position.y;
     dog.group.getWorldPosition(dogWorld);
-    const aim=dogWorld.y+.32;
-    const desired=THREE.MathUtils.clamp(Math.atan2(aim-eye,Math.max(distance(from,to),.6)),-.75,.15);
+    const aim=dogWorld.y+.45;
+    // Gentle downward tilt: from ~3.5 units away the dog sits in the lower-middle of the frame without diving at the ground.
+    const desired=THREE.MathUtils.clamp(Math.atan2(aim-eye,Math.max(distance(from,to),.6))*.6,-.26,.1);
     pitch+=(desired-pitch)*(reduced.matches ? 1 : 1-Math.exp(-4*dt));
   }
   const dogWorld=new THREE.Vector3();
   function followRicky(dt) {
-    if(follow!=='ricky') return;
+    if(follow!=='ricky') { rickySpot=null; return; }
     if(dog.group.parent!==scene) {
       // Ricky is outdoors while the visitor is inside a building: step outside first.
       if(activeRoom) exit();
@@ -324,20 +354,22 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     const from=point(visitor.group);
     const to=[dog.group.position.x,dog.group.position.z];
     followTime-=dt;
-    const spot=approachRicky(to,from);
-    if(!spot) return;
-    const atDog=spot===to;
-    dog.group.getWorldPosition(dogWorld);
-    target.set(dogWorld.x,dogWorld.y+.3,dogWorld.z);
-    const arrived=atDog ? distance(from,to)<2.3 && (activeRoom || !blockedView(target)) : distance(from,spot)<.5;
+    const dogMoved=!rickySpotDog || distance(rickySpotDog,to)>.7;
+    if(!rickySpot || dogMoved || (followTime<=0 && (rockyHidesDog(from,to) && distance(from,rickySpot)<.6))) {
+      rickySpot=rickyViewSpot(to,from);
+      rickySpotDog=[to[0],to[1]];
+    }
+    if(!rickySpot) return;
+    const arrived=distance(from,rickySpot)<.45;
     if(arrived) {
       playerRoute=[]; lookAtOnArrival=null;
       aimAtRicky(from,to,dt);
+      followTime=Math.max(followTime,0);
       return;
     }
-    if(followTime>0) return;
+    if(followTime>0 && playerRoute.length) return;
     followTime=.42;
-    playerRoute=pathBetween(from,spot,environment());
+    playerRoute=pathBetween(from,rickySpot,environment());
   }
 
   function movePlayer(dt) {
