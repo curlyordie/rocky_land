@@ -214,7 +214,8 @@ test('a day of world ticks fills his notebook: lessons, deeper topics, branches,
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.deepEqual(Object.keys(body).sort(), ['faded', 'growth', 'now', 'questions', 'recent', 'stats', 'topics', 'updatedAt']);
-  assert.ok(body.recent.length && body.recent[0].summary && body.recent[0].question);
+  assert.ok(body.recent.every(item => item.summary));
+  assert.ok(body.recent.some(item => item.question));
   assert.ok(body.topics.length && body.topics.every(topic => topic.depth >= 1));
   assert.ok(body.stats.lessons >= sessions);
   assert.equal(body.stats.share, learningPolicy.shareNeurons);
