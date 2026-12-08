@@ -9,8 +9,8 @@ const keys = [
   { at: -8, zenith: c('#0e1440'), horizon: c('#3b2d63'), glow: c('#7a4a8a'), hemi: c('#8a8ad6'), ground: c('#3e2e4c'), hemiI: 1.65, sun: c('#ff7a5a'), sunI: 0, exposure: 1.14, neon: 1 },
   { at: -2, zenith: c('#2a2f6e'), horizon: c('#d0688a'), glow: c('#ff8a5c'), hemi: c('#a88cc8'), ground: c('#4a3450'), hemiI: 1.3, sun: c('#ff8a5a'), sunI: .5, exposure: 1.08, neon: .95 },
   { at: 4, zenith: c('#3e5aa8'), horizon: c('#ffa477'), glow: c('#ffb36b'), hemi: c('#c4a8d8'), ground: c('#5c4652'), hemiI: 1.25, sun: c('#ffa463'), sunI: 2.0, exposure: 1.0, neon: .8 },
-  { at: 12, zenith: c('#4a84d8'), horizon: c('#ffd3a8'), glow: c('#ffd29a'), hemi: c('#d2d4f0'), ground: c('#6e5e62'), hemiI: 1.3, sun: c('#ffd2a0'), sunI: 2.5, exposure: .98, neon: .55 },
-  { at: 30, zenith: c('#3f86e6'), horizon: c('#c4e2fa'), glow: c('#fff1d8'), hemi: c('#dde9ff'), ground: c('#7e7470'), hemiI: 1.35, sun: c('#fff1dc'), sunI: 2.8, exposure: .95, neon: .45 }
+  { at: 12, zenith: c('#2f74dc'), horizon: c('#ffc890'), glow: c('#ffd29a'), hemi: c('#d2d4f0'), ground: c('#6e5e62'), hemiI: 1.3, sun: c('#ffd2a0'), sunI: 2.5, exposure: .98, neon: .55 },
+  { at: 30, zenith: c('#1f6fe6'), horizon: c('#9fd6ff'), glow: c('#fff1d8'), hemi: c('#dde9ff'), ground: c('#7e7470'), hemiI: 1.35, sun: c('#fff1dc'), sunI: 2.8, exposure: .95, neon: .45 }
 ];
 // What each kind of weather does to the sky. Values are blended between the current and next weather.
 const weathers = {
