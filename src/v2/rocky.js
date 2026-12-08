@@ -11,7 +11,7 @@ import { makeShaper } from './geo.js';
 export const ROCKY_HEIGHT = 1.3;
 const palette = {
   stone: '#aaa59e', stoneDeep: '#7d7a86', stoneWarm: '#c3b8a8', moss: '#7aa653', mossDeep: '#4f7d3b', mossLight: '#a6c86a',
-  lichen: '#cfd59a', blush: '#f2948f', scarf: '#e8683f', scarfDeep: '#c24e2c', eye: '#1c1520', line: '#4a3038', foot: '#938c8e'
+  lichen: '#cfd59a', blush: '#f2948f', scarf: '#22a04e', scarfDeep: '#167a38', eye: '#1c1520', line: '#4a3038', foot: '#938c8e'
 };
 const CENTER = [0, .6, 0], RADII = [.52, .6, .48];
 // Cut planes of the boulder in its unit space: [nx, ny, nz, offset]. The broad front plate carries the face.
@@ -131,7 +131,7 @@ export function makeRocky({ painter, own }) {
   const mats = {
     stone: own(new THREE.MeshStandardMaterial({ map: stoneMap, normalMap: stoneN, normalScale: new THREE.Vector2(.9, .9), vertexColors: true, roughness: .88, metalness: 0 })),
     moss: own(new THREE.MeshStandardMaterial({ map: mossMap, vertexColors: true, roughness: 1, metalness: 0 })),
-    knit: own(new THREE.MeshPhysicalMaterial({ map: knit, normalMap: knitN, normalScale: new THREE.Vector2(1.1, 1.1), vertexColors: true, roughness: .95, sheen: .6, sheenColor: new THREE.Color('#ffd0b0') })),
+    knit: own(new THREE.MeshPhysicalMaterial({ map: knit, normalMap: knitN, normalScale: new THREE.Vector2(1.1, 1.1), vertexColors: true, roughness: .95, sheen: .6, sheenColor: new THREE.Color('#e6f5dc') })),
     eye: own(new THREE.MeshPhysicalMaterial({ color: palette.eye, roughness: .1, clearcoat: 1, clearcoatRoughness: .04 })),
     shine: own(new THREE.MeshBasicMaterial({ color: '#ffffff' })),
     line: own(new THREE.MeshStandardMaterial({ color: palette.line, roughness: .7 }))
