@@ -8,12 +8,22 @@ import { gardenPlots } from './life-world.js';
 // the suburb cottages, the parks, the lookout on the hill and the trees. Drawn once; static parts are baked by the caller.
 // kit: { model, block, sign, glow, glowBatch, material, customGeo, useTexture, own, props, groundSurface }
 
-const extent = [mapBounds[0] - 14, mapBounds[1] - 14, mapBounds[2] + 14, mapBounds[3] + 14];
-const greens = ['#3f9a4c', '#4aa955', '#368c45', '#56b35c', '#2f8241'];
+const extent = [mapBounds[0] - 34, mapBounds[1] - 34, mapBounds[2] + 34, mapBounds[3] + 34];
+const greens = ['#37793f', '#3d8344', '#31723a', '#458a49', '#2b6a36'];
 const c = hex => new THREE.Color(hex);
 const hash = (x, z) => { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s); };
 
 // One grid of ground, flat-shaded so the slopes read as low-poly facets, coloured by what it is: lawn, meadow, bank, hilltop.
+// 0 inside town, rising to 1 well outside the map.
+function edgeHaze(x, z) {
+  const [l, t, r, b] = mapBounds;
+  // Distance past the nearest edge, and into a corner (diagonally), blended so the fade follows a rounded outline.
+  const ox = Math.max(l - x, x - r, 0), oz = Math.max(t - z, z - b, 0);
+  const out = Math.hypot(ox, oz) * .7 + Math.max(ox, oz) * .3;
+  const f = Math.max(0, Math.min(1, (out + 6) / 24));
+  return f * f * (3 - 2 * f);
+}
+
 function terrainMesh(kit) {
   const step = 1;
   const cols = Math.round((extent[2] - extent[0]) / step), rows = Math.round((extent[3] - extent[1]) / step);
@@ -35,6 +45,9 @@ function terrainMesh(kit) {
     if (y > 4) tmp.lerp(c('#9aa58a'), Math.min(.4, (y - 4) * .12));
     if (wd < 1.6) tmp.lerp(c('#c9b38a'), 1 - Math.max(0, wd) / 1.6);
     if (wd < 0) tmp.copy(c('#3d4f52'));
+    // Far out past the edge of town the ground turns hazy and melts into the sky, so the map has no hard edge.
+    const haze = edgeHaze(x, z);
+    if (haze > 0) tmp.lerp(c('#a9cfe8'), Math.min(1, haze * 1.05));
     return tmp;
   };
   for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) {
@@ -200,10 +213,16 @@ export function drawLand(kit, set, scene) {
         for (let s = -L / 2 + .4; s < L / 2; s += 1.6) { kit.block(g, '#494558', side * W / 2, deck - .3, s, .14, 1.2, .14); }
         continue;
       }
-      // Rails with a neon strip along the top.
-      kit.block(g, '#2a2b3d', side * (W / 2 - .08), deck + .45, 0, .1, .1, L);
-      props.tube(g, road ? '#5ce1ff' : '#ffd28c', [side * (W / 2 - .08), deck + .52, -L / 2], [side * (W / 2 - .08), deck + .52, L / 2], .035);
-      for (let s = -L / 2; s <= L / 2 + .01; s += L / 4) kit.block(g, '#2a2b3d', side * (W / 2 - .08), deck + .22, s, .12, .5, .12);
+      // Parapet rails: chunky end posts, balusters and a top rail with a neon strip, so a lane bridge reads as a bridge.
+      const rx = side * (W / 2 - .1), neon = road ? '#5ce1ff' : '#ffd28c';
+      kit.block(g, '#34334a', rx, deck + .5, 0, .12, .12, L);
+      props.tube(g, neon, [rx, deck + .58, -L / 2], [rx, deck + .58, L / 2], .035);
+      const posts = Math.max(4, Math.round(L / 1.1));
+      for (let k = 0; k <= posts; k++) {
+        const s = -L / 2 + L * k / posts, end = k === 0 || k === posts;
+        kit.block(g, end ? '#3f3d56' : '#2a2b3d', rx, deck + (end ? .42 : .25), s, end ? .3 : .1, end ? .84 : .5, end ? .3 : .1);
+      }
+      for (const e of [-1, 1]) kit.block(g, neon, rx, deck + .88, e * L / 2, .2, .06, .2, true);
     }
     if (bridge.kind === 'pier') {
       for (const s of [-1.2, 1.8]) for (const side of [-1, 1]) {
@@ -235,7 +254,7 @@ export function drawLand(kit, set, scene) {
     let seed = 777;
     const rand = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
     const [l, t, r, b] = mapBounds;
-    for (let i = 0; i < 420; i++) {
+    for (let i = 0; i < 900; i++) {
       const x = extent[0] + rand() * (extent[2] - extent[0]), z = extent[1] + rand() * (extent[3] - extent[1]);
       const out = Math.max(l + 1 - x, x - (r - 1), t + 1 - z, z - (b - 1));
       if (out < 0 || waterDistance([x, z]) < 2) { rand(); rand(); continue; }

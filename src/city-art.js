@@ -668,10 +668,11 @@ export function makeArt() {
     // A ring of towers out past the edge of town, so the skyline shows over the rooftops in every direction.
     for (let i=0;i<54;i++) {
       const a=i/54*Math.PI*2+(rand()-.5)*.05;
-      const r=74+rand()*12;
+      // Far out and modest in size: a distant skyline over the horizon, not neighbours looming over the suburb.
+      const r=96+rand()*10;
       const x=Math.sin(a)*r, z=-2+Math.cos(a)*r*.9;
-      const h=9+rand()*16;
-      tower(x,z,2.4+rand()*2.6,2.6+rand()*2.8,h,i);
+      const h=6+rand()*10;
+      tower(x,z,1.5+rand()*1.5,1.6+rand()*1.6,h,i);
     }
   }
   function light(scene) {

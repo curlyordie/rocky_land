@@ -71,7 +71,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   }).catch(error=>{
     if(!disposed) console.warn('Could not load Rocky’s character model',error);
   });
-  const camera=new THREE.PerspectiveCamera(60,1,.055,115);
+  const camera=new THREE.PerspectiveCamera(60,1,.055,320);
   city.add(resident.group);
   visitor.group.position.set(...[district.spawn[0],0,district.spawn[1]]);
   let location=cityLocation(initialWorld?.location) ?? 'relay';
@@ -479,6 +479,8 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     for(const oar of boat.oars) oar.rotation.set(0,0,0);
   }
   let wasSitting=false;
+  // Preview only (?preview=lookout): Rocky sits on the lookout bench whatever the simulation is doing.
+  const previewLookout=new URLSearchParams(window.location.search).get('preview')==='lookout';
   function updateResident(dt) {
     const seconds=age();
     const kind=action();
@@ -537,11 +539,11 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     }
     residentMoving=moving;
     // At the lookout he sits on the bench and looks out over the town.
-    const sitting=!moving && location==='lookout' && action()==='lookout' && activityPhase('lookout',seconds)!==null && bedtime==='awake';
+    const sitting=previewLookout || (!moving && location==='lookout' && action()==='lookout' && activityPhase('lookout',seconds)!==null && bedtime==='awake');
     if(sitting) {
       resident.group.position.set(lookoutSpot.seat[0],.10,lookoutSpot.seat[1]);
       resident.group.rotation.y+=angleDifference(resident.group.rotation.y,lookoutSpot.rotation)*Math.min(1,dt*5);
-      resident.body.position.y=.34;
+      resident.body.position.y=.21;
       if(resident.rig) resident.rig.arms.forEach(arm=>{ arm.rotation.x=-.35; });
     } else if(wasSitting) resident.body.position.y=0;
     wasSitting=sitting;

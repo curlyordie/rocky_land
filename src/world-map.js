@@ -245,7 +245,10 @@ function hillAt(x, z) {
 function rimAt(x, z) {
   const [l, t, r, b] = mapBounds;
   const out = Math.max(l + 4 - x, x - (r - 4), t + 4 - z, z - (b - 4), 0);
-  return Math.min(4.5, out * out * .035);
+  // Gentle rises just past the edge, then the land falls steadily away into the haze: no ridge to draw the map's outline.
+  const rise = Math.min(1.6, out * out * .012);
+  const fall = Math.max(0, out - 5);
+  return rise - fall * fall * .035;
 }
 // How strongly the ground is held flat here (0 free, 1 flat), and to what height (always 0: the town is built level).
 function flatness(x, z) {
