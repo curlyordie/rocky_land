@@ -208,7 +208,8 @@ export async function learningSession(env, { slot, plan, learning, life, request
     try {
       const page = await readSource({ ...env }, lesson.branch, request);
       if (page?.extract) {
-        const skimPick = { kind: 'skim', title: page.title, label: topicLabel(page.title), area: pick.area, question: `What is ${page.title}?`, reason: `Came up while learning about ${pick.label}.`, parent: pick.title };
+        const label = topicLabel(page.title, page.description);
+        const skimPick = { kind: 'skim', title: page.title, label, area: pick.area, question: `What is ${label}?`, reason: `Came up while learning about ${pick.label}.`, parent: pick.title };
         const skimLesson = extractLesson(skimPick, page, slot + 1);
         const skimGrown = growFromLesson({ slot, pick: skimPick, lesson: skimLesson, topic: null, parent: { ...grown.topic }, life: { ...life, traits: grown.traits, learnNudges: grown.nudges }, gain: 0.5 });
         saveTopic(skimGrown.topic, slug);

@@ -183,11 +183,14 @@ const followTemplates = [
 ];
 
 // How he'd say a Wikipedia title in a sentence: "Electronic circuit" becomes "electronic circuit", names stay as they are.
-export function topicLabel(title) {
+// Only lowercased when the page's own description says it's an ordinary thing, not a name, species or place.
+const proper = /\b(species|genus|person|born|people|city|town|village|island|country|region|river|lake|mountain|language|company|band|film|album|game|novel|king|queen|deity|ship|county|state|province|brand|series|character)\b/i;
+export function topicLabel(title, description = null) {
   const clean = String(title ?? '').replace(/\s*\([^)]*\)$/, '').trim();
   const words = clean.split(/\s+/);
-  return words.length > 1 && words.slice(1).every(word => word === word.toLowerCase()) && !/[A-Z]{2}/.test(words[0])
-    ? clean[0].toLowerCase() + clean.slice(1) : clean;
+  const plain = description && !proper.test(description) && !/['’]/.test(words[0]) && !/[A-Z]{2}/.test(words[0]) &&
+    words.slice(1).every(word => word === word.toLowerCase());
+  return plain ? clean[0].toLowerCase() + clean.slice(1) : clean;
 }
 
 // The words worth searching for in one of his questions.
@@ -208,7 +211,8 @@ const reactions = {
 // The free way to learn: the source's own first sentences, a templated follow-up and a lead to branch into.
 export function extractLesson(pick, source, slot) {
   const summary = firstSentences(source?.extract) || `Couldn’t find much on ${pick.label}. Still curious.`;
-  const lead = source?.related?.[0] ?? null;
+  const same = new Set([pick.title, pick.label, source?.title].filter(Boolean).map(lower));
+  const lead = (source?.related ?? []).find(item => !same.has(lower(item)) && !lower(item).startsWith(lower(pick.title))) ?? null;
   const next = pickFrom(followTemplates, slot, 420)(pick.label, lead);
   return { summary, confidence: source?.extract ? (summary.length > 80 ? 0.45 : 0.3) : 0.1, next, branch: lead,
     reaction: pickFrom(reactions[pick.kind] ?? reactions.interest, slot, 421), ai: false };
