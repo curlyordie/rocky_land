@@ -5,7 +5,7 @@ import { roll } from './life.js';
 export const learningPolicy = Object.freeze({
   shareNeurons: 1500,     // learning's own slice of the 8,000 a day; it never touches more
   floorNeurons: 5000,     // and it only spends while the whole day's total is under this, so visitor chat keeps 3,000
-  dailyCalls: 30,         // at most this many AI-distilled lessons a day; the rest are distilled for free
+  dailyCalls: 28,         // at most this many AI-distilled lessons a day (28 x 52 worst case fits the share); the rest are distilled for free
   reservation: 52,        // worst case per call: 1,100 prompt bytes + 110 output tokens, settled to actual use after
   maxPromptBytes: 1100,
   maxTokens: 110,
