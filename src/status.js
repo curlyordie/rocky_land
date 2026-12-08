@@ -32,7 +32,7 @@ const doing = {
   draw: ['draw', 'Drawing'], garden: ['garden', 'Gardening'], walkDog: ['walkdog', 'Walking Ricky'], diary: ['diary', 'Writing in his diary'],
   row: ['row', 'Rowing'], make: ['make', 'Making something'], practice: ['practice', 'Practising a hobby'], compose: ['music', 'Making music'],
   water: ['water', 'Getting water'], shop: ['shop', 'Shopping'], feed: ['dogfood', 'Feeding Ricky'], soup: ['food', 'Eating'],
-  burger: ['food', 'Eating'], beer: ['beer', 'Having a beer'], coffee: ['coffee', 'Having a coffee'], pet: ['pet', 'Petting Ricky'], treat: ['pet', 'Giving Ricky a treat']
+  burger: ['food', 'Eating'], beer: ['beer', 'Having a beer'], coffee: ['coffee', 'Having a coffee'], pet: ['pet', 'Petting Ricky'], lookout: ['lookout', 'Sitting at the lookout'], treat: ['pet', 'Giving Ricky a treat']
 };
 
 // context: { walking, bedtime, rowing } come from the scene (where he physically is right now).
