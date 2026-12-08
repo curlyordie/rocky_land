@@ -8,6 +8,7 @@ import { makeProps } from './world-props.js';
 import { drawLand } from './terrain-art.js';
 import { venueLayout } from './venues.js';
 import { district, kennel as kennelSpot, landmarks, pet, rocky, wallLayout } from './world-config.js';
+import { look, tierFor } from './look.js';
 
 const unit = new THREE.BoxGeometry();
 const circle = new THREE.CircleGeometry(1, 32);
@@ -16,7 +17,7 @@ const ink = '#17172b';
 const pavement = '#424254';
 const windowColors = ['#ffcba4', '#ae9acb', '#9be0df', '#515776'];
 
-export function makeArt() {
+export function makeArt({ storybook } = {}) {
   const materials = new Map();
   const textures = new Set();
   const geometries = new Set();
@@ -46,7 +47,17 @@ export function makeArt() {
     textures.add(texture);
     return texture;
   };
-  const props = makeProps({ model, material, customGeo, useTexture, glow, own: m => { materials.set(Symbol(), m); return m; } });
+  // The storybook look (?look=v2) draws the same town with painted materials, its own trees, cottage and Rocky.
+  const v2 = look.v2 && storybook ? storybook.makeStorybook({
+    tier: tierFor({ forcedTier: look.forcedTier, coarsePointer: matchMedia('(pointer: coarse)').matches, deviceMemory: navigator.deviceMemory }),
+    own: m => { m.userData.v2 = true; materials.set(Symbol(), m); return m; },
+    track: t => { textures.add(t); return t; }
+  }) : null;
+  const baseProps = makeProps({ model, material, customGeo, useTexture, glow, own: m => { materials.set(Symbol(), m); return m; } });
+  const props = v2 ? { ...baseProps,
+    tree: (parent, x, z, scale = 1, tint = 0) => v2.veg.tree(parent, x, z, scale, tint),
+    palm: (parent, x, z, scale = 1, lean = 0) => v2.veg.palm(parent, x, z, scale, lean)
+  } : baseProps;
   const shelves = makeShelfKit({ useTexture, customGeo, own: m => { materials.set(Symbol(), m); return m; } });
   let glowTexture;
   function glow(parent, color, x, z, radius, opacity = .31, height = .043) {
@@ -368,11 +379,11 @@ export function makeArt() {
     props.tube(b,color,[-w/2-.08,1.35+w*.18+.08,.02],[w/2+.08,1.35+w*.18+.08,.02],.035);
   }
   function building(parent, id, place, seed) {
-    if (place.theme === 'home') return hut(parent, place);
+    if (place.theme === 'home') return v2 ? v2.cottage(parent, place, { entranceGate, glow }) : hut(parent, place);
     if (place.theme === 'wall') return void chalkWall(parent, place);
     const [x,z] = place.center;
     const [w,d,h] = place.size;
-    const walls = wallTone[id] ?? place.walls;
+    const walls = (v2 ? v2.walls[id] : wallTone[id]) ?? place.walls;
     const trim = tone(walls, .55), base = tone(walls, -.5);
     const group = new THREE.Group();
     group.position.set(x,0,z);
@@ -735,7 +746,7 @@ export function makeArt() {
     scene.userData.waterClock=drawLand(landKit,set,scene);
     let home = null;
     Object.entries(landmarks).filter(([,place])=>!place.outdoor).forEach(([id,place],i) => { home = building(set,id,place,i+3) ?? home; });
-    kennel(set);
+    if (v2) v2.kennel(set, { glow }); else kennel(set);
     scene.userData.home = home;
     scene.userData.doorways=doorways;
     scene.userData.wall = wallScreens;
@@ -745,6 +756,14 @@ export function makeArt() {
     lampLight(scene,9.5,2.4,2.7,'#f697aa',12,14);
     lampLight(scene,0,5.2,-6,'#88b8ec',7.0,12);
     bake(set);
+    if (v2) {
+      const trees = new THREE.Group();
+      v2.veg.build(trees);
+      trees.traverse(node => { node.userData.dynamic = true; });
+      scene.add(trees);
+      v2.restyle(scene);
+      scene.userData.storybook = v2;
+    }
     return scene;
   }
   // Rocky's own districts and buildings, plus a skyline that steps back out of their way. Rebuilt (and the old one
@@ -767,6 +786,8 @@ export function makeArt() {
     scene.userData.skyline = sky;
     scene.add(sky, group);
     scene.userData.grown = [group];
+    v2?.restyle(group);
+    v2?.restyle(sky);
     if (previous) {
       previous.group.removeFromParent();
       for (const [key, m] of materials) if (previous.m.has(m)) { m.dispose(); materials.delete(key); }
@@ -962,8 +983,8 @@ export function makeArt() {
     body.add(placeholder);
     const scale = player ? .84 : rocky.scale;
     group.scale.setScalar(scale);
-    const shadow = model(group,circle,new THREE.MeshBasicMaterial({color:'#141326',transparent:true,opacity:.70}),
-      [0,.025,0],[.49,.38,1]);
+    const shadow = model(group,circle,v2 ? v2.blob(.55) : new THREE.MeshBasicMaterial({color:'#141326',transparent:true,opacity:.70}),
+      [0,.025,0],v2 ? [.62,.5,1] : [.49,.38,1]);
     materials.set(Symbol(),shadow.material);
     shadow.rotation.x = -Math.PI/2;
     model(placeholder,customGeo(new THREE.IcosahedronGeometry(.51,3)),player?'#6b819b':rocky.stone,[0,.86,0],[1,.96,.85]);
@@ -1026,8 +1047,8 @@ export function makeArt() {
     const body = new THREE.Group();
     group.add(body);
     group.scale.setScalar(pet.scale);
-    const shadow = model(group,circle,new THREE.MeshBasicMaterial({color:'#141326',transparent:true,opacity:.62}),
-      [0,.02,0],[.2,.46,1]);
+    const shadow = model(group,circle,v2 ? v2.blob(.5) : new THREE.MeshBasicMaterial({color:'#141326',transparent:true,opacity:.62}),
+      [0,.02,0],v2 ? [.3,.55,1] : [.2,.46,1]);
     materials.set(Symbol(),shadow.material);
     shadow.rotation.x = -Math.PI/2;
     const capsule = customGeo(new THREE.CapsuleGeometry(1,1,4,10));
@@ -1145,8 +1166,9 @@ export function makeArt() {
     return sprite;
   }
   return {
-    city, growCity, room, character, dog, dogBowl, dogTreat, reactionSprite, rowboat, garden,
+    city, growCity, room, character, dog, dogBowl, dogTreat, reactionSprite, rowboat, garden, storybook: v2,
     dispose() {
+      v2?.dispose();
       for (const m of materials.values()) m.dispose();
       for (const geo of geometries) geo.dispose();
       for (const t of textures) t.dispose();

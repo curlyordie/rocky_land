@@ -10,6 +10,7 @@ import { Phone } from './phone.jsx';
 import { StatusBubble } from './bubble.jsx';
 import { rickyStatus, rockyStatus } from './status.js';
 import { strokesToSvg } from './drawings.js';
+import { look } from './look.js';
 import { drawingProgress } from './wall.js';
 import { currentActivity } from './current-activity.js';
 
@@ -274,9 +275,10 @@ export function CityView({ snapshot, status, initialPage=null }) {
       setUnavailable(true);
       setReady(false);
     };
-    import('./scene.js').then(({createWorld})=>{
+    // The storybook look (default) fetches its own chunk; ?look=v1 never downloads it.
+    Promise.all([import('./scene.js'),look.v2 ? import('./v2/index.js') : null]).then(([{createWorld},storybook])=>{
       if (!active) return;
-      scene.current=createWorld(element,{initialWorld:latest.current.world,pin:pin.current,rickyPin:rickyPin.current,minimap:minimap.current,onContext:setContext,onTalk:()=>openPhone('talk'),onDog:showDogNote,onDogFood:dogFood,onDogFed:dogFed});
+      scene.current=createWorld(element,{storybook,initialWorld:latest.current.world,pin:pin.current,rickyPin:rickyPin.current,minimap:minimap.current,onContext:setContext,onTalk:()=>openPhone('talk'),onDog:showDogNote,onDogFood:dogFood,onDogFed:dogFed});
       scene.current.setCity(latest.current.city);
       scene.current.update(latest.current.world,latest.current.resident);
       element.querySelector('canvas')?.addEventListener('webglcontextlost',onLost,{once:true});

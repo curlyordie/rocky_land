@@ -3,6 +3,7 @@ import { nearbyPoint, pathAt, timedPath } from './world-motion.js';
 import { doorwayAt, entryPhase, venueLayout } from './venues.js';
 import * as THREE from 'three';
 import { makeArt } from './city-art.js';
+import { look, tierFor } from './look.js';
 import { createAtmosphere } from './atmosphere.js';
 import { createDog } from './dog.js';
 import { builtPlaces, cityLocation, district, homeInterior, kennel, landmarks, placeOf, wallLayout } from './world-config.js';
@@ -20,7 +21,7 @@ const distance = ([x,z],[a,b]) => Math.hypot(x-a,z-b);
 const angleTo = ([x,z],[a,b]) => Math.atan2(a-x,z-b);
 const angleDifference = (from,to) => Math.atan2(Math.sin(to-from),Math.cos(to-from));
 
-export function createWorld(element, { initialWorld, onContext, onTalk, onDog, onDogFood, onDogFed, pin, rickyPin, minimap }) {
+export function createWorld(element, { storybook, initialWorld, onContext, onTalk, onDog, onDogFood, onDogFed, pin, rickyPin, minimap }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -29,7 +30,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   element.append(renderer.domElement);
   const canvas=renderer.domElement;
 
-  const art=makeArt();
+  const art=makeArt({ storybook });
   const city=art.city();
   // Sun, moon, sky and weather on the Dubai clock. ?time=21:00&weather=rain forces a preview.
   const atmosphere=createAtmosphere({ scene:city, renderer, search:window.location.search, mobile:matchMedia('(pointer: coarse)').matches });
@@ -52,15 +53,16 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   const indoorRocky=art.character();
   const rockyActors=[resident,indoorRocky];
   let rockyModel, disposed=false;
-  loadRockyModel().then(asset=>{
+  (art.storybook ? Promise.resolve({ storybook: art.storybook.rocky }) : loadRockyModel()).then(asset=>{
     if(disposed) {
-      disposeRockyModel(asset);
+      if(!asset.storybook) disposeRockyModel(asset);
       return;
     }
     rockyModel=asset;
     for(const actor of rockyActors) {
-      actor.rig=createRockyRig(asset);
+      actor.rig=asset.storybook ? asset.storybook.createRig() : createRockyRig(asset);
       actor.body.add(actor.rig.model);
+      if(lookV2) lookV2.shade(actor.rig.model,{ receive:false });
       actor.body.position.y=0;
       actor.placeholder.visible=false;
       for(const foot of actor.feet) foot.visible=false;
@@ -72,6 +74,13 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     if(!disposed) console.warn('Could not load Rocky’s character model',error);
   });
   const camera=new THREE.PerspectiveCamera(60,1,.055,320);
+  // Storybook look (?look=v2): sky-lit environment, soft sun shadows, AO, bloom and a light grade. Off by default.
+  const lookV2=art.storybook ? storybook.createLookRenderer({ renderer, city, camera,
+    tier: tierFor({ forcedTier: look.forcedTier, coarsePointer: matchMedia('(pointer: coarse)').matches, deviceMemory: navigator.deviceMemory }) }) : null;
+  if(lookV2) {
+    lookV2.shade(city);
+    art.storybook.dress(city, root=>lookV2.shade(root));
+  }
   city.add(resident.group);
   visitor.group.position.set(...[district.spawn[0],0,district.spawn[1]]);
   let location=cityLocation(initialWorld?.location) ?? 'relay';
@@ -844,9 +853,15 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     if(scene===city) {
       atmosphere.update(dt,camera);
       if(camPinned) city.fog.density*=.2;
+      if(lookV2) {
+        lookV2.update(dt,atmosphere.state);
+        art.storybook.glowFor(lookV2.night);
+        art.storybook.veg.wind.value+=dt;
+      }
     }
     else renderer.toneMappingExposure=1.18;
-    renderer.render(scene,camera);
+    if(lookV2) lookV2.render(scene,camera);
+    else renderer.render(scene,camera);
     if(pin) {
       pin.hidden=!actor;
       if(actor) {
@@ -1050,7 +1065,8 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     // Rocky's own city: open districts and his buildings (already registered with setBuiltPlaces).
     setCity({ districts=[], places=[] }={}) {
       setCityLayout({ districts, places });
-      art.growCity(city,{ districts, places });
+      const grownGroup=art.growCity(city,{ districts, places });
+      if(lookV2) lookV2.shade(grownGroup);
       atmosphere.refresh();
       rebuildColliders();
       mapExtent=null; mapBase=null;
@@ -1087,7 +1103,8 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
       renderer.dispose();
       canvas.remove();
       for(const actor of rockyActors) actor.rig?.dispose();
-      if(rockyModel) disposeRockyModel(rockyModel);
+      if(rockyModel && !rockyModel.storybook) disposeRockyModel(rockyModel);
+      lookV2?.dispose();
       atmosphere.dispose();
       art.dispose();
       if(pin) pin.hidden=true;
