@@ -37,7 +37,7 @@ export function shapeDog(root, shape = dogShape) {
   if (head) head.scale.copy(rest(head)).multiplyScalar(shape.head);
 }
 
-// Long, soft, dangling ears, tan eyebrow dots and a red collar. Parented to the head bone (ears, brows) and the
+// Floppy ears, eyes and a red collar. Parented to the head bone (ears and eyes) and the
 // neck bone (collar) so they follow the animation; each bone is given a child "frame" whose axes are the source
 // world axes (+x forward, +y up), so the shapes can be placed and rotated in plain world directions.
 const frameFor = (bone, frameRoot) => {
@@ -73,27 +73,39 @@ export function addDetails(root) {
   root.updateMatrixWorld(true);
   const headFrame = frameFor(head, root);
   const coatMat = new THREE.MeshPhysicalMaterial({ color: '#0d0f1c', roughness: .38, clearcoat: .6, clearcoatRoughness: .3 });
-  const browMat = new THREE.MeshStandardMaterial({ color: '#b35a22', roughness: .55 });
+  const eyeMat = new THREE.MeshStandardMaterial({ color: '#392c24', roughness: .38 });
+  const pupilMat = new THREE.MeshStandardMaterial({ color: '#120f12', roughness: .32 });
+  const catchlightMat = new THREE.MeshBasicMaterial({ color: '#eee6d8', toneMapped: false });
+  const sphere = new THREE.SphereGeometry(1, 12, 8);
   const collarMat = new THREE.MeshStandardMaterial({ color: '#c8282a', roughness: .5 });
   const earGeo = earGeometry();
   const ears = [];
   // Head mesh (source world): x 2.24..3.75 (nose), y 3.12..4.23 (top), z -1.15..0.48 (sides), centre z ≈ -0.33.
   for (const side of [-1, 1]) {
     const ear = new THREE.Mesh(earGeo, coatMat);
-    ear.position.set(2.6, 4.1, -.31 + side * .78);
+    ear.position.set(2.69, 4.14, -.335 + side * .51);
     ear.scale.setScalar(.55);
-    // Slight outward flare and a little forward sweep, so they read as hanging, not pasted on.
-    ear.rotation.z = side * -.06;
-    ear.rotation.x = 0;
+    // The top overlaps the sculpted ear root, and the lower flap hangs beside the cheek.
+    ear.rotation.y = side * .68;
+    ear.rotation.x = -side * .08;
     headFrame.add(ear);
     ears.push(ear);
   }
-  // Eyebrow dots on the brow, above the eyes.
+  // Set the eyes into the front of the skull, with a small reflection for readability under street lights.
   for (const side of [-1, 1]) {
-    const dot = new THREE.Mesh(new THREE.SphereGeometry(.1, 12, 8), browMat);
-    dot.position.set(3.3, 4.02, -.33 + side * .3);
-    dot.scale.set(.9, .55, 1.1);
-    headFrame.add(dot);
+    const eye = new THREE.Group();
+    eye.position.set(2.94, 3.85, -.335 + side * .31);
+    eye.rotation.y = -side * .38;
+    headFrame.add(eye);
+    const iris = new THREE.Mesh(sphere, eyeMat);
+    iris.scale.set(.09, .112, .106);
+    const pupil = new THREE.Mesh(sphere, pupilMat);
+    pupil.position.x = .070;
+    pupil.scale.set(.028, .08, .07);
+    const catchlight = new THREE.Mesh(sphere, catchlightMat);
+    catchlight.position.set(.094, .042, -.026);
+    catchlight.scale.setScalar(.019);
+    eye.add(iris, pupil, catchlight);
   }
   let collar = null;
   if (neck) {
