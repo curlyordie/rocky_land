@@ -478,8 +478,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     boat.group.rotation.y=Math.PI/2;
     for(const oar of boat.oars) oar.rotation.set(0,0,0);
   }
-  let wasSitting=false;
-  // Preview only (?preview=lookout): Rocky sits on the lookout bench whatever the simulation is doing.
+  // Preview only (?preview=lookout): Rocky stands at the lookout bench whatever the simulation is doing.
   const previewLookout=new URLSearchParams(window.location.search).get('preview')==='lookout';
   function updateResident(dt) {
     const seconds=age();
@@ -538,15 +537,12 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
       resident.rig.arms[0].rotation.x=-.70+.22*Math.sin(elapsed*3.5);
     }
     residentMoving=moving;
-    // At the lookout he sits on the bench and looks out over the town.
+    // At the lookout he stands just in front of the bench (his usual lookout stop, on the platform) and looks out over the town.
     const sitting=previewLookout || (!moving && location==='lookout' && action()==='lookout' && activityPhase('lookout',seconds)!==null && bedtime==='awake');
     if(sitting) {
-      resident.group.position.set(lookoutSpot.seat[0],.10,lookoutSpot.seat[1]);
+      resident.group.position.set(lookoutSpot.stop[0],.10,lookoutSpot.stop[1]);
       resident.group.rotation.y+=angleDifference(resident.group.rotation.y,lookoutSpot.rotation)*Math.min(1,dt*5);
-      resident.body.position.y=.21;
-      if(resident.rig) resident.rig.arms.forEach(arm=>{ arm.rotation.x=-.35; });
-    } else if(wasSitting) resident.body.position.y=0;
-    wasSitting=sitting;
+    }
     const inBed=activeRoom==='home' && bedtime==='inside';
     if(inBed) {
       const [bx,bz]=homeInterior.bed;
