@@ -25,7 +25,8 @@ export function lifeState(previous, slot) {
     thought:memory?.thought ?? null, exchange:memory?.exchange ?? null, dog:memory?.dog ?? null,
     asides:memory?.asides ?? [], recentAsides:memory?.recentAsides ?? memory?.asides?.map(aside=>aside.text) ?? [],
     lastDive:memory?.lastDive, lastVoice:memory?.lastVoice, lastDiary:memory?.lastDiary,
-    paintings:memory?.paintings ?? [], artMemories:memory?.artMemories ?? [], opinions:memory?.opinions ?? []
+    paintings:memory?.paintings ?? [], artMemories:memory?.artMemories ?? [], opinions:memory?.opinions ?? [],
+    lastLearn:memory?.lastLearn, lesson:memory?.lesson ?? null, learnNudges:memory?.learnNudges ?? null
   };
 }
 
@@ -76,15 +77,22 @@ const journal = option('diary','home','art','Writing in the diary','I wanted to 
 const gardening = option('garden','garden','nature','Working in the lakeside garden','I wanted to leave the waterfront a little more alive.');
 const lookout = option('lookout','lookout','nature','Sitting at the lookout','I climbed up to the bench and let the whole town sit still for a minute.');
 const draw = option('draw','wall','art','Drawing at Rocky’s Chalk Wall','I could see the composition better once I started moving the chalk.');
+// A learning session: he picks the question and the place himself once the tick knows his notebook (worker/learning.js).
+const learn = {...option('study','university','science','Learning something new','I had a question I wanted answered.'),learn:true};
+export const learnWeight = (life, slot) => slot-(life.lastLearn ?? -Infinity)<3 ? 0 :
+  2.4+life.traits.curiosity/45+(life.lesson?.next ? .6 : 0)+(life.mood.kind==='Curious' ? .5 : 0);
 
 export function chooseFreeLife(state, profile) {
   const life=state.life, slot=state.slot;
   const mood=life.mood.kind;
   const last=life.free;
+  const key=item=>item?.learn ? 'learn' : item?.action ?? 'study';
   const weight=(action,value)=>value*(last[0]===action ? .16 : last.includes(action) ? .66 : 1)*
     (life.impulse?.action===action && slot-life.impulse.at<8 ? 1+life.traits.independence/55 : 1);
   const candidates=[
     [null, last.slice(0,2).includes('study') ? 0 : 1.4+life.traits.curiosity/100],
+    // Learning is the core of his day: several sessions, spaced at least half an hour apart.
+    [learn, learnWeight(life,slot)],
     [quiet, mood==='Sad' ? 5 : mood==='Uneasy' ? 4 : 1.1],
     [together, mood==='Sad' ? 4 : 1+life.traits.empathy/50],
     [draw, 1.1+life.traits.creativity/80],
@@ -109,7 +117,7 @@ export function chooseFreeLife(state, profile) {
   const weights=candidates.map(([item,value])=>{
     const view=life.opinions?.find(opinion=>opinion.interest===item?.interest && slot-opinion.at<96);
     const influence=view?.stance==='try' ? 1.35 : view?.stance==='pass' ? .78 : 1;
-    return [item,weight(item?.action ?? 'study',value*influence)];
+    return [item,weight(key(item),value*influence)];
   });
   let needle=roll(slot,201)*weights.reduce((sum,[,value])=>sum+value,0);
   for(const [item,value] of weights) {
@@ -295,7 +303,7 @@ export function liveVisit(plan, finding, { voice, visitor }={}) {
   const life=state.life, slot=state.slot;
   const before=life.thought;
   const earlierMood=life.mood.kind;
-  if(free || action==='study') life.free=[action,...life.free].slice(0,5);
+  if(free || action==='study') life.free=[free?.learn ? 'learn' : action,...life.free].slice(0,5);
   const feel=action==='study' ? reaction(finding,interest,state) : null;
   let thought=free?.thought ?? state.view;
   if(state.experience?.drawing || state.experience?.project) thought=state.view;

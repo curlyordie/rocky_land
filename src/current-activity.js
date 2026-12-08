@@ -15,6 +15,9 @@ export function currentActivity({ resident, age, place, reading, liveDrawing, do
     if (walking) {
       rocky.label = place ? `Walking to ${place}` : 'Walking around';
       rocky.place = null;
+    } else if (action === 'study' && experience?.learning && age < STUDY_END) {
+      // A learning session: the bubble says what he is learning about, and the detail is the question he set himself.
+      rocky = { ...rocky, detail: experience.learning.question };
     } else if (action === 'study' && age < STUDY_END) {
       const item = reading?.item;
       rocky = { ...rocky, label: 'Researching', detail: item?.title ?? item?.source?.split(' · ')[0],

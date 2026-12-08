@@ -1,3 +1,4 @@
+import { learningPolicy } from './learning-core.js';
 import { usesAutonomy } from './life.js';
 import { noticeVisitor } from './presence.js';
 import { cityLocation, landmarks, pet } from '../src/world-config.js';
@@ -59,8 +60,11 @@ export async function budgetStatus(env) {
   try {
     const row = await env.DB.prepare(`SELECT ${totalUsed} AS used, ${paused} AS paused,
       (SELECT COUNT(*) FROM chat_usage WHERE utc_day = date('now')) AS chats,
+      (SELECT COUNT(*) FROM chat_usage WHERE utc_day = date('now') AND visitor = '${learningPolicy.visitor}') AS lessons,
+      (SELECT COALESCE(SUM(reserved),0) FROM chat_usage WHERE utc_day = date('now') AND visitor = '${learningPolicy.visitor}') AS lesson_neurons,
       (SELECT COUNT(*) FROM ai_usage WHERE utc_day = date('now')) AS reflections`).first();
-    return { ...empty, neuronsUsed: row.used, calls: row.chats + row.reflections, chatCalls: row.chats, reflections: row.reflections,
+    return { ...empty, neuronsUsed: row.used, calls: row.chats + row.reflections, chatCalls: row.chats - row.lessons, reflections: row.reflections,
+      lessons: row.lessons, lessonNeurons: row.lesson_neurons, lessonShare: learningPolicy.shareNeurons,
       paused: !!row.paused, neuronsLeft: Math.max(0, operator.dailyNeurons - row.used) };
   } catch {
     return { ...empty, state: 'initializing' };

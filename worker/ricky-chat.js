@@ -76,6 +76,14 @@ export function composeChat(resident, slot, location = null) {
     kind = 'need';
     [rockyOne, rockyTwo] = pick(needTalk[needs.rocky.kind], slot, 313);
     rickyOne = pick(needAct[needs.rocky.kind], slot, 314);
+  } else if (life.lesson?.summary && slot - (life.lesson.at ?? -Infinity) < 18 && roll(slot, 324) < .55) {
+    // Something he just learned: he tells Ricky, whether Ricky likes it or not.
+    kind = 'lesson';
+    const fact = life.lesson.summary.length > 150 ? life.lesson.summary.slice(0, 149).replace(/\s+\S*$/, '') + '…' : life.lesson.summary;
+    rockyOne = pick([`Ricky. ${life.lesson.topic}. ${fact}`, `Learned something about ${life.lesson.topic} today. ${fact}`, `Did you know this? ${fact}`], slot, 325);
+    rockyTwo = life.lesson.next ? pick([`Next I want to know: ${life.lesson.next}`, `Still doesn’t tell me ${life.lesson.next.replace(/^\w/, c => c.toLowerCase())}`], slot, 326)
+      : pick(['You’re a good listener, you know that?', 'I’ll take the tail as a yes.'], slot, 327);
+    rickyOne = pick([...dogAction.head, ...dogAction.look], slot, 328);
   } else if (topic && roll(slot, 315) < .6) {
     kind = 'fascination';
     rockyOne = pick([
@@ -91,7 +99,7 @@ export function composeChat(resident, slot, location = null) {
     rickyOne = pick([...dogAction.close, ...dogAction.tail], slot, 322);
   }
   const rickyTwo = pick([...dogAction.noise, ...dogAction.look, ...dogAction.tail], slot, 323);
-  return { kind, topic: kind === 'fascination' ? topic : null, mood, place, lines: [
+  return { kind, topic: kind === 'fascination' ? topic : kind === 'lesson' ? life.lesson.topic : null, mood, place, lines: [
     { who: 'rocky', text: rockyOne }, { who: 'ricky', text: rickyOne },
     { who: 'rocky', text: rockyTwo }, { who: 'ricky', text: rickyTwo }
   ] };

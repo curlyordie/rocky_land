@@ -1,0 +1,277 @@
+// Rocky's learning loop: the parts that touch D1, Wikipedia and Workers AI. The pure logic lives in learning-core.js.
+// A session: pick a question himself, read a page about it, distill what he learned (AI when the learning share allows,
+// otherwise for free), save it to his knowledge store, then let it change him.
+import { landmarks } from '../src/world-config.js';
+import { articleUrl, wikiJson } from './wiki.js';
+import { reserveLookup } from './research.js';
+import { availability, neuronsFor, paused, prepareChatLedger, runModel, structuredValue, totalUsed, validPolicy } from './ai.js';
+import { operator } from './operator.js';
+import { ensureKnowledge, researchStatements } from './memory.js';
+import { interestLabels, noteLearning, hobbies as hobbyDefs } from './interests.js';
+import {
+  activityFor, chooseCuriosity, decayed, extractLesson, fadedTopics, growFromLesson, kindNames, learnSpot, learningPolicy,
+  lessonPrompt, lessonSchema, lessonThought, slugify, validLesson
+} from './learning-core.js';
+
+const SLOT_MS = 600000;
+const stamp = slot => new Date(slot * SLOT_MS).toISOString();
+const schema = [
+  `CREATE TABLE IF NOT EXISTS rocky_topics (slug TEXT PRIMARY KEY, name TEXT NOT NULL, label TEXT, area TEXT, depth INTEGER NOT NULL DEFAULT 0,
+    strength REAL NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','faded')), parent TEXT,
+    first_slot INTEGER NOT NULL, last_slot INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS rocky_learnings (id INTEGER PRIMARY KEY AUTOINCREMENT, slot INTEGER NOT NULL, topic TEXT NOT NULL, kind TEXT NOT NULL,
+    question TEXT NOT NULL, summary TEXT NOT NULL, reaction TEXT, reason TEXT, source TEXT, url TEXT, confidence REAL NOT NULL, place TEXT,
+    ai INTEGER NOT NULL DEFAULT 0, parent TEXT, created_at TEXT NOT NULL, UNIQUE (slot, topic))`,
+  'CREATE INDEX IF NOT EXISTS rocky_learnings_slot ON rocky_learnings(slot)',
+  'CREATE INDEX IF NOT EXISTS rocky_learnings_topic ON rocky_learnings(topic)',
+  'CREATE TABLE IF NOT EXISTS rocky_topic_links (a TEXT NOT NULL, b TEXT NOT NULL, weight INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (a, b))',
+  `CREATE TABLE IF NOT EXISTS rocky_questions (id INTEGER PRIMARY KEY AUTOINCREMENT, topic TEXT NOT NULL, question TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','answered','dropped')), asked_slot INTEGER NOT NULL, answered_slot INTEGER)`,
+  'CREATE INDEX IF NOT EXISTS rocky_questions_open ON rocky_questions(status, id)',
+  'CREATE TABLE IF NOT EXISTS rocky_growth (id INTEGER PRIMARY KEY AUTOINCREMENT, slot INTEGER NOT NULL, kind TEXT NOT NULL, topic TEXT, text TEXT NOT NULL, UNIQUE (slot, text))'
+];
+const missing = error => /no such table: (?:main\.)?rocky_(topics|learnings|topic_links|questions|growth)/i.test(error?.message ?? '');
+
+export async function ensureLearning(db) {
+  try {
+    await db.prepare('SELECT 1 FROM rocky_growth LIMIT 1').first();
+    return true;
+  } catch (error) {
+    if (!missing(error)) { console.warn('Learning store unavailable', error?.message); return false; }
+  }
+  try {
+    await db.batch(schema.map(sql => db.prepare(sql)));
+    return true;
+  } catch (error) {
+    console.warn('Could not create the learning store', error?.message);
+    return false;
+  }
+}
+
+// Everything chooseCuriosity needs, read in a few small queries.
+async function curiosityInputs(db, slot) {
+  const [open, topics, recent, links] = await Promise.all([
+    db.prepare(`SELECT q.id, q.topic AS slug, q.question, t.name AS topic, t.label, t.area FROM rocky_questions q JOIN rocky_topics t ON t.slug = q.topic
+      WHERE q.status = 'open' ORDER BY q.id DESC LIMIT 8`).all(),
+    db.prepare('SELECT * FROM rocky_topics ORDER BY last_slot DESC LIMIT 200').all(),
+    db.prepare('SELECT t.name, t.label FROM rocky_learnings l JOIN rocky_topics t ON t.slug = l.topic ORDER BY l.slot DESC, l.id DESC LIMIT 8').all(),
+    db.prepare(`SELECT k.b AS title, t.name AS from_name, t.label AS from_label, t.area FROM rocky_topic_links k JOIN rocky_topics t ON t.slug = k.a
+      WHERE t.status = 'active' AND NOT EXISTS (SELECT 1 FROM rocky_topics x WHERE x.slug = k.b) ORDER BY t.last_slot DESC LIMIT 12`).all()
+  ]);
+  return {
+    open: open.results ?? [], topics: topics.results ?? [],
+    recent: (recent.results ?? []).flatMap(row => [row.name, row.label].filter(Boolean)),
+    branches: (links.results ?? []).map(row => ({ title: row.title.replace(/_/g, ' '), from: row.from_name, fromLabel: row.from_label, area: row.area }))
+  };
+}
+
+// Pick what he learns and where, before the tick is claimed, so the world knows where to send him.
+export async function planLearning(db, { slot, previous, profile, life }) {
+  if (!await ensureLearning(db)) return null;
+  const inputs = await curiosityInputs(db, slot);
+  const pick = chooseCuriosity({
+    slot, ...inputs, lastAction: previous?.experience?.action ?? null, traits: life?.traits,
+    hobbies: (profile?.hobbies ?? []).filter(item => item.status === 'active').map(item => item.id),
+    interests: (profile?.interests ?? []).map(item => ({ id: item.id, label: item.label, score: item.score }))
+  });
+  const location = learnSpot(pick, slot);
+  return { pick, location, activity: activityFor(pick), inputs };
+}
+
+const leadOk = title => title && !/^(List of|Index of|Outline of)|\(disambiguation\)|^\d{1,4}(s| BC| AD)?$|:/.test(title);
+
+// One page about the topic plus a handful of pages like it, from Wikipedia. Two or three requests at most.
+export async function readSource(env, title, request = fetch) {
+  if (env.RESEARCH_MODE !== 'live') return null;
+  const guarded = async (url, options) => {
+    if (new URL(url).hostname !== 'en.wikipedia.org' || !await reserveLookup(env.DB, 'wiki')) throw new Error('Research allowance reached');
+    return request(url, options);
+  };
+  const page = async name => {
+    const data = await wikiJson(guarded, { prop: 'extracts|description', exintro: '1', explaintext: '1', exchars: '900', redirects: '1', titles: name });
+    const found = data?.query?.pages?.find(item => !item.missing && item.extract);
+    return found ? { title: found.title, extract: found.extract, description: found.description ?? null } : null;
+  };
+  let found = await page(title);
+  if (!found) {
+    const hit = (await wikiJson(guarded, { list: 'search', srsearch: title, srlimit: '1', srnamespace: '0' }))?.query?.search?.[0]?.title;
+    if (hit) found = await page(hit);
+  }
+  if (!found) return null;
+  let related = [];
+  try {
+    const like = await wikiJson(guarded, { list: 'search', srsearch: 'morelike:' + found.title, srlimit: '8', srnamespace: '0', srprop: '' });
+    related = (like?.query?.search ?? []).map(item => item.title).filter(item => leadOk(item) && item !== found.title).slice(0, 5);
+  } catch { /* leads are a bonus */ }
+  return { ...found, url: articleUrl(found.title.replace(/ /g, '_')), source: found.title + ' · Wikipedia', related };
+}
+
+// Learning's own slice of the AI budget, on the shared ledger so the daily cap counts it.
+export async function reserveLesson(db, id, day, policy = learningPolicy) {
+  const charge = { ...operator, reservation: policy.reservation, maxPromptBytes: policy.maxPromptBytes, maxTokens: policy.maxTokens };
+  if (!validPolicy(charge)) return false;
+  await prepareChatLedger(db);
+  const row = await db.prepare(`
+    INSERT INTO chat_usage (request_id, utc_day, visitor, reserved, status)
+    SELECT ?, ?, ?, ?, 'pending'
+    WHERE date('now') = ? AND time('now') < time('00:00', ?)
+      AND NOT ${paused} AND ${totalUsed} + ? <= ?
+      AND COALESCE((SELECT SUM(reserved) FROM chat_usage WHERE utc_day = date('now') AND visitor = ?),0) + ? <= ?
+      AND (SELECT COUNT(*) FROM chat_usage WHERE utc_day = date('now') AND visitor = ?) < ?
+    ON CONFLICT(request_id) DO NOTHING
+    RETURNING request_id
+  `).bind(id, day, policy.visitor, policy.reservation, day, `-${operator.midnightPauseMinutes} minutes`,
+    policy.reservation, Math.min(policy.floorNeurons, operator.dailyNeurons), policy.visitor, policy.reservation, policy.shareNeurons,
+    policy.visitor, policy.dailyCalls).first();
+  return row?.request_id === id;
+}
+
+// Distill the page: reuse an earlier answer to the same question, else one small AI call if the share allows, else free.
+async function distill(env, { pick, source, slot }) {
+  const db = env.DB;
+  const cached = await db.prepare('SELECT summary, confidence, reaction FROM rocky_learnings WHERE url = ? AND question = ? AND ai = 1 ORDER BY id DESC LIMIT 1')
+    .bind(source.url, pick.question).first().catch(() => null);
+  if (cached) return { ...extractLesson(pick, source, slot), summary: cached.summary, confidence: cached.confidence, reaction: cached.reaction, ai: false, cached: true };
+  const free = extractLesson(pick, source, slot);
+  if (env.AI_MODE !== 'cloudflare' || availability(env) !== 'ready') return free;
+  const prompt = lessonPrompt(pick, source);
+  if (new TextEncoder().encode(prompt).length > learningPolicy.maxPromptBytes) return free;
+  const day = new Date(Date.now()).toISOString().slice(0, 10);
+  if (day !== stamp(slot).slice(0, 10)) return free;
+  const id = 'learn-' + slot;
+  if (!await reserveLesson(db, id, day)) return free;
+  try {
+    const result = await runModel(env.AI, prompt, lessonSchema, { temperature: 0.5, maxTokens: learningPolicy.maxTokens });
+    const lesson = validLesson(structuredValue(result), source);
+    await db.prepare("UPDATE chat_usage SET status = 'complete', reserved = COALESCE(?, reserved) WHERE request_id = ?")
+      .bind(neuronsFor(result?.usage), id).run();
+    return lesson ? { ...free, ...lesson, next: lesson.next ?? free.next, branch: lesson.branch ?? free.branch, reaction: lesson.reaction ?? free.reaction } : free;
+  } catch (error) {
+    // Charged in full but never left 'uncertain': a failed lesson must not pause visitor chat for the day.
+    console.warn('Lesson distill failed', error?.name);
+    await db.prepare("UPDATE chat_usage SET status = 'complete' WHERE request_id = ?").bind(id).run().catch(() => {});
+    return free;
+  }
+}
+
+const offlineNote = pick => ({ title: pick.title, extract: '', url: null, source: null, related: [] });
+
+// Run the session chosen by planLearning. Returns statements for the tick batch, the lesson for his life, and growth notes.
+export async function learningSession(env, { slot, plan, learning, life, request = fetch }) {
+  const db = env.DB;
+  const { pick, inputs } = learning;
+  const where = landmarks[plan.location]?.name ?? null;
+  let source = null;
+  try { source = await readSource(env, pick.title, request); } catch (error) { console.warn('Learning lookup failed', error?.message); }
+  source ??= offlineNote(pick);
+  const lesson = source.extract ? await distill(env, { pick, source, slot }) : extractLesson(pick, source, slot);
+  const topics = new Map(inputs.topics.map(topic => [topic.slug, topic]));
+  const slug = slugify(pick.title);
+  const parent = pick.parent ? inputs.topics.find(topic => topic.name === pick.parent) ?? null : null;
+  const grown = growFromLesson({ slot, pick, lesson, topic: topics.get(slug) ?? null, parent, life });
+  const statements = [];
+  const events = [...grown.events];
+  const add = (sql, ...values) => statements.push(db.prepare(sql).bind(...values));
+  const saveTopic = (topic, parentSlug) => add(`INSERT INTO rocky_topics (slug, name, label, area, depth, strength, status, parent, first_slot, last_slot)
+    VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?) ON CONFLICT(slug) DO UPDATE SET depth = excluded.depth, strength = excluded.strength,
+    status = 'active', last_slot = excluded.last_slot, area = COALESCE(rocky_topics.area, excluded.area)`,
+    topic.slug, topic.name, topic.label, topic.area, topic.depth, topic.strength, parentSlug, slot, slot);
+  const link = (a, b) => { if (a && b && a !== b) add('INSERT INTO rocky_topic_links (a, b) VALUES (?, ?) ON CONFLICT(a, b) DO UPDATE SET weight = weight + 1', a, b); };
+  const saveLesson = (topicSlug, kind, item, lessonValue, parentSlug) => add(`INSERT OR IGNORE INTO rocky_learnings
+    (slot, topic, kind, question, summary, reaction, reason, source, url, confidence, place, ai, parent, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    slot, topicSlug, kind, item.question, lessonValue.summary, lessonValue.reaction ?? null, item.reason ?? null, item.source ?? null, item.url ?? null,
+    Math.round(lessonValue.confidence * 100) / 100, where, lessonValue.ai ? 1 : 0, parentSlug, stamp(slot));
+
+  const parentSlug = parent?.slug ?? null;
+  saveTopic(grown.topic, parentSlug);
+  saveLesson(slug, pick.kind, { ...pick, source: source.source, url: source.url }, lesson, parentSlug);
+  link(parentSlug, slug); link(slug, parentSlug);
+  for (const lead of source.related ?? []) link(slug, slugify(lead));
+  if (pick.questionId) add("UPDATE rocky_questions SET status = 'answered', answered_slot = ? WHERE id = ?", slot, pick.questionId);
+  if (lesson.next) add("INSERT OR IGNORE INTO rocky_questions (topic, question, asked_slot) VALUES (?, ?, ?)", slug, lesson.next, slot);
+  add(`UPDATE rocky_questions SET status = 'dropped' WHERE status = 'open' AND id NOT IN
+    (SELECT id FROM rocky_questions WHERE status = 'open' ORDER BY id DESC LIMIT ?)`, learningPolicy.maxOpenQuestions);
+
+  // A quick free skim of the lead he wants to follow: stored as a shallow lesson, so the map branches between sessions.
+  let skim = null;
+  if (lesson.branch && source.extract && !topics.has(slugify(lesson.branch))) {
+    try {
+      const page = await readSource({ ...env }, lesson.branch, request);
+      if (page?.extract) {
+        const skimPick = { kind: 'skim', title: page.title, label: page.title, area: pick.area, question: `What is ${page.title}?`, reason: `Came up while learning about ${pick.label}.`, parent: pick.title };
+        const skimLesson = extractLesson(skimPick, page, slot + 1);
+        const skimGrown = growFromLesson({ slot, pick: skimPick, lesson: skimLesson, topic: null, parent: { ...grown.topic }, life: { ...life, traits: grown.traits, learnNudges: grown.nudges }, gain: 0.5 });
+        saveTopic(skimGrown.topic, slug);
+        saveLesson(skimGrown.topic.slug, 'skim', { ...skimPick, source: page.source, url: page.url }, skimLesson, slug);
+        link(slug, skimGrown.topic.slug); link(skimGrown.topic.slug, slug);
+        grown.traits = skimGrown.traits; grown.nudges = skimGrown.nudges;
+        events.push(...skimGrown.events);
+        skim = { title: page.title, summary: skimLesson.summary };
+      }
+    } catch (error) { console.warn('Skim skipped', error?.message); }
+  }
+
+  for (const faded of fadedTopics(inputs.topics, slot, [pick.title, lesson.branch].filter(Boolean))) {
+    add("UPDATE rocky_topics SET status = 'faded' WHERE slug = ?", faded.slug);
+    if (faded.event) events.push({ ...faded.event, topic: faded.slug });
+  }
+  for (const event of events) add('INSERT OR IGNORE INTO rocky_growth (slot, kind, topic, text) VALUES (?, ?, ?, ?)', slot, event.kind, event.topic ?? slug, event.text);
+  // What he learned also goes into the notebook his chat answers come from.
+  if (source.url && await ensureKnowledge(db)) statements.push(...researchStatements(db, [{ url: source.url + '#lesson-' + slot, title: 'What I learned: ' + pick.label,
+    source: source.source, observation: lesson.summary }], pick.area, slot));
+  return { pick, lesson, source, skim, topic: grown.topic, traits: grown.traits, nudges: grown.nudges, events, statements };
+}
+
+// After the tick batch: let the lesson count towards his interest areas, and note any hobby it tipped him into.
+export async function afterLearning(db, session, slot, now) {
+  if (!session?.source?.url) return [];
+  const formed = (await noteLearning(db, [{ url: session.source.url + '#lesson-' + slot, title: session.source.title,
+    observation: session.lesson.summary, interest: session.pick.area }], 'research', now)).formed ?? [];
+  if (!formed.length) return [];
+  const notes = formed.map(id => ({ kind: 'hobby', text: `Took up ${hobbyDefs[id]?.label ?? id} after learning about ${session.pick.label}.` }));
+  await db.batch(notes.map(note => db.prepare('INSERT OR IGNORE INTO rocky_growth (slot, kind, topic, text) VALUES (?, ?, ?, ?)').bind(slot, note.kind, session.topic.slug, note.text)))
+    .catch(error => console.warn('Hobby note skipped', error?.message));
+  return notes;
+}
+
+// The public shape of /api/rocky/learning.
+export async function learningProfile(db, now = Date.now()) {
+  const empty = { updatedAt: new Date(now).toISOString(), now: null, recent: [], topics: [], faded: [], questions: [], growth: [], stats: { lessons: 0, today: 0, topics: 0, aiToday: 0, neuronsToday: 0, share: learningPolicy.shareNeurons } };
+  if (!await ensureLearning(db)) return empty;
+  const slotNow = Math.floor(now / SLOT_MS);
+  const [recent, topics, questions, growth, links, counts, latest, spend] = await Promise.all([
+    db.prepare(`SELECT l.*, t.name, t.label, t.depth FROM rocky_learnings l LEFT JOIN rocky_topics t ON t.slug = l.topic ORDER BY l.slot DESC, l.id DESC LIMIT 16`).all(),
+    db.prepare('SELECT * FROM rocky_topics ORDER BY last_slot DESC LIMIT 120').all(),
+    db.prepare(`SELECT q.question, q.asked_slot, t.label, t.name FROM rocky_questions q LEFT JOIN rocky_topics t ON t.slug = q.topic WHERE q.status = 'open' ORDER BY q.id DESC LIMIT 6`).all(),
+    db.prepare('SELECT slot, kind, text FROM rocky_growth ORDER BY slot DESC, id DESC LIMIT 14').all(),
+    db.prepare('SELECT a, b FROM rocky_topic_links WHERE a IN (SELECT slug FROM rocky_topics) AND b IN (SELECT slug FROM rocky_topics)').all(),
+    db.prepare(`SELECT COUNT(*) AS lessons, SUM(CASE WHEN slot > ? THEN 1 ELSE 0 END) AS today, SUM(CASE WHEN slot > ? AND ai = 1 THEN 1 ELSE 0 END) AS ai_today,
+      COUNT(DISTINCT CASE WHEN slot > ? THEN slot END) AS sessions FROM rocky_learnings`).bind(slotNow - 144, slotNow - 144, slotNow - 144).first(),
+    db.prepare('SELECT MAX(slot) AS slot FROM ticks').first().catch(() => null),
+    db.prepare("SELECT COALESCE(SUM(reserved),0) AS used FROM chat_usage WHERE utc_day = date('now') AND visitor = ?").bind(learningPolicy.visitor).first().catch(() => null)
+  ]);
+  const rows = recent.results ?? [];
+  const linked = new Map();
+  for (const { a, b } of links.results ?? []) linked.set(a, [...(linked.get(a) ?? []), b]);
+  const all = (topics.results ?? []).map(topic => ({ slug: topic.slug, name: topic.name, label: topic.label ?? topic.name, area: topic.area,
+    areaLabel: interestLabels[topic.area] ?? null, depth: topic.depth, status: topic.status, strength: Math.round(decayed(topic.strength, topic.last_slot, slotNow) * 100) / 100,
+    parent: topic.parent, links: (linked.get(topic.slug) ?? []).length, lastAt: stamp(topic.last_slot) }));
+  const byStrength = (a, b) => b.strength - a.strength || b.depth - a.depth;
+  const names = new Map(all.map(topic => [topic.slug, topic.label]));
+  const shape = row => ({ id: row.id, at: stamp(row.slot), topic: row.label ?? row.name ?? row.topic, depth: row.depth ?? 1, kind: row.kind, kindLabel: kindNames[row.kind] ?? row.kind,
+    question: row.question, summary: row.summary, reaction: row.reaction, reason: row.reason, source: row.source, url: row.url, confidence: row.confidence,
+    place: row.place, ai: !!row.ai, parent: row.parent ? names.get(row.parent) ?? row.parent.replace(/_/g, ' ') : null });
+  const newest = rows.find(row => row.kind !== 'skim');
+  return {
+    updatedAt: new Date(now).toISOString(),
+    now: newest && latest?.slot != null && newest.slot >= latest.slot ? shape(newest) : null,
+    recent: rows.map(shape),
+    topics: all.filter(topic => topic.status === 'active').sort(byStrength).slice(0, 24).map(topic => ({ ...topic, parentLabel: topic.parent ? names.get(topic.parent) ?? null : null })),
+    faded: all.filter(topic => topic.status === 'faded').slice(0, 8).map(({ slug, label, depth, lastAt }) => ({ slug, label, depth, lastAt })),
+    questions: (questions.results ?? []).map(row => ({ question: row.question, topic: row.label ?? row.name, at: stamp(row.asked_slot) })),
+    growth: (growth.results ?? []).map(row => ({ at: stamp(row.slot), kind: row.kind, text: row.text })),
+    stats: { lessons: counts?.lessons ?? 0, today: counts?.today ?? 0, sessions: counts?.sessions ?? 0, topics: all.filter(topic => topic.status === 'active').length,
+      deepest: all.reduce((max, topic) => Math.max(max, topic.depth), 0), aiToday: counts?.ai_today ?? 0, neuronsToday: spend?.used ?? 0, share: learningPolicy.shareNeurons }
+  };
+}
+
