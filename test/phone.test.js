@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { Miniflare } from 'miniflare';
-import { beginning } from '../worker/resident.js';
+import { beginning, remember, planResident } from '../worker/resident.js';
 import { lifeState } from '../worker/life.js';
 import { composeChat, recentRickyChats, rickyChatStep } from '../worker/ricky-chat.js';
 import { pressingNeeds, rickyStatus, rockyStatus } from '../src/status.js';
+import { currentActivity } from '../src/current-activity.js';
+import { answerChat } from '../worker/chat.js';
 
 const runtime = new Miniflare({
   cf: false, enableDevRegistry: false, telemetry: { enabled: false },
@@ -44,6 +46,47 @@ test('bedtime and sleep show in both bubbles', () => {
   const dog = { ...rested(500), life: { ...rested(500).life, dog: { mode: 'sniff' } } };
   assert.equal(rickyStatus(dog).icon, 'sniff');
   assert.deepEqual(pressingNeeds(null), { rocky: null, ricky: null });
+});
+
+test('the activity panel drops the article and switches Ricky’s activity as their visit advances', () => {
+  const resident = { ...rested(500), hydration: 22, energy: 65 };
+  const first = currentActivity({ resident, age: 60, place: 'Relay Net Café',
+    reading: { item: { title: 'Braille', provider: 'Wikipedia', url: 'https://en.wikipedia.org/wiki/Braille' } },
+    dog: { mode: 'sniff', location: 'garden' } });
+  assert.equal(first.rocky.label, 'Researching');
+  assert.equal(first.rocky.detail, 'Braille');
+  assert.equal(first.ricky.label, 'Following a scent');
+  assert.equal(first.ricky.place, 'Lakeside Garden');
+  const later = currentActivity({ resident, age: 440, place: 'Relay Net Café',
+    dog: { mode: 'nap', location: 'home' } });
+  assert.equal(later.rocky.label, 'Taking a breather');
+  assert.equal(later.rocky.source, undefined);
+  assert.equal(later.ricky.label, 'Having a nap');
+  const solo = currentActivity({ resident: { ...resident, experience: { action: 'row' } }, age: 150,
+    place: 'Mercury Lake', rowing: true, dog: { mode: 'watch', location: 'pub' } });
+  assert.equal(solo.rocky.label, 'Rowing');
+  assert.equal(solo.ricky.label, 'Watching the street');
+  assert.equal(currentActivity({ resident, age: 601 }), null);
+});
+
+test('Rocky goes to bed at the exhaustion threshold and answers from the saved world', async () => {
+  const slot = 820;
+  const ready = { ...rested(slot - 1), energy: 36, hydration: 19 };
+  const plan = planResident(ready, slot, { autonomous: true });
+  assert.equal(plan.action, 'sleep');
+  assert.equal(plan.location, 'home');
+  assert.equal(planResident({ ...ready, energy: 37 }, slot, { autonomous: true }).action, 'water');
+  const sleeping = remember(plan, null);
+  assert.equal(planResident(sleeping, slot + 1, { autonomous: true }).action, 'sleep');
+  await DB.prepare('CREATE TABLE IF NOT EXISTS resident_memory (slot INTEGER PRIMARY KEY, state TEXT NOT NULL)').run();
+  await DB.prepare('INSERT INTO resident_memory VALUES (?, ?)').bind(slot, JSON.stringify(sleeping)).run();
+  const ask = message => answerChat(new Request('https://local.test/api/chat', { method: 'POST',
+    headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message,
+      history: [{ role: 'rocky', text: 'I am a robot and I don’t need sleep.' }] }) }), { DB });
+  const identity = await ask('Do you think you’re a robot?');
+  assert.match(identity.reply, /haven’t figured out what I am/);
+  const rest = await ask('Do you really need to sleep?');
+  assert.match(rest.reply, /I’m in bed/);
 });
 
 test('Ricky only ever answers with noises and actions', () => {

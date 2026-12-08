@@ -1,5 +1,6 @@
 import { chooseFreeLife, lifeState, publicLife, restoredLife } from './life.js';
 import { pet, sleepNightId } from '../src/world-config.js';
+import { thresholds } from '../src/status.js';
 import { selectable } from './topics.js';
 
 const schema = `CREATE TABLE IF NOT EXISTS resident_memory (
@@ -44,7 +45,7 @@ export function disposition(state) {
   if (state.experience?.action === 'sleep') return 'Asleep. Mumbles if you poke him.';
   if (state.buzz >= 42) return 'Loose, talkative, a little reckless with jokes.';
   if (state.buzz >= 18) return 'Warm and irreverent, less guarded than usual.';
-  if (state.energy < 34) return 'Tired, terse, dry.';
+  if (state.energy < thresholds.sleep) return 'Tired, terse, dry.';
   if (state.hydration < 31 || state.fullness < 27) return 'Restless and blunt.';
   return state.skepticism > 65 ? 'Curious, sharp, and suspicious of hype.' : 'Dry humor, curious, and open to being surprised.';
 }
@@ -117,13 +118,11 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
   const chosen = random(slot,39);
   let action, free;
   const { pantry } = state;
-  // At night he always goes to bed, even if he is mid-errand or a little hungry.
-  // During the day he will not turn in starving, and a nap continues until he is rested.
-  if (night) action='sleep';
+  // Bedtime and exhaustion start a sleep visit. Once in bed, he stays until rested.
+  if (night || state.energy < thresholds.sleep || (asleep && state.energy < 90)) action='sleep';
   else if (state.hydration < 20) action='water';
   else if (state.ricky.fullness < 20) action=pantry.dogFood>0 ? 'feed' : 'shop';
   else if (state.fullness < 15) action=pantry.dogFood<3 ? 'shop' : 'soup';
-  else if (state.energy < 28 || (asleep && state.energy < 90)) action='sleep';
   else if (state.hydration < 33) action='water';
   // Ricky comes first: feed him from the stock at home, or do a shop run if the kibble has run out.
   else if (rickyHungry(state.ricky)) action=pantry.dogFood>0 ? 'feed' : 'shop';
@@ -240,10 +239,10 @@ export function remember(plan, evidence, session) {
   const top=Object.entries(state.interests).filter(([key])=>!retired.has(key)).sort((a,b)=>b[1]-a[1]);
   const dog=state.ricky, pantry=state.pantry;
   state.want=action==='sleep' ? 'Sleep. Then breakfast for me and ' + pet.name + '.' :
+    state.energy<thresholds.sleep ? 'Get home and sleep.' :
     state.hydration<37 ? 'Find a glass of water.' :
     dog && rickyHungry(dog) ? (pantry?.dogFood>0 ? `Get ${pet.name} fed.` : `Pick up kibble for ${pet.name}.`) :
     state.fullness<41 ? 'Get something to eat.' :
-    state.energy<35 ? 'Get home and sleep.' :
     pantry && pantry.dogFood<=1 ? `Grab more kibble for ${pet.name}.` : `See where ${names[top[0][0]]} leads next.`;
   state.experience={action,interest,activity,...(plan.place ? {place:plan.place} : {})};
   state.session=session ? {

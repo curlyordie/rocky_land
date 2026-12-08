@@ -1,7 +1,7 @@
-import { dogAgenda, dogModeLabel, STUDY_END, thoughtAt, worldSeconds } from './life-world.js';
+import { dogAgenda, STUDY_END, thoughtAt, worldSeconds } from './life-world.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDown, ArrowLeft, Building2, Hammer, ArrowRight, ArrowUp, Bone, ChevronRight, Cookie, HandHeart, Coffee, Compass, Crosshair,
+  Activity, ArrowDown, ArrowLeft, ArrowUpRight, Building2, Hammer, ArrowRight, ArrowUp, Bone, ChevronRight, Cookie, HandHeart, Coffee, Compass, Crosshair,
   DoorOpen, GraduationCap, House, Images, Map, Palette, ShoppingCart, MessageSquare, Monitor, Mouse, Music2, Smartphone, Sprout, Utensils, Waves, X
 } from 'lucide-react';
 import { builtPlaces, cityLocation, landmarks, pet, placeOf, rocky, setBuiltPlaces } from './world-config.js';
@@ -11,6 +11,7 @@ import { StatusBubble } from './bubble.jsx';
 import { rickyStatus, rockyStatus } from './status.js';
 import { strokesToSvg } from './drawings.js';
 import { drawingProgress } from './wall.js';
+import { currentActivity } from './current-activity.js';
 
 const placeIcons = { garden: Sprout, lake: Waves, relay: Monitor, university: GraduationCap, kitchen: Utensils, pub: Music2, diner: Coffee, market: ShoppingCart, home: House, wall: Palette };
 const placeClass = id => `place-${id}`;
@@ -152,6 +153,26 @@ function readingAt(research,age) {
   return {item:findings[index],index,total:findings.length};
 }
 
+function ActivityPanel({ activities, onClose }) {
+  return <section className="activity-panel" id="current-activity" aria-labelledby="activity-title">
+    <header><h2 id="activity-title">Right now</h2>
+      <button type="button" className="icon-button" aria-label="Close activity" onClick={onClose}><X size={16}/></button>
+    </header>
+    <div className="activity-panel-content" aria-live="polite">
+      {activities ? Object.entries(activities).map(([who, item])=><article key={who}>
+        <span aria-hidden="true"><StatusBubble status={item} who={who}/></span>
+        <div>
+          <h3>{who==='rocky' ? rocky.name : pet.name}</h3>
+          <p>{item.label}</p>
+          {item.detail && <p className="activity-detail">{item.detail}</p>}
+          {item.place && <small>{item.place}</small>}
+          {item.source && <a href={item.source} target="_blank" rel="noopener noreferrer">{item.sourceName} <ArrowUpRight size={12}/></a>}
+        </div>
+      </article>) : <p>Waiting for the next world update.</p>}
+    </div>
+  </section>;
+}
+
 export function CityView({ snapshot, status, initialPage=null }) {
   const world=snapshot?.world;
   const surface=useRef(null);
@@ -159,15 +180,21 @@ export function CityView({ snapshot, status, initialPage=null }) {
   const pin=useRef(null);
   const rickyPin=useRef(null);
   const minimap=useRef(null);
+  const activityButton=useRef(null);
   const latest=useRef({world,resident:snapshot?.resident});
   // The phone: null when closed, 'home' or an app id when open. Old page addresses open straight onto their app.
   const [phonePage,setPhonePage]=useState(initialPage);
+  const [activityOpen,setActivityOpen]=useState(false);
   const [mapOpen,setMapOpen]=useState(false);
   const [ready,setReady]=useState(false);
   const [unavailable,setUnavailable]=useState(false);
   const [context,setContext]=useState({ room:null, near:null, walking:false, follow:false, canTalk:false, nearDog:false, nearWall:false, plaque:null, bedtime:'awake',atLake:false,atGarden:false,rowing:false });
   const { room,near,walking,follow,canTalk,nearDog,nearWall,plaque,bedtime,rowing }=context;
   const refocus=()=>requestAnimationFrame(()=>surface.current?.focus({preventScroll:true}));
+  const closeActivity=()=>{
+    setActivityOpen(false);
+    activityButton.current?.focus({preventScroll:true});
+  };
   function openPhone(page='home') {
     setPhonePage(page);
     history.replaceState(null,'',page==='home' ? '/' : '/'+page);
@@ -285,6 +312,17 @@ export function CityView({ snapshot, status, initialPage=null }) {
   useEffect(()=>{
     if(mapOpen || phonePage!==null || galleryOpen) scene.current?.pause();
   },[mapOpen,phonePage,galleryOpen]);
+  useEffect(()=>{
+    if(!activityOpen || mapOpen || phonePage!==null || galleryOpen) return;
+    function dismiss(event) {
+      if(event.key!=='Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeActivity();
+    }
+    window.addEventListener('keydown',dismiss,true);
+    return ()=>window.removeEventListener('keydown',dismiss,true);
+  },[activityOpen,mapOpen,phonePage,galleryOpen]);
 
   const currentThought=thoughtAt(residentState?.life,world?.slot,now);
   const dogNow=dogAgenda(residentState?.life?.dog,world?.slot,now);
@@ -305,7 +343,7 @@ export function CityView({ snapshot, status, initialPage=null }) {
     : drawingVisit && !liveDrawing ? 'Finished drawing at the Chalk Wall.' : visit);
   // What the bubbles show comes straight from the simulation's state and where they physically are. Nothing here is a control.
   const rockyNow=useMemo(()=>rockyStatus(residentState,{walking,bedtime,rowing}),[residentState,walking,bedtime,rowing]);
-  const rickyNow=useMemo(()=>rickyStatus(residentState,{bedtime,rowing:rowing && dogNow?.mode==='together',dogMode:dogNow?.mode}),[residentState,bedtime,rowing,dogNow?.mode]);
+  const rickyNow=useMemo(()=>rickyStatus(residentState,{bedtime,age,rowing:rowing && dogNow?.mode==='together',dogMode:dogNow?.mode}),[residentState,bedtime,age,rowing,dogNow?.mode]);
   const prompt=near==='exit' ? 'Return to the street' : near==='lake' ? 'Watch the rowboat' : near ? `Enter ${placeOf(near)?.name}` : null;
 
   return <section className={`game-view${room ? ' game-interior' : ''}`} aria-label="Playable city">
@@ -319,11 +357,17 @@ export function CityView({ snapshot, status, initialPage=null }) {
       <button className="hud-button phone-button" type="button" aria-label="Open Rocky’s phone" aria-haspopup="dialog" onClick={()=>openPhone('home')}>
         <Smartphone size={21}/><i className={`dot ${status}`} aria-hidden="true"/>
       </button>
+      <button className="hud-button hud-text" type="button" ref={activityButton} aria-expanded={activityOpen}
+        aria-controls={activityOpen ? 'current-activity' : undefined} onClick={()=>setActivityOpen(open=>!open)}>
+        <Activity size={16}/> Now
+      </button>
       <button className="hud-button" type="button" disabled={!ready} aria-pressed={follow} aria-label={follow ? 'Stop following Rocky' : 'Find Rocky'} title={follow ? 'Stop following' : 'Find Rocky'} onClick={()=>scene.current?.focus()}>
         <Crosshair size={19}/>
       </button>
       {room && <button className="hud-button hud-text" type="button" onClick={()=>scene.current?.exit()}><ArrowLeft size={16}/> Outside</button>}
     </div>
+    {activityOpen && <ActivityPanel onClose={closeActivity} activities={currentActivity({ resident:residentState, age,
+      place:place?.name, reading, liveDrawing, dog:dogNow, walking, bedtime, rowing })}/>}
     <button className="mini-map" type="button" aria-label="Open map" onClick={()=>setMapOpen(true)} hidden={!!room}>
       <canvas ref={minimap} width={192} height={118} aria-hidden="true"/>
     </button>

@@ -6,6 +6,7 @@ import '@fontsource/ibm-plex-mono/latin-500.css';
 import { CityView } from './city-view.jsx';
 import { pageFromPath } from './phone.jsx';
 import { masterPendingTunes } from './mastering.js';
+import { WORLD_SLOT_MS } from './life-world.js';
 import './style.css';
 import './phone.css';
 
@@ -15,10 +16,15 @@ function useSnapshot() {
     const controller = new AbortController();
     let timer;
     async function refresh() {
+      let delay = 45000;
       try {
         const response = await fetch('/api/snapshot', { signal: controller.signal, cache: 'no-store' });
         if (!response.ok) throw new Error('Snapshot request failed');
         const data = await response.json();
+        if (document.visibilityState === 'visible' && Number.isFinite(data.world?.slot)) {
+          const untilNext = (data.world.slot + 1) * WORLD_SLOT_MS - Date.now();
+          if (untilNext >= -45000) delay = Math.min(delay, Math.max(6000, untilNext + 1500));
+        }
         if (!controller.signal.aborted) {
           setState(previous => previous.snapshot?.world && (!data.world || previous.snapshot.world.slot > data.world.slot)
             ? { ...previous, status: 'connected' } : { snapshot: data, status: 'connected' });
@@ -29,7 +35,7 @@ function useSnapshot() {
           setState(previous => ({ ...previous, status: previous.snapshot ? 'reconnecting' : 'connecting' }));
         }
       } finally {
-        if (!controller.signal.aborted) timer = setTimeout(refresh, 45000);
+        if (!controller.signal.aborted) timer = setTimeout(refresh, delay);
       }
     }
     refresh();

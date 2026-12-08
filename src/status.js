@@ -1,3 +1,5 @@
+import { activityPhase } from './life-world.js';
+
 // What Rocky and Ricky are doing, and what they need, read straight from the simulation's own state.
 // Nothing here is a control: the visitor can look, but never decide. Shared by the Worker (chat prompts) and the browser (bubbles).
 export const thresholds = Object.freeze({ water: 37, food: 41, sleep: 35, rickyFood: 45, rickyWater: 35 });
@@ -34,12 +36,13 @@ const doing = {
 };
 
 // context: { walking, bedtime, rowing } come from the scene (where he physically is right now).
-export function rockyStatus(resident, { walking = false, bedtime = 'awake', rowing = false } = {}) {
+export function rockyStatus(resident, { walking = false, bedtime = 'awake', rowing = false, showNeeds = true } = {}) {
   if (!resident) return null;
   const action = resident.experience?.action;
-  if (resident.asleep || bedtime === 'inside' || bedtime === 'entering') return { icon: 'sleep', label: 'Sleeping', kind: 'activity' };
   if (bedtime === 'toKennel' || bedtime === 'tuckingIn' || bedtime === 'waking' || bedtime === 'collecting') return { icon: 'walkdog', label: 'Seeing to Ricky', kind: 'activity' };
-  const need = pressingNeeds(resident).rocky;
+  if (bedtime === 'entering') return { icon: 'sleep', label: 'Heading to bed', kind: 'activity' };
+  if (resident.asleep || bedtime === 'inside') return { icon: 'sleep', label: 'Sleeping', kind: 'activity' };
+  const need = showNeeds ? pressingNeeds(resident).rocky : null;
   if (need && (walking || !relief[need.kind]?.includes(action))) return { icon: need.kind, label: need.label, kind: 'need' };
   if (rowing) return { icon: 'row', label: 'Rowing', kind: 'activity' };
   if (walking) return { icon: 'walk', label: 'Walking', kind: 'activity' };
@@ -48,22 +51,25 @@ export function rockyStatus(resident, { walking = false, bedtime = 'awake', rowi
 }
 
 // dogMode is Ricky's current stop on the world clock (dogAgenda): sniff, play, nap, watch, explore, together or sleep.
-export function rickyStatus(resident, { bedtime = 'awake', rowing = false, dogMode } = {}) {
+export function rickyStatus(resident, { bedtime = 'awake', rowing = false, dogMode, age, showNeeds = true } = {}) {
   if (!resident) return null;
   const action = resident.experience?.action;
   const mode = dogMode ?? resident.life?.dog?.mode;
-  if (resident.asleep || ['inside', 'entering'].includes(bedtime) || (bedtime === 'tuckingIn')) return { icon: 'sleep', label: 'Asleep', kind: 'activity' };
-  const need = pressingNeeds(resident).ricky;
+  if (bedtime === 'toKennel') return { icon: 'walk', label: 'Heading to his kennel', kind: 'activity' };
+  if (resident.asleep || ['inside', 'entering', 'tuckingIn'].includes(bedtime)) return { icon: 'sleep', label: 'Asleep', kind: 'activity' };
+  const need = showNeeds ? pressingNeeds(resident).ricky : null;
   if (need && !relief[need.kind]?.includes(action)) return { icon: need.kind, label: need.label, kind: 'need' };
-  if (action === 'feed') return { icon: 'dogfood', label: 'Eating', kind: 'activity' };
-  if (action === 'treat') return { icon: 'treat', label: 'Got a treat', kind: 'activity' };
-  if (action === 'pet') return { icon: 'love', label: 'Being petted', kind: 'activity' };
-  if (rowing || action === 'row') return { icon: 'row', label: 'In the boat', kind: 'activity' };
   if (mode === 'sleep' || mode === 'nap') return { icon: 'sleep', label: 'Having a nap', kind: 'activity' };
   if (mode === 'sniff') return { icon: 'sniff', label: 'Following a scent', kind: 'activity' };
   if (mode === 'play') return { icon: 'treat', label: 'Playing', kind: 'activity' };
   if (mode === 'watch') return { icon: 'watch', label: 'Watching the street', kind: 'activity' };
   if (mode === 'explore') return { icon: 'walk', label: 'Exploring', kind: 'activity' };
-  if (action === 'talkDog') return { icon: 'love', label: 'Listening to Rocky', kind: 'activity' };
-  return { icon: 'follow', label: 'Following Rocky', kind: 'activity' };
+  const active = age === undefined || activityPhase(action, age) !== null;
+  if (active && action === 'feed') return { icon: 'dogfood', label: 'Eating', kind: 'activity' };
+  if (active && action === 'treat') return { icon: 'treat', label: 'Having a treat', kind: 'activity' };
+  if (active && action === 'pet') return { icon: 'love', label: 'Being petted', kind: 'activity' };
+  if (rowing || (active && action === 'row' && dogMode === undefined)) return { icon: 'row', label: 'In the boat', kind: 'activity' };
+  if (active && action === 'talkDog') return { icon: 'love', label: 'Listening to Rocky', kind: 'activity' };
+  if (active && action === 'walkDog') return { icon: 'walk', label: 'Walking with Rocky', kind: 'activity' };
+  return { icon: 'follow', label: mode === 'together' ? 'With Rocky' : 'Taking it easy', kind: 'activity' };
 }

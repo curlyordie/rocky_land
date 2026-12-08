@@ -1,0 +1,34 @@
+import { activityPhase, activityWindows, STUDY_END, WORLD_SLOT_MS } from './life-world.js';
+import { rockyStatus, rickyStatus } from './status.js';
+import { placeOf } from './world-config.js';
+
+export function currentActivity({ resident, age, place, reading, liveDrawing, dog, walking, bedtime, rowing }) {
+  if (!resident || age >= WORLD_SLOT_MS / 1000) return null;
+
+  const experience = resident.experience;
+  const action = experience?.action;
+  const onWater = rowing || (action === 'row' && activityPhase(action, age) !== null);
+  const context = { walking, bedtime, rowing: onWater, showNeeds: false };
+  const resting = resident.asleep || action === 'sleep' || (bedtime && bedtime !== 'awake');
+  let rocky = { ...rockyStatus(resident, context), place };
+  if (!resting) {
+    if (walking) {
+      rocky.label = place ? `Walking to ${place}` : 'Walking around';
+      rocky.place = null;
+    } else if (action === 'study' && age < STUDY_END) {
+      const item = reading?.item;
+      rocky = { ...rocky, label: 'Researching', detail: item?.title ?? item?.source?.split(' · ')[0],
+        source: item?.url, sourceName: item?.fixture ? 'Library note' : item?.provider ?? 'Source' };
+    } else if (action === 'draw' ? !liveDrawing : age >= (activityWindows[action]?.[1] ?? (action === 'study' ? STUDY_END : 65))) {
+      rocky = { ...rocky, label: 'Taking a breather', icon: 'rest' };
+    } else {
+      const title = experience?.drawing?.topic ?? experience?.composing?.title ?? experience?.project?.title;
+      rocky.detail = title ?? (experience?.activity !== rocky.label ? experience?.activity : null);
+    }
+  }
+
+  const ricky = rickyStatus(resident, { bedtime, age, dogMode: dog?.mode,
+    rowing: onWater && dog?.mode === 'together', showNeeds: false });
+  ricky.place = resting ? 'His kennel' : dog?.mode === 'together' ? place : placeOf(dog?.location)?.name;
+  return { rocky, ricky };
+}
