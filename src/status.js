@@ -76,7 +76,7 @@ export function rickyStatus(resident, { bedtime = 'awake', rowing = false, dogMo
   if (active && action === 'treat') return { icon: 'treat', label: 'Having a treat', kind: 'activity' };
   if (active && action === 'pet') return { icon: 'love', label: 'Being petted', kind: 'activity' };
   if (rowing || (active && action === 'row' && dogMode === undefined)) return { icon: 'row', label: 'In the boat', kind: 'activity' };
-  if (active && action === 'talkDog') return { icon: 'love', label: 'Listening to Rocky', kind: 'activity' };
+  if (active && action === 'talkDog') return { icon: 'love', label: 'Talking with Rocky', kind: 'activity' };
   if (active && action === 'walkDog') return { icon: 'walk', label: 'Walking with Rocky', kind: 'activity' };
   return { icon: 'follow', label: mode === 'together' ? 'With Rocky' : 'Taking it easy', kind: 'activity' };
 }

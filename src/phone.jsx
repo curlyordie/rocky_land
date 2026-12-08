@@ -171,7 +171,7 @@ function RickyPage({ chats, fallback, learned, status }) {
         <article className="duo-chat">
           <header>{clockText(chat.at)}{chat.place && <> · {chat.place}</>}</header>
           {chat.lines.map((line, i) => <p key={i} className={'duo-line ' + line.who}>
-            {line.who === 'ricky' && <PawPrint size={13} aria-label={pet.name}/>}{line.text}
+            <strong>{line.who === 'ricky' ? pet.name : 'Rocky'}</strong> {line.text}
           </p>)}
         </article>
       </React.Fragment>;

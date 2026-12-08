@@ -7,7 +7,7 @@ import { artifactFor } from './artifacts.js';
 import { operator } from './operator.js';
 import { pickTopic, studyVisit } from './research.js';
 import { diveAfterVisit } from './deepdive.js';
-import { rickyChatStep } from './ricky-chat.js';
+import { companionDialogue, rickyChatStep } from './ricky-chat.js';
 import { afterLearning, learningSession, planLearning } from './learning.js';
 import { lessonThought } from './learning-core.js';
 import { settleGuidance } from './guidance.js';
@@ -292,7 +292,7 @@ export async function runTick(env, timestamp) {
     if(autonomous && !tune) resident.view='I knocked a few ideas together on the bench. I’m still finding the one worth keeping.';
     if (tune) resident.experience = { ...resident.experience, composing:{ title:tune.title, interest:tune.interest, mood:tune.mood } };
   }
-  const voice=artVisit ? artVoice : autonomous && !onBreak && !lessonRun ? await decide(env,tick,resident,session,true,visitor) : null;
+  const voice=artVisit ? artVoice : autonomous && !onBreak && !lessonRun && plan.action !== 'talkDog' ? await decide(env,tick,resident,session,true,visitor) : null;
   const decision=autonomous || onBreak ? null : await decide(env,tick,resident,session);
   if (decision?.reflection && !drawing && !session?.artStyle) {
     resident.view=decision.reflection;
@@ -314,7 +314,8 @@ export async function runTick(env, timestamp) {
     resident.experience={...resident.experience,project:{title:workshop.project.title,slot:tick.slot}};
     plan.activity='Made “'+workshop.project.title+'”';
   }
-  const diary=autonomous ? liveVisit(plan,evidence,{voice,visitor}) : null;
+  const dialogue=autonomous && plan.action==='talkDog' ? await companionDialogue(env,resident,tick.slot,tick.location) : null;
+  const diary=autonomous ? liveVisit(plan,evidence,{voice,visitor,dialogue}) : null;
   if(workshop) resident.life.idea=null;
   if(autonomous && resident.life.thought) resident.view=resident.life.thought.text;
   let kind = plan.action==='study' ? 'learn' : plan.action==='row' ? 'row' : 'life';
@@ -377,8 +378,8 @@ export async function runTick(env, timestamp) {
   if (lessonRun?.statements.length) {
     lessonSaved = await db.batch(lessonRun.statements).then(()=>true,error=>{ console.warn('Lesson writes failed',error?.message); return false; });
   }
-  // Now and then Rocky and Ricky chat on their own (templated from his state, no AI). Best effort and separate from the visit.
-  if (autonomous) await rickyChatStep(db,{ slot:tick.slot, resident, action:plan.action, location:tick.location });
+  // Now and then Rocky and Ricky chat on their own. Best effort and separate from the visit.
+  if (autonomous) await rickyChatStep(db,{ env, slot:tick.slot, resident, action:plan.action, location:tick.location });
   if (lessonSaved) await afterLearning(db,lessonRun,tick.slot,timestamp).catch(error=>console.warn('Lesson follow-up skipped',error?.message));
   // Deep-dive bookkeeping is its own batch: a failure here is logged and never costs him the visit he just made.
   if (dives.statements.length) await db.batch(dives.statements).catch(error=>console.warn('Deep dive writes failed',error?.message));

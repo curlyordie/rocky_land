@@ -1,6 +1,6 @@
 import { cottages, lookout as lookoutSpot, mapBounds, setFlatPads } from './world-map.js';
 export const rocky = { name: 'Rocky', stone: '#a8adc8', scarf: '#ff754d', feet: '#454258', scale: 1.13 };
-// Rocky's black and tan sausage dog. Rename him here and the game, chat and voice all follow.
+// Ricky's black-and-tan character palette.
 export const pet = { name: 'Ricky', coat: '#1d1b24', tan: '#c47a3a', nose: '#0c0b10', scale: 1 };
 
 export const landmarks = {

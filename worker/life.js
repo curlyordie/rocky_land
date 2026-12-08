@@ -1,3 +1,4 @@
+import { pressingNeeds } from '../src/status.js';
 import { landmarks, pet } from '../src/world-config.js';
 import { gardenPlots, dogStops, WORLD_SLOT_MS } from '../src/life-world.js';
 
@@ -12,6 +13,36 @@ export function roll(slot, salt) {
 }
 const pick = (items, slot, salt) => items[Math.floor(roll(slot,salt)*items.length)];
 
+// Each reply belongs to Ricky. He can engage with what Rocky brought up, disagree, or bring his own day into it.
+export function composeChat(resident, slot, location = null) {
+  const life = resident.life ?? {};
+  const mood = life.mood?.kind ?? 'Settled';
+  const needs = pressingNeeds(resident);
+  const lesson = life.lesson;
+  const topic = life.favorite?.title ?? null;
+  const discovery = life.dog?.learned?.at(-1);
+  const discoveryPlace = landmarks[discovery?.location]?.name;
+  const place = landmarks[location]?.name ?? null;
+  const subjects = [
+    ['company', 'Ricky, fancy staying here a minute?', 'A minute, sure. Then I’m picking where we go.', 'Deal. You lead.'],
+    ['company', 'You ever wish this place had a bit more going on?', 'Depends who’s here. Some days the quiet is the whole point.', 'Fair. I can sit with quiet.'],
+    ['company', 'Did you find anywhere worth going today?', discoveryPlace ? `I’d go back to ${discoveryPlace}. I noticed something there you walked straight past.` : 'I want to see what the ward looks like when everybody else has gone home.', 'Show me next time. I’ll pay attention.']
+  ];
+  if (topic) subjects.push(['fascination', `Ricky, what do you make of ${topic}?`, 'Tell me the weird bit first. That’s usually the one you left out.', 'All right. Here’s where it gets good.']);
+  if (lesson?.summary && slot - lesson.at < 18) subjects.push(['lesson', `Hear me out. ${lesson.summary}`,
+    'Hang on. What made you believe that?', 'Good question. I should check before I get attached to it.']);
+  if (life.bond?.talks >= 2) subjects.push(['company', 'You know you can tell me to shut up when I get carried away, yeah?',
+    'I know. You’re finally getting better at hearing it.', 'Fair. Your turn.']);
+  if (['Sad', 'Uneasy'].includes(mood)) subjects.push(['mood', 'Can I walk with you, Ricky? My head’s loud today.',
+    'Yeah. We can leave the talking for later.', 'That sounds good.']);
+  const aboutWater = needs.rocky?.kind === 'water';
+  const [kind, rocky, ricky, after] = aboutWater
+    ? ['need', 'Ricky, I’m parched. Coming to get water?', 'Go ahead. I’m staying here a little longer.', 'See you in a bit, then.']
+    : pick(subjects.filter(([, line]) => line !== life.exchange?.rocky), slot, 321);
+  return { kind, topic: kind === 'fascination' ? topic : kind === 'lesson' ? lesson.topic : null, mood, place,
+    lines: [{ who: 'rocky', text: rocky }, { who: 'ricky', text: ricky }, { who: 'rocky', text: after }] };
+}
+
 export function lifeState(previous, slot) {
   const memory = previous?.life;
   const elapsed = Math.max(1,slot-(previous?.slot ?? slot));
@@ -22,7 +53,7 @@ export function lifeState(previous, slot) {
     traits:{...traits,...memory?.traits}, habits:{...memory?.habits}, journal:memory?.journal ?? [],
     impulse:memory?.impulse ?? null, idea:memory?.idea ?? null, encounter:memory?.encounter ?? null,
     free:memory?.free ?? [], favorite:memory?.favorite ?? null, garden:memory?.garden ?? [],
-    thought:memory?.thought ?? null, exchange:memory?.exchange ?? null, dog:memory?.dog ?? null,
+    bond:memory?.bond ?? {talks:0}, thought:memory?.thought ?? null, exchange:memory?.exchange ?? null, dog:memory?.dog ?? null,
     asides:memory?.asides ?? [], recentAsides:memory?.recentAsides ?? memory?.asides?.map(aside=>aside.text) ?? [],
     lastDive:memory?.lastDive, lastVoice:memory?.lastVoice, lastDiary:memory?.lastDiary,
     paintings:memory?.paintings ?? [], artMemories:memory?.artMemories ?? [], opinions:memory?.opinions ?? [],
@@ -94,7 +125,7 @@ export function chooseFreeLife(state, profile) {
     // Learning is the core of his day: several sessions, spaced at least half an hour apart.
     [learn, learnWeight(life,slot)],
     [quiet, mood==='Sad' ? 5 : mood==='Uneasy' ? 4 : 1.1],
-    [together, mood==='Sad' ? 4 : 1+life.traits.empathy/50],
+    [together, (mood==='Sad' ? 4 : 1+life.traits.empathy/50) + Math.min(.4,(life.bond?.talks ?? 0)*.05)],
     [draw, 1.1+life.traits.creativity/80],
     // The bench on the hill: best around sunset, and where he goes when something is weighing on him.
     [lookout, (mood==='Sad' || mood==='Uneasy' ? 2.6 : mood==='Settled' ? 1.2 : .7)*(sunsetHour(slot) ? 2.4 : 1)*(state.energy<30 ? .4 : 1)],
@@ -298,11 +329,10 @@ function makeAsides(plan, thought, where, voice) {
   return asides;
 }
 
-export function liveVisit(plan, finding, { voice, visitor }={}) {
+export function liveVisit(plan, finding, { voice, visitor, dialogue }={}) {
   const {state,action,location,interest,free}=plan;
   const life=state.life, slot=state.slot;
   const before=life.thought;
-  const earlierMood=life.mood.kind;
   if(free || action==='study') life.free=[free?.learn ? 'learn' : action,...life.free].slice(0,5);
   const feel=action==='study' ? reaction(finding,interest,state) : null;
   let thought=free?.thought ?? state.view;
@@ -341,21 +371,11 @@ export function liveVisit(plan, finding, { voice, visitor }={}) {
     else if(['make','garden','draw','compose'].includes(action)) setMood('Proud',49,thought);
   }
   if(action==='talkDog') {
-    const subject=life.favorite?.title;
-    const moved=earlierMood;
-    const lines=[
-      [subject ? `I told him why “${subject}” has been on my mind.` : 'I told him what I liked about the walk here.', 'He tipped his head, gave a short huff, and stayed close.', 'I took that as “keep going.”'],
-      [`I told him I’d been feeling ${moved.toLowerCase()} and asked if he fancied the long way back.`, 'His ears went up. Then he leaned his whole body towards the path.', 'That was a fairly clear answer.'],
-      [before ? `I was still thinking about ${before.where}. I told him what had stayed with me on the walk over.` :
-        'I told him the lake looked bigger at this time of day.', 'He sniffed my hand and sat on my foot.', 'Fair. We can start with a walk.'],
-      [subject ? `I asked him what he’d make out of “${subject}” if the whole thing was up to him.` :
-        'I asked which way he’d take me if I wasn’t always getting there first.', 'One bark, then he looked away towards the water.', 'I can make some room for that.']
-    ];
-    const available=lines.filter(([,response])=>response!==life.exchange?.ricky);
-    const [backup,ricky,after]=pick(available,slot,220);
-    const rocky=voice?.remark || backup;
+    const fallback = dialogue ? null : composeChat(state,slot,location).lines;
+    const {rocky,ricky,after} = dialogue ?? {rocky:fallback[0].text,ricky:fallback[1].text,after:fallback[2].text};
+    life.bond={talks:(life.bond?.talks ?? 0)+1};
     life.exchange={rocky,ricky,after,where,at:slot};
-    thought=after;
+    thought='I like hearing what Ricky makes of things.';
   }
   if(action==='garden') {
     let changed=null;
@@ -419,7 +439,7 @@ export function liveVisit(plan, finding, { voice, visitor }={}) {
 export function publicLife(life) {
   if(!life) return null;
   const stamp=slot=>new Date(slot*WORLD_SLOT_MS).toISOString();
-  return {mood:life.mood, traits:life.traits,
+  return {mood:life.mood, traits:life.traits, bond:life.bond,
     thought:life.thought ? {...life.thought,at:stamp(life.thought.at)} : null,
     exchange:life.exchange ? {...life.exchange,at:stamp(life.exchange.at)} : null,
     habits:Object.entries(life.habits ?? {}).map(([id,habit])=>({id,...habit,at:stamp(habit.at)})).sort((a,b)=>b.at.localeCompare(a.at)),

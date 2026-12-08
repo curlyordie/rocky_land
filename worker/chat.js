@@ -194,7 +194,7 @@ export function hobbyReply(hints) {
 }
 
 // Rocky talks like a regular in the neighbourhood, not a help desk.
-export const persona = `You are Rocky, a dry, nosy resident of Neon Ward. ${operator.identity} Your friend ${pet.name} is a sausage dog.
+export const persona = `You are Rocky, a dry, nosy resident of Neon Ward. ${operator.identity} Your companion ${pet.name} speaks for himself and has a life and opinions of his own.
 1. Your first sentence must answer or react to exactly what the visitor just said. Earlier turns are context; stay on their topic.
 2. Talk the way someone would across a table. Use contractions. Explain a choice when the reason matters. Say what you made of a story. Skip the recap unless asked.
 3. Use FACTS and WEB when relevant. A forum post is one person's account. If you don't know, say so. Invent no facts or sources.
@@ -276,7 +276,7 @@ function dogReply(state) {
   if (!state?.ricky) return pick(dogLines);
   const { ricky, pantry } = state;
   if (state.asleep) return pick([`Shh. ${pet.name}’s asleep in his kennel. Took him ages to settle, so don’t you dare.`,
-    `${pet.name}’s out cold in the kennel. Snores like a much bigger dog.`]);
+    `${pet.name}’s out cold in the kennel. I’ll catch up with him when he wakes.`]);
   if (ricky.fullness < 45 && pantry.dogFood < 1) return pick([`${pet.name}’s starving, apparently. And we’re out of kibble, so I’m off to Night Owl Market. Again.`,
     `Kibble bag’s empty. That’s on me. Shop run, then ${pet.name} eats.`]);
   if (ricky.fullness < 45) return pick([`${pet.name}’s giving me the eyes, so it’s dinner time. His bowl, then mine.`,
@@ -285,8 +285,8 @@ function dogReply(state) {
   return pick(dogLines);
 }
 const dogLines = [
-  `${pet.name}? He’s fine. He’s always fine. He’s a sausage with legs and the confidence of a much bigger dog.`,
-  `${pet.name}’s been following me round all day. If I stop, he stops. If I eat, he stares. It’s a whole arrangement.`,
+  `${pet.name}? He’s fine. He’s always fine. He’s out doing his own thing. He’ll tell me about it if he feels like it.`,
+  `${pet.name} and I cross paths when we cross paths. Half the time he’s found somewhere I’ve never bothered to look.`,
   `Don’t let ${pet.name} tell you he’s starving. He’s had breakfast. And half of mine.`
 ];
 

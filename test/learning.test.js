@@ -1,3 +1,4 @@
+import { composeChat } from '../worker/life.js';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { readFile, readdir } from 'node:fs/promises';
@@ -10,7 +11,6 @@ import { neuronsFor } from '../worker/ai.js';
 import { chooseFreeLife, lifeState, learnWeight } from '../worker/life.js';
 import { beginning } from '../worker/resident.js';
 import { rockyStatus } from '../src/status.js';
-import { composeChat } from '../worker/ricky-chat.js';
 
 const names = ['DAY', 'AI', 'SHARE', 'HISTORY'];
 const runtime = new Miniflare({

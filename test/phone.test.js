@@ -3,8 +3,8 @@ import { after, before, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { Miniflare } from 'miniflare';
 import { beginning, remember, planResident } from '../worker/resident.js';
-import { lifeState } from '../worker/life.js';
-import { composeChat, recentRickyChats, rickyChatStep } from '../worker/ricky-chat.js';
+import { composeChat, lifeState, liveVisit } from '../worker/life.js';
+import { recentRickyChats, rickyChatStep } from '../worker/ricky-chat.js';
 import { pressingNeeds, rickyStatus, rockyStatus } from '../src/status.js';
 import { currentActivity } from '../src/current-activity.js';
 import { answerChat } from '../worker/chat.js';
@@ -89,11 +89,11 @@ test('Rocky goes to bed at the exhaustion threshold and answers from the saved w
   assert.match(rest.reply, /I’m in bed/);
 });
 
-test('Ricky only ever answers with noises and actions', () => {
+test('Ricky speaks in his own words and Rocky answers him directly', () => {
   for (let slot = 1000; slot < 1060; slot++) {
     const chat = composeChat({ ...rested(slot), hydration: slot % 3 ? 80 : 20, life: { ...rested(slot).life, favorite: slot % 2 ? { title: 'Easter Island' } : null } }, slot, 'garden');
-    assert.equal(chat.lines.length, 4);
-    for (const line of chat.lines.filter(item => item.who === 'ricky')) assert.match(line.text, /^\*[^*]+\*$/, line.text);
+    assert.equal(chat.lines.length, 3);
+    for (const line of chat.lines.filter(item => item.who === 'ricky')) assert.ok(line.text.length > 5 && !line.text.includes('*'));
     for (const line of chat.lines.filter(item => item.who === 'rocky')) assert.ok(line.text.length > 5 && !line.text.includes('*'));
   }
   assert.match(composeChat({ ...rested(7), hydration: 10 }, 7).lines[0].text, /parched/);
@@ -110,17 +110,19 @@ test('chats are stored a few a day, never while asleep, and read back newest fir
   const rows = await recentRickyChats(DB);
   assert.equal(rows.length, made);
   assert.ok(rows[0].at > rows.at(-1).at);
-  assert.equal(rows[0].lines.length, 4);
+  assert.equal(rows[0].lines.length, 3);
 });
 
-test('a dog-talk exchange is filed as it happened', async () => {
+test('a conversation deepens their bond and is filed as it happened', async () => {
   const slot = 5000, resident = rested(slot);
-  resident.life.exchange = { rocky: 'I told him about the walk.', ricky: 'He tipped his head and stayed close.', after: 'Fair enough.', where: 'Mercury Lake', at: slot };
+  const dialogue = { rocky: 'Fancy the long way home, Ricky?', ricky: 'You go ahead. I’m staying by the lake.', after: 'All right. See you later.' };
+  liveVisit({ state: resident, action: 'talkDog', activity: 'Talking with Ricky', location: 'garden' }, null, { dialogue });
+  assert.equal(lifeState(resident, slot + 1).bond.talks, 1);
   assert.equal(await rickyChatStep(DB, { slot, resident, action: 'talkDog', location: 'garden' }), true);
   const [newest] = await recentRickyChats(DB, 1);
   assert.equal(newest.kind, 'walk-and-talk');
-  assert.equal(newest.place, 'Mercury Lake');
-  assert.equal(newest.lines[1].text, 'He tipped his head and stayed close.');
+  assert.equal(newest.place, 'Lakeside Garden');
+  assert.deepEqual(newest.lines.map(line => line.text), Object.values(dialogue));
 });
 
 test('ambient chats still happen when Ricky is off on his own stops', async () => {
