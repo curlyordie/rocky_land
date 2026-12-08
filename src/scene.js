@@ -8,6 +8,8 @@ import { createDog } from './dog.js';
 import { builtPlaces, cityLocation, district, homeInterior, kennel, landmarks, placeOf, wallLayout } from './world-config.js';
 import { DRAW_MS, DRAW_START_MS, drawingProgress, paintBoard, paintGallery, paintKennelWindow, paintPoster, revealStrokes } from './wall.js';
 import { cityLayout, footprint, pathBetween, setCityLayout, walkable } from './navigation.js';
+import { downtown as _downtown, lake as lakeShape, lookout as lookoutSpot, mapBounds, pier, roads, surfaceAt, waterDistance, waterLevel, waterways, bridges as bridgeList, pond } from './world-map.js';
+const pierEnd=[pier.center[0]+pier.dir[0]*pier.length/2,pier.center[1]+pier.dir[1]*pier.length/2];
 import { createRockyRig, disposeRockyModel, loadRockyModel } from './rocky-model.js';
 
 const dogKeys = { f: 'pet', g: 'feed', t: 'treat' };
@@ -32,12 +34,12 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   // Sun, moon, sky and weather on the Dubai clock. ?time=21:00&weather=rain forces a preview.
   const atmosphere=createAtmosphere({ scene:city, renderer, search:window.location.search, mobile:matchMedia('(pointer: coarse)').matches });
   const boat=art.rowboat();
-  const [lakeX,lakeZ]=landmarks.lake.stop;
-  const harbor=new THREE.Vector3(lakeX+1.22,-.011,-18.02);
+  // The boat is moored at the end of the pier and rows a loop round the middle of the round lake.
+  const [lakeX,lakeZ]=lakeShape.center;
+  const boatY=waterLevel+.02;
+  const harbor=new THREE.Vector3(pierEnd[0]+1.25,boatY,pierEnd[1]+.4);
   const course=new THREE.CatmullRomCurve3([harbor,
-    new THREE.Vector3(lakeX+3.1,-.01,-18.7),new THREE.Vector3(lakeX+7.3,-.01,-20.6),
-    new THREE.Vector3(lakeX+4.2,-.01,-23.4),new THREE.Vector3(lakeX-4.4,-.01,-23.1),
-    new THREE.Vector3(lakeX-7.5,-.01,-20.4),new THREE.Vector3(lakeX-3.9,-.01,-18.55)
+    ...[0,1,2,3,4,5,6].map(i=>{ const a=Math.PI*.15+i*Math.PI*2/7.6; return new THREE.Vector3(lakeX+Math.sin(a)*6.2,boatY,lakeZ+Math.cos(a)*6.2); })
   ],true,'centripetal');
   boat.group.position.copy(harbor);
   boat.group.rotation.y=Math.PI/2;
@@ -69,12 +71,16 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   }).catch(error=>{
     if(!disposed) console.warn('Could not load Rocky’s character model',error);
   });
-  const camera=new THREE.PerspectiveCamera(60,1,.055,115);
+  const camera=new THREE.PerspectiveCamera(60,1,.055,320);
   city.add(resident.group);
   visitor.group.position.set(...[district.spawn[0],0,district.spawn[1]]);
   let location=cityLocation(initialWorld?.location) ?? 'relay';
   const [initialX,initialZ]=(placeOf(location) ?? landmarks.relay).stop;
   resident.group.position.set(initialX,.10,initialZ);
+  let terrain=null;
+  // The town's walking grid takes a moment to build; do it just after the first frame is on screen rather than before.
+  requestAnimationFrame(()=>setTimeout(()=>(window.requestIdleCallback ?? (f=>setTimeout(f,30)))(()=>cityLayout().grid,{timeout:1500}),0));
+  city.traverse(obj=>{ if(obj.userData.terrain) terrain=obj; });
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const dog=createDog(art,reduced,{onReaction:text=>onDog?.(text)});
   const dogView=new THREE.Vector3();
@@ -171,9 +177,22 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
   observer.observe(element);
   resize();
 
+  // Preview only: ?cam=x,y,z,lookX,lookY,lookZ pins the camera (used for aerial screenshots). Thins the fog so the whole map reads.
+  const pinnedCam=(new URLSearchParams(window.location.search).get('cam') ?? '').split(',').map(Number);
+  const camPinned=pinnedCam.length===6 && pinnedCam.every(Number.isFinite);
+  if(camPinned) { camera.far=400; camera.updateProjectionMatrix(); }
+  let eyeY=0;
   function framing() {
+    if(camPinned && !activeRoom) {
+      camera.position.set(pinnedCam[0],pinnedCam[1],pinnedCam[2]);
+      camera.lookAt(pinnedCam[3],pinnedCam[4],pinnedCam[5]);
+      camera.updateMatrixWorld();
+      return;
+    }
     const {x,z}=visitor.group.position;
-    camera.position.set(x,1.50,z);
+    const groundY=activeRoom ? 0 : surfaceAt(x,z);
+    eyeY=Math.abs(eyeY-groundY)>3 ? groundY : eyeY+(groundY-eyeY)*.25;
+    camera.position.set(x,1.50+eyeY,z);
     const flat=Math.cos(pitch);
     target.set(x+Math.sin(yaw)*flat,camera.position.y+Math.sin(pitch),z-Math.cos(yaw)*flat);
     camera.lookAt(target);
@@ -372,7 +391,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     const progress=live ? drawingProgress(current.slot) : 1;
     wallLive.progress=progress;
     const [vx,vz]=point(visitor.group);
-    const close=!activeRoom && Math.abs(vx)<24 && vz>-2;
+    const close=!activeRoom && distance([vx,vz],landmarks.wall.center)<26;
     if(!wallDirty && !(live && progress<1 && close && elapsed-wallPainted>.14)) return;
     wallPainted=elapsed;
     if(wallDirty) paintGallery(wall.gallery.canvas,drawings.slice(1,5));
@@ -459,6 +478,8 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     boat.group.rotation.y=Math.PI/2;
     for(const oar of boat.oars) oar.rotation.set(0,0,0);
   }
+  // Preview only (?preview=lookout): Rocky stands at the lookout bench whatever the simulation is doing.
+  const previewLookout=new URLSearchParams(window.location.search).get('preview')==='lookout';
   function updateResident(dt) {
     const seconds=age();
     const kind=action();
@@ -516,6 +537,12 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
       resident.rig.arms[0].rotation.x=-.70+.22*Math.sin(elapsed*3.5);
     }
     residentMoving=moving;
+    // At the lookout he stands just in front of the bench (his usual lookout stop, on the platform) and looks out over the town.
+    const sitting=previewLookout || (!moving && location==='lookout' && action()==='lookout' && activityPhase('lookout',seconds)!==null && bedtime==='awake');
+    if(sitting) {
+      resident.group.position.set(lookoutSpot.stop[0],.10,lookoutSpot.stop[1]);
+      resident.group.rotation.y+=angleDifference(resident.group.rotation.y,lookoutSpot.rotation)*Math.min(1,dt*5);
+    }
     const inBed=activeRoom==='home' && bedtime==='inside';
     if(inBed) {
       const [bx,bz]=homeInterior.bed;
@@ -677,51 +704,68 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     rickyPin.hidden=true;
   }
 
+  // The minimap: the whole town drawn once onto an offscreen canvas (ground, water, roads, buildings), then the
+  // walkers dotted on top every repaint.
+  let mapBase=null;
   function paintMap() {
     if(!map || activeRoom) return;
     const {width:w,height:h}=minimap;
-    const areas=Array.isArray(cityLayout().bounds[0]) ? cityLayout().bounds : [[-district.bounds[0],-district.bounds[1],district.bounds[0],district.bounds[1]]];
-    // The map grows with his city: fit every open district, keeping the ward's proportions.
-    mapExtent??=areas.reduce(([l,t,r,b],[a,c,d,e])=>[Math.min(l,a),Math.min(t,c),Math.max(r,d),Math.max(b,e)],[Infinity,Infinity,-Infinity,-Infinity]);
-    const [ll,lt,lr,lb]=footprint(landmarks.lake);
-    const [ml,mt,mr,mb]=[mapExtent[0],Math.min(mapExtent[1],lt),Math.max(mapExtent[2],lr),mapExtent[3]];
-    const rx=(mr-ml)/2, rz=(mb-mt)/2, ox=(mr+ml)/2, oz=(mb+mt)/2;
-    const margin=9;
-    const scale=Math.min((w-2*margin)/(rx*2),(h-2*margin)/(rz*2));
+    const [ml,mt,mr,mb]=mapBounds;
+    const margin=4;
+    const scale=Math.min((w-2*margin)/(mr-ml),(h-2*margin)/(mb-mt));
+    const ox=(mr+ml)/2, oz=(mb+mt)/2;
     const x=v=>w/2+(v-ox)*scale;
     const y=v=>h/2+(v-oz)*scale;
-    map.fillStyle='#141725';
-    map.fillRect(0,0,w,h);
-    map.strokeStyle='#262c3d';
-    for(let i=10;i<w;i+=13) { map.beginPath(); map.moveTo(i,0); map.lineTo(i,h); map.stroke(); }
-    for(let i=10;i<h;i+=13) { map.beginPath(); map.moveTo(0,i); map.lineTo(w,i); map.stroke(); }
-    for(const [l,t,r,b] of areas.slice(1)) {
-      map.fillStyle='#1c2133';
-      map.fillRect(x(l),y(t),x(r)-x(l),y(b)-y(t));
-    }
-    map.fillStyle='#353952';
-    map.fillRect(x(-district.bounds[0]),y(-1.9),x(district.bounds[0])-x(-district.bounds[0]),y(1.9)-y(-1.9));
-    map.fillRect(x(-1.9),y(-district.bounds[1]),x(1.9)-x(-1.9),y(district.bounds[1])-y(-district.bounds[1]));
-    for(const [l,t,r,b] of areas.slice(1)) {
-      if (t<-11 && l>11) continue;
-      const horizontal=r-l>b-t;
-      if(horizontal) map.fillRect(x(l),y(-1.9),x(r)-x(l),y(1.9)-y(-1.9));
-      else map.fillRect(x(-1.9),y(t),x(1.9)-x(-1.9),y(b)-y(t));
-    }
-    for(const place of [...Object.values(landmarks),...builtPlaces()]) {
-      const [l,t,r,b]=footprint(place);
-      map.fillStyle=place.color+'39';
-      map.strokeStyle=place.color+'b1';
-      map.fillRect(x(l),y(t),x(r)-x(l),y(b)-y(t));
-      map.strokeRect(x(l),y(t),x(r)-x(l),y(b)-y(t));
-      if(place.everyday) {
-        map.font='700 8px system-ui';
-        map.textAlign='center';
-        map.textBaseline='middle';
-        map.fillStyle=place.color;
-        map.fillText(place.short.toUpperCase(),x(place.center[0]),y(place.center[1]));
+    if(!mapBase || mapBase.width!==w || mapBase.height!==h || mapExtent===null) {
+      mapExtent=true;
+      mapBase=Object.assign(document.createElement('canvas'),{width:w,height:h});
+      const g=mapBase.getContext('2d');
+      g.fillStyle='#141725'; g.fillRect(0,0,w,h);
+      g.fillStyle='#1d3a2c'; g.fillRect(x(ml),y(mt),(mr-ml)*scale,(mb-mt)*scale);
+      // The hill as a few soft contour rings.
+      g.strokeStyle='#2c5a40';
+      for(const r of [12,8,4]) { g.beginPath(); g.arc(x(-30),y(-38),r*scale,0,Math.PI*2); g.stroke(); }
+      g.fillStyle='#2b2f45'; g.fillRect(x(_downtown[0]+6.4),y(_downtown[1]+2.2),(_downtown[2]-_downtown[0]-9.6)*scale,(_downtown[3]-_downtown[1]-3.5)*scale);
+      g.fillStyle='#2f6f8c';
+      g.beginPath(); g.arc(x(lakeShape.center[0]),y(lakeShape.center[1]),lakeShape.radius*scale,0,Math.PI*2); g.fill();
+      g.beginPath(); g.arc(x(pond.center[0]),y(pond.center[1]),pond.radius*scale,0,Math.PI*2); g.fill();
+      g.strokeStyle='#2f6f8c'; g.lineCap='round'; g.lineJoin='round';
+      for(const river of waterways) {
+        g.lineWidth=river.width*scale;
+        g.beginPath(); river.line.forEach(([px,pz],i)=>i ? g.lineTo(x(px),y(pz)) : g.moveTo(x(px),y(pz))); g.stroke();
+      }
+      const roadStyle={road:['#4a4f6c',1],lane:['#474a63',1],path:['#6b6476',.8],trail:['#7a6a55',.8]};
+      for(const road of roads) {
+        const [color,k]=roadStyle[road.kind];
+        g.strokeStyle=color; g.lineWidth=Math.max(1,road.width*scale*k);
+        g.beginPath(); road.line.forEach(([px,pz],i)=>i ? g.lineTo(x(px),y(pz)) : g.moveTo(x(px),y(pz)));
+        if(road.loop) g.closePath();
+        g.stroke();
+      }
+      g.fillStyle='#8a7a6a';
+      for(const deck of [...bridgeList,pier]) {
+        g.save(); g.translate(x(deck.center[0]),y(deck.center[1])); g.rotate(Math.atan2(deck.dir[1],deck.dir[0]));
+        g.fillRect(-deck.length*scale/2,-deck.width*scale/2,deck.length*scale,deck.width*scale); g.restore();
+      }
+      for(const place of [...Object.values(landmarks),...builtPlaces()]) {
+        if(place.theme==='lake' || place.theme==='lookout') continue;
+        const [l,t,r,b]=footprint(place);
+        g.fillStyle=place.color+'59';
+        g.strokeStyle=place.color+'d0';
+        g.fillRect(x(l),y(t),x(r)-x(l),y(b)-y(t));
+        g.strokeRect(x(l),y(t),x(r)-x(l),y(b)-y(t));
+      }
+      g.fillStyle='#ffd28c';
+      g.beginPath(); g.arc(x(lookoutSpot.bench[0]),y(lookoutSpot.bench[1]),2.4,0,Math.PI*2); g.fill();
+      g.font='700 7px system-ui'; g.textAlign='center'; g.textBaseline='middle';
+      for(const place of Object.values(landmarks)) {
+        if(!place.everyday) continue;
+        g.fillStyle=place.color;
+        const [px,pz]=place.theme==='lookout' ? [place.center[0],place.center[1]-3.4] : place.center;
+        g.fillText(place.short.toUpperCase(),x(px),y(pz));
       }
     }
+    map.drawImage(mapBase,0,0);
     const [kl,kt,kr,kb]=footprint(kennel);
     map.fillStyle='#c47a3a';
     map.fillRect(x(kl),y(kt),Math.max(2,x(kr)-x(kl)),Math.max(2,y(kb)-y(kt)));
@@ -749,6 +793,24 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
       map.stroke();
     }
   }
+  // The simulation works on the flat map; just before drawing, everything walking around town is raised onto the
+  // ground (or bridge) under it, then put back so the next frame starts from the same flat positions.
+  const lifted=[];
+  function liftToGround() {
+    lifted.length=0;
+    if(scene!==city) return;
+    const rowing=rowTime!==null;
+    for(const object of [resident.group,...dog.movers]) {
+      if(object.parent!==city || (rowing && (object===resident.group || object===dog.group))) continue;
+      const dy=surfaceAt(object.position.x,object.position.z);
+      object.position.y+=dy;
+      lifted.push([object,dy]);
+    }
+  }
+  function dropFromGround() {
+    for(const [object,dy] of lifted) object.position.y-=dy;
+    lifted.length=0;
+  }
   function tick(time) {
     const dt=last ? Math.min(.29,(time-last)/1000) : 0;
     last=time;
@@ -764,6 +826,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     }
     framing();
     updateDog(dt);
+    liftToGround();
     const actor=visibleResident();
     canTalk=!!actor && distance(point(visitor.group),point(actor.group))<2.5 && Math.abs(ndc.x)<.45 && bedtime!=='inside' && rowTime===null;
     near=activeRoom ? (distance(point(visitor.group),interior().exit)<1.30 ? 'exit' : null)
@@ -772,12 +835,16 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     plaque=activeRoom ? null : builtPlaces().find(place=>distance(point(visitor.group),place.stop)<3.3)?.id ?? null;
     {
       const [vx,vz]=point(visitor.group);
-      atLake=!activeRoom && vx>16 && vz<-11.32;
-      atGarden=!activeRoom && vx>=12.8 && vx<=20.8 && vz<-11.4 && vz>-13.55;
-      nearWall=!activeRoom && Math.abs(vx)<6.2 && vz>7.3 && vz<11.1;
+      const [lx,lz]=lakeShape.center, [gx,gz]=landmarks.garden.center, [wx,wz]=landmarks.wall.center;
+      atLake=!activeRoom && Math.hypot(vx-lx,vz-lz)<lakeShape.radius+4.2;
+      atGarden=!activeRoom && Math.abs(vx-gx)<landmarks.garden.size[0]/2+1.2 && Math.abs(vz-gz)<landmarks.garden.size[1]/2+1.6;
+      nearWall=!activeRoom && Math.abs(vx-wx)<6.2 && vz>wz-4.6 && vz<wz-.6;
     }
     report();
-    if(scene===city) atmosphere.update(dt,camera);
+    if(scene===city) {
+      atmosphere.update(dt,camera);
+      if(camPinned) city.fog.density*=.2;
+    }
     else renderer.toneMappingExposure=1.18;
     renderer.render(scene,camera);
     if(pin) {
@@ -788,6 +855,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
       }
     }
     if(rickyPin) placeRickyPin();
+    dropFromGround();
     if(time-painted>110) {
       painted=time;
       paintMap();
@@ -825,7 +893,8 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
       else if(selected!=='kennel') moveTo(placeOf(selected).visit ?? placeOf(selected).stop,placeOf(selected).center);
       else moveTo(kennel.visit,kennel.center);
     } else {
-      const hit=ray.ray.intersectPlane(ground,new THREE.Vector3());
+      const land=!activeRoom && terrain ? ray.intersectObject(terrain,false)[0]?.point : null;
+      const hit=land ?? ray.ray.intersectPlane(ground,new THREE.Vector3());
       if(hit) moveTo([hit.x,hit.z]);
     }
   }
@@ -984,7 +1053,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
       art.growCity(city,{ districts, places });
       atmosphere.refresh();
       rebuildColliders();
-      mapExtent=null;
+      mapExtent=null; mapBase=null;
       if(worldSlot!==undefined && residentState) prepareRoutes();
       if(activeRoom && !placeOf(activeRoom)) exit();
       const here=placeOf(location);

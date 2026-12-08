@@ -7,6 +7,7 @@ const clean=(value,length)=>typeof value==='string' ? value.replace(/[\x00-\x1f\
 const choose=(items,slot,salt)=>items[Math.floor(roll(slot,salt)*items.length)];
 const changes=['space','light','distance'];
 const memoryViews={
+  lookout:{scene:'lake',objects:['lantern','moth','dog'],name:'the lookout on the hill'},
   lake:{scene:'lake',objects:['boat','lantern','moth'],name:'Mercury Lake'},
   garden:{scene:'lake',objects:['blooms','dog','lantern'],name:'the lakeside garden'},
   pub:{scene:'room',objects:['cup','lantern','moth'],name:'The Last Light'},

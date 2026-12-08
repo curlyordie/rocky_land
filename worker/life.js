@@ -2,7 +2,7 @@ import { landmarks, pet } from '../src/world-config.js';
 import { gardenPlots, dogStops, WORLD_SLOT_MS } from '../src/life-world.js';
 
 export const usesAutonomy = env => env.LIFE_MODE !== 'legacy';
-export const lifeImpulses=['study','quiet','talkDog','draw','garden','walkDog','diary','row','make','practice','compose'];
+export const lifeImpulses=['study','quiet','talkDog','draw','garden','walkDog','diary','row','make','practice','compose','lookout'];
 const traits = { curiosity: 61, creativity: 34, empathy: 39, outdoors: 28, independence: 46 };
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 export function roll(slot, salt) {
@@ -47,7 +47,7 @@ export function restoredLife(state, slot, location) {
 }
 
 const hobbyActions = {
-  stargazing:['practice','garden','Watching the sky from the lakeside', 'I stayed long enough to see which lights actually moved. Ricky was more interested in the grass.'],
+  stargazing:['lookout','lookout','Watching the sky from the lookout', 'I stayed on the bench long enough to see which lights actually moved. Ricky was more interested in the grass.'],
   birdwatching:['practice','garden','Watching birds from the lakeside','I kept still until the birds came back down. The loudest one had the smallest patch.'],
   brewing:['practice','diner','Comparing two brews','Same drink, different grind. I could tell which cup was mine with my eyes shut.'],
   cooking:['practice','kitchen','Trying a different broth','I tasted it halfway through and changed the seasoning. Better than assuming the first version was right.'],
@@ -66,12 +66,15 @@ const hobbyActions = {
   gaming:['make','home','Prototyping a little game','The idea felt better in my hands than it did in my notes.']
 };
 
+// Sunset over the town (Dubai evening, roughly 16:00–19:00 local).
+const sunsetHour = slot => { const h=new Date(slot*WORLD_SLOT_MS).getUTCHours(); return h>=12 && h<15; };
 const option = (action, location, interest, activity, thought) => ({action,location,interest,activity,thought});
 const quiet = option('quiet','garden','nature','Taking a breather at Mercury Lake','I sat with it for a while. The lake helped.');
 const together = option('talkDog','garden','nature',`Talking with ${pet.name}`,'Good to have a friend here.');
 const bench = option('make','home','tech','Making something in the workshop','I kept coming back to the same idea. I wanted to make something out of it.');
 const journal = option('diary','home','art','Writing in the diary','I wanted to put the day down while I could still remember how it felt.');
 const gardening = option('garden','garden','nature','Working in the lakeside garden','I wanted to leave the waterfront a little more alive.');
+const lookout = option('lookout','lookout','nature','Sitting at the lookout','I climbed up to the bench and let the whole town sit still for a minute.');
 const draw = option('draw','wall','art','Drawing at Rocky’s Chalk Wall','I could see the composition better once I started moving the chalk.');
 
 export function chooseFreeLife(state, profile) {
@@ -85,6 +88,8 @@ export function chooseFreeLife(state, profile) {
     [quiet, mood==='Sad' ? 5 : mood==='Uneasy' ? 4 : 1.1],
     [together, mood==='Sad' ? 4 : 1+life.traits.empathy/50],
     [draw, 1.1+life.traits.creativity/80],
+    // The bench on the hill: best around sunset, and where he goes when something is weighing on him.
+    [lookout, (mood==='Sad' || mood==='Uneasy' ? 2.6 : mood==='Settled' ? 1.2 : .7)*(sunsetHour(slot) ? 2.4 : 1)*(state.energy<30 ? .4 : 1)],
     [gardening, mood==='Happy' || mood==='Motivated' ? 2.7 : 1.1+life.traits.outdoors/100],
     [option('walkDog','garden','nature',`Taking ${pet.name} out for a walk`,'We followed the long path past the water.'), 1+life.traits.outdoors/50],
     [journal, life.lastDiary==null ? 3.5 : slot-life.lastDiary>=18 ? 3 : .4],
@@ -191,7 +196,8 @@ const dogFinds={
   market:['sniff','The market seems worth a sniff around the crates. Ricky checks it when he’s hungry.'],
   lake:['explore','Ricky has been testing which bits of the shore feel safe under his paws.'],
   university:['play','Ricky found space for a sprint by the university after the front steps clear.'],
-  diner:['sniff','Ricky checks the pavement outside the diner for new smells. He now knows which corner to start with.']
+  diner:['sniff','Ricky checks the pavement outside the diner for new smells. He now knows which corner to start with.'],
+  lookout:['watch','Ricky has claimed the warm stone by the lookout bench. He watches the town like it owes him something.']
 };
 
 function chooseDog({slot,action,location,dog,needs}) {
@@ -209,7 +215,8 @@ function chooseDog({slot,action,location,dog,needs}) {
   if(action==='sleep') return {slot,from,...history,stops:[{mode:'sleep',location:'home',at:0}]};
   const waterFamiliarity=(familiarity.lake ?? 0)+(familiarity.garden ?? 0);
   const boatCompanion=action==='row' && roll(slot,210)<.2+Math.min(.45,waterFamiliarity*.04);
-  const joining=boatCompanion || ['feed','talkDog','walkDog','pet','treat'].includes(action);
+  const lookoutCompanion=action==='lookout' && roll(slot,211)<.65;
+  const joining=boatCompanion || lookoutCompanion || ['feed','talkDog','walkDog','pet','treat'].includes(action);
   const modes=['sniff','play','watch','explore','nap'];
   const pickPlace=(skip,salt)=>{
     const candidates=places.filter(place=>!skip.includes(place));
@@ -222,7 +229,7 @@ function chooseDog({slot,action,location,dog,needs}) {
   };
   const first=pickPlace([from,location],304);
   const second=pickPlace([first,location],316);
-  const leave=action==='row' ? 282 : action==='walkDog' ? 220 : action==='talkDog' ? 155 : 84;
+  const leave=action==='row' ? 282 : action==='lookout' ? 240 : action==='walkDog' ? 220 : action==='talkDog' ? 155 : 84;
   const outing=(where,at,salt,exclude)=>{
     const [habit,discovery]=dogFinds[where];
     const familiar=familiarity[where] ?? 0;
@@ -244,6 +251,7 @@ const observations = {
   lake:['There are two trails behind an oar if you look for them.','It’s quieter when I let the boat drift for a bit.','The city looks like a drawing from this side of the pier.'],
   wall:['The bits of slate I leave blank do more than I give them credit for.','A chalk line looks completely different from across the street.','That was the wrong angle. I can use it somewhere else.'],
   home:['I can hear the ward from here without having to go back out.','Some ideas look better when I leave them on the bench for a minute.','I’m going to leave myself one thing to come back to.'],
+  lookout:['From up here the streets finally line up.','The lake looks small enough to hold from this bench.','I can see the whole walk home from here. It looks shorter than it feels.'],
   pub:['I like the room in the gap between two notes.','The light on the stage never seems to reach the back wall.','There’s a rhythm to this place even when nobody’s playing.']
 };
 
@@ -312,12 +320,13 @@ export function liveVisit(plan, finding, { voice, visitor }={}) {
       state.interests[interest]=Math.min(30,(state.interests[interest]??0)+1);
     }
     if(action==='quiet') state.energy=clamp(state.energy+8,0,100);
+    if(action==='lookout') state.energy=clamp(state.energy+4,0,100);
     if(action==='walkDog' || action==='garden') state.energy=clamp(state.energy-4,0,100);
     if(['make','draw','compose','diary'].includes(action)) changeTrait(life,'creativity',1);
-    if(['garden','row','walkDog'].includes(action)) changeTrait(life,'outdoors',1);
+    if(['garden','row','walkDog','lookout'].includes(action)) changeTrait(life,'outdoors',1);
     if(['talkDog','walkDog','pet','treat'].includes(action)) changeTrait(life,'empathy',1);
     if(free && roll(slot,214)>.66) changeTrait(life,'independence',1);
-    if(action==='quiet' || action==='diary') {
+    if(action==='quiet' || action==='diary' || action==='lookout') {
       if(life.mood.strength>=25) life.mood={...life.mood,strength:Math.max(12,life.mood.strength-15)};
       else setMood('Settled',18,thought);
     } else if(action==='talkDog' || action==='walkDog' || action==='pet') setMood('Happy',45,thought);

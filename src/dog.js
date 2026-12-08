@@ -421,7 +421,7 @@ export function createDog(art, reduced, { onReaction } = {}) {
   }
 
   return {
-    group: dog.group, ride, pickables: dog.pickables, attach, react, update, sleep, wake, fed, refuse,
+    group: dog.group, movers: [dog.group, bowl.group, treat, ...sprites, ...zzz], ride, pickables: dog.pickables, attach, react, update, sleep, wake, fed, refuse,
     point: () => [dog.group.position.x, dog.group.position.z],
     get busy() { return !!action; },
     get asleep() { return !!bed; },

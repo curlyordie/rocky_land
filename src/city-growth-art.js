@@ -388,36 +388,37 @@ const shapes = {
 // A district Rocky has opened: ground, a road down the middle, pavements, lamps, and a gateway sign.
 export function drawDistrict(kit, parent, info) {
   const { block, groundSurface, streetLamp, sign } = kit;
-  const [l, t, r, b] = info.rect;
-  const w = r - l, d = b - t, cx = (l + r) / 2, cz = (t + b) / 2;
-  block(parent, '#100f20', cx, -.53, cz, w + .4, .97, d + .4);
-  block(parent, '#29283c', cx, -.10, cz, w, .2, d);
-  groundSurface(parent, 'paving', cx, cz, w, d, .02);
+  // The street runs from info.start along info.axis; the land either side is already levelled by the terrain.
+  const [sx, sz] = info.start, [ex, ez] = info.end, [dx, dz] = info.axis;
+  const length = Math.hypot(ex - sx, ez - sz);
   const [rl, rt, rr, rb] = info.roadRect;
+  // Pavements, then the road on top.
+  groundSurface(parent, 'paving', (rl + rr) / 2, (rt + rb) / 2, rr - rl + (dx ? 0 : 3.4), rb - rt + (dz ? 0 : 3.4), .03);
   groundSurface(parent, 'asphalt', (rl + rr) / 2, (rt + rb) / 2, rr - rl, rb - rt, .045);
-  const [ax, az] = info.axis;
-  // Lane dashes and lamps every few metres along the road.
-  for (let along = info.start + 1; along < info.end; along += 3.4) {
-    const [x, z] = ax ? [ax * along, 0] : [0, az * along];
-    block(parent, '#7c5d77', x, .06, z, ax ? .9 : .06, .015, ax ? .06 : .9);
+  // A turning circle at the far end.
+  groundSurface(parent, 'asphalt', ex, ez, 6.4, 6.4, .046);
+  for (let along = 1; along < length - 2; along += 3.4) {
+    const x = sx + dx * along, z = sz + dz * along;
+    block(parent, '#7c5d77', x, .06, z, dx ? .9 : .06, .015, dx ? .06 : .9);
+  }
+  // Paved forecourts on each plot, so a new building has somewhere to stand.
+  for (const plot of info.plots) {
+    const [px, pz] = plot.center, [fx, fz] = plot.front;
+    groundSurface(parent, 'paving', px + fx * 2.6, pz + fz * 2.6, fx ? 1.6 : 4.4, fz ? 1.6 : 4.4, .035);
   }
   const lampColors = ['#ff91a8', '#67dffe', '#a9a2ff', '#ffae6c', '#76e3d1'];
   let n = 0;
-  for (let along = info.start + 3; along < info.end - 1; along += 7) {
+  for (let along = 3; along < length - 1; along += 7) {
     for (const side of [-1, 1]) {
-      const [x, z] = ax ? [ax * along, side * 3.0] : [side * 3.0, az * along];
-      streetLamp(parent, x, z, lampColors[(n++ + info.index) % lampColors.length], ax ? 1 : side);
+      const x = sx + dx * along - dz * side * 3.1, z = sz + dz * along + dx * side * 3.1;
+      streetLamp(parent, x, z, lampColors[(n++ + info.index) % lampColors.length], dz ? side : 1);
     }
   }
-  // Gateway over the road at the district's near end.
-  const gate = info.start + .6;
-  const [gx, gz] = ax ? [ax * gate, 0] : [0, az * gate];
-  for (const side of [-1, 1]) {
-    const [px, pz] = ax ? [gx, side * 2.7] : [side * 2.7, gz];
-    block(parent, '#55526a', px, 2.3, pz, .18, 4.6, .18);
-  }
-  const bar = block(parent, '#303044', gx, 4.55, gz, ax ? .25 : 5.6, .18, ax ? 5.6 : .25);
-  const rotation = ax ? (ax > 0 ? -Math.PI / 2 : Math.PI / 2) : (az > 0 ? Math.PI : 0);
-  sign(parent, info.name.toUpperCase(), 'BUILT BY ROCKY', '#ffd28c', gx + (ax ? -ax * .14 : 0), 4.15, gz + (az ? -az * .14 : 0), 4.2, .85, rotation);
+  // Gateway over the road where the street leaves the main road.
+  const gx = sx + dx * .8, gz = sz + dz * .8;
+  for (const side of [-1, 1]) block(parent, '#55526a', gx - dz * side * 2.7, 2.3, gz + dx * side * 2.7, .18, 4.6, .18);
+  const bar = block(parent, '#303044', gx, 4.55, gz, dz ? 5.6 : .25, .18, dz ? .25 : 5.6);
+  const rotation = dz ? (dz > 0 ? 0 : Math.PI) : (dx > 0 ? Math.PI / 2 : -Math.PI / 2);
+  sign(parent, info.name.toUpperCase(), 'BUILT BY ROCKY', '#ffd28c', gx - dx * .14, 4.15, gz - dz * .14, 4.2, .85, rotation);
   return bar;
 }
