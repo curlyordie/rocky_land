@@ -9,7 +9,7 @@ import { operator } from './operator.js';
 import { ensureKnowledge, researchStatements } from './memory.js';
 import { interestLabels, noteLearning, hobbies as hobbyDefs } from './interests.js';
 import {
-  activityFor, chooseCuriosity, decayed, extractLesson, fadedTopics, growFromLesson, kindNames, learnSpot, learningPolicy,
+  activityFor, chooseCuriosity, decayed, questionQuery, topicLabel, laterSentences, extractLesson, fadedTopics, growFromLesson, kindNames, learnSpot, learningPolicy,
   lessonPrompt, lessonSchema, lessonThought, slugify, validLesson
 } from './learning-core.js';
 
@@ -78,10 +78,11 @@ export async function planLearning(db, { slot, previous, profile, life }) {
   return { pick, location, activity: activityFor(pick), inputs };
 }
 
-const leadOk = title => title && !/^(List of|Index of|Outline of)|\(disambiguation\)|^\d{1,4}(s| BC| AD)?$|:/.test(title);
+const leadOk = title => title && !/^(List of|Index of|Outline of|Timeline of|Glossary of)|\(disambiguation\)|^\d|:/.test(title);
 
 // One page about the topic plus a handful of pages like it, from Wikipedia. Two or three requests at most.
-export async function readSource(env, title, request = fetch) {
+// A follow-up searches with the question itself and skips pages he has already read, so deepening finds something new.
+export async function readSource(env, title, request = fetch, { query = null, avoid = new Set() } = {}) {
   if (env.RESEARCH_MODE !== 'live') return null;
   const guarded = async (url, options) => {
     if (new URL(url).hostname !== 'en.wikipedia.org' || !await reserveLookup(env.DB, 'wiki')) throw new Error('Research allowance reached');
@@ -92,7 +93,13 @@ export async function readSource(env, title, request = fetch) {
     const found = data?.query?.pages?.find(item => !item.missing && item.extract);
     return found ? { title: found.title, extract: found.extract, description: found.description ?? null } : null;
   };
-  let found = await page(title);
+  let found = null;
+  if (query) {
+    const hits = (await wikiJson(guarded, { list: 'search', srsearch: query, srlimit: '6', srnamespace: '0', srprop: '' }))?.query?.search ?? [];
+    const next = hits.map(item => item.title).find(name => leadOk(name) && !avoid.has(articleUrl(name.replace(/ /g, '_'))));
+    if (next) found = await page(next);
+  }
+  found ??= await page(title);
   if (!found) {
     const hit = (await wikiJson(guarded, { list: 'search', srsearch: title, srlimit: '1', srnamespace: '0' }))?.query?.search?.[0]?.title;
     if (hit) found = await page(hit);
@@ -162,8 +169,11 @@ export async function learningSession(env, { slot, plan, learning, life, request
   const { pick, inputs } = learning;
   const where = landmarks[plan.location]?.name ?? null;
   let source = null;
-  try { source = await readSource(env, pick.title, request); } catch (error) { console.warn('Learning lookup failed', error?.message); }
+  const avoid = new Set(pick.kind === 'followup' ? ((await db.prepare('SELECT DISTINCT url FROM rocky_learnings WHERE topic = ? AND url IS NOT NULL').bind(slugify(pick.title)).all()).results ?? []).map(row => row.url) : []);
+  try { source = await readSource(env, pick.title, request, pick.kind === 'followup' ? { query: questionQuery(pick.question, pick.title), avoid } : {}); } catch (error) { console.warn('Learning lookup failed', error?.message); }
   source ??= offlineNote(pick);
+  // Back on a page he has read before: he reads on past the part he already knows.
+  if (source.url && avoid.has(source.url)) source = { ...source, extract: laterSentences(source.extract, 2) };
   const lesson = source.extract ? await distill(env, { pick, source, slot }) : extractLesson(pick, source, slot);
   const topics = new Map(inputs.topics.map(topic => [topic.slug, topic]));
   const slug = slugify(pick.title);
@@ -198,7 +208,7 @@ export async function learningSession(env, { slot, plan, learning, life, request
     try {
       const page = await readSource({ ...env }, lesson.branch, request);
       if (page?.extract) {
-        const skimPick = { kind: 'skim', title: page.title, label: page.title, area: pick.area, question: `What is ${page.title}?`, reason: `Came up while learning about ${pick.label}.`, parent: pick.title };
+        const skimPick = { kind: 'skim', title: page.title, label: topicLabel(page.title), area: pick.area, question: `What is ${page.title}?`, reason: `Came up while learning about ${pick.label}.`, parent: pick.title };
         const skimLesson = extractLesson(skimPick, page, slot + 1);
         const skimGrown = growFromLesson({ slot, pick: skimPick, lesson: skimLesson, topic: null, parent: { ...grown.topic }, life: { ...life, traits: grown.traits, learnNudges: grown.nudges }, gain: 0.5 });
         saveTopic(skimGrown.topic, slug);

@@ -80,7 +80,7 @@ const draw = option('draw','wall','art','Drawing at Rocky’s Chalk Wall','I cou
 // A learning session: he picks the question and the place himself once the tick knows his notebook (worker/learning.js).
 const learn = {...option('study','university','science','Learning something new','I had a question I wanted answered.'),learn:true};
 export const learnWeight = (life, slot) => slot-(life.lastLearn ?? -Infinity)<3 ? 0 :
-  2.4+life.traits.curiosity/45+(life.lesson?.next ? .6 : 0)+(life.mood.kind==='Curious' ? .5 : 0);
+  3.2+life.traits.curiosity/45+(life.lesson?.next ? .6 : 0)+(life.mood.kind==='Curious' ? .5 : 0);
 
 export function chooseFreeLife(state, profile) {
   const life=state.life, slot=state.slot;

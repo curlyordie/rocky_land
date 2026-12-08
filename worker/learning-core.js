@@ -113,8 +113,8 @@ export function chooseCuriosity({ slot, open = [], topics = [], recent = [], las
 
   const branch = branches.filter(item => fresh([item.title, item.title]) && !known.has(lower(item.title)));
   if (branch.length) add(1.7, () => { const item = pickFrom(branch, slot, 402);
-    return { kind: 'branch', title: item.title, label: item.title, area: item.area ?? null, parent: item.from,
-      question: `How does ${item.title} connect to ${item.fromLabel ?? item.from}?`, reason: `It kept coming up while I was learning about ${item.fromLabel ?? item.from}.` }; });
+    return { kind: 'branch', title: item.title, label: topicLabel(item.title), area: item.area ?? null, parent: item.from,
+      question: `How does ${topicLabel(item.title)} connect to ${item.fromLabel ?? item.from}?`, reason: `It kept coming up while I was learning about ${item.fromLabel ?? item.from}.` }; });
 
   const strong = interests.filter(item => item.score > 0 && seeds[item.id]).slice(0, 4);
   const interestPool = strong.flatMap(item => seeds[item.id].filter(fresh).map(seed => [...seed, item.id, item.label ?? item.id]));
@@ -170,12 +170,30 @@ export function firstSentences(text, count = 2, limit = 240) {
   return out.length <= limit ? out : out.slice(0, limit - 1).replace(/\s+\S*$/, '') + '…';
 }
 
+export function laterSentences(text, skip = 2) {
+  const parts = [...new Intl.Segmenter('en', { granularity: 'sentence' }).segment(String(text ?? ''))].map(part => part.segment);
+  return parts.length > skip ? parts.slice(skip).join('').trim() : '';
+}
+
 const followTemplates = [
-  (label, lead) => lead ? `What does ${label} have to do with ${lead}?` : `Who first worked out ${label}?`,
-  label => `Where else does ${label} show up?`,
+  (label, lead) => lead ? `What’s the link between ${label} and ${lead}?` : `Who first worked out ${label}?`,
+  label => `Where else does ${label} turn up?`,
   label => `What’s the part of ${label} nobody mentions?`,
-  label => `How did people figure out ${label}?`
+  label => `How did people work out ${label}?`
 ];
+
+// How he'd say a Wikipedia title in a sentence: "Electronic circuit" becomes "electronic circuit", names stay as they are.
+export function topicLabel(title) {
+  const clean = String(title ?? '').replace(/\s*\([^)]*\)$/, '').trim();
+  const words = clean.split(/\s+/);
+  return words.length > 1 && words.slice(1).every(word => word === word.toLowerCase()) && !/[A-Z]{2}/.test(words[0])
+    ? clean[0].toLowerCase() + clean.slice(1) : clean;
+}
+
+// The words worth searching for in one of his questions.
+const stop = new Set('what whats what’s how why who where when does do did is are the a an of to and in on for with about between link part nobody mentions turn up else first worked work out people figure actually really me i my it its that this from at by be'.split(' '));
+export const questionQuery = (question, title) => [title, ...String(question ?? '').toLowerCase().replace(/[^a-z0-9\s-]/g, ' ').split(/\s+/)
+  .filter(word => word.length > 2 && !stop.has(word) && !lower(title).includes(word))].slice(0, 6).join(' ');
 const reactions = {
   followup: ['Right, that answers it. Mostly.', 'Took two goes, but it clicked.', 'Knew there was more to it.'],
   branch: ['One thing leads to another. As usual.', 'Didn’t plan on this, but fair enough.'],
