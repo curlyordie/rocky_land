@@ -1,6 +1,6 @@
 # Third-party assets
 
-Only used by the storybook look (`?look=v2`). Everything here is CC0 (public domain), so no attribution or
+Used by the storybook look (the default; `?look=v1` falls back to the previous look). Everything here is CC0 (public domain), so no attribution or
 non-commercial terms apply; credit is given anyway as a courtesy.
 
 | Asset | Used for | Source | Licence |
@@ -9,8 +9,8 @@ non-commercial terms apply; credit is given anyway as a courtesy.
 | KayKit City Builder Bits 1.0 (Kay Lousberg) — `streetlight`, `bench`, `firehydrant`, `trash_A`, `bush`, `car_taxi` and `citybits_texture.png` | Street furniture at the crossroads | https://github.com/KayKit-Game-Assets/KayKit-City-Builder-Bits-1.0 | CC0 1.0 — http://creativecommons.org/publicdomain/zero/1.0/ |
 
 Source glTF files live in `scripts/look-assets/{kk,cb}`. `node scripts/look-assets/build.mjs` merges them, dedups,
-quantizes and meshopt-compresses them into `public/assets/v2/storybook-kit.glb` (~390 KB including both palette
-textures), which the game fetches lazily only when `?look=v2` is on. In game every model is restyled the same way:
+quantizes them into `public/assets/v2/storybook-kit.gltf` plus `storybook-kit.bin` and the two palette
+PNGs (about 80 KB gzipped together), which the game fetches lazily with the storybook look. In game every model is restyled the same way:
 a triplanar hand-painted brush texture (generated on a canvas, `src/v2/paint.js`) over the palette, a warmer and
 calmer palette, painted vegetation, and emissive neon/window glow that comes up after dusk.
 

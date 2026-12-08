@@ -275,7 +275,7 @@ export function CityView({ snapshot, status, initialPage=null }) {
       setUnavailable(true);
       setReady(false);
     };
-    // ?look=v2 also fetches the storybook look (its own chunk); the default look never downloads it.
+    // The storybook look (default) fetches its own chunk; ?look=v1 never downloads it.
     Promise.all([import('./scene.js'),look.v2 ? import('./v2/index.js') : null]).then(([{createWorld},storybook])=>{
       if (!active) return;
       scene.current=createWorld(element,{storybook,initialWorld:latest.current.world,pin:pin.current,rickyPin:rickyPin.current,minimap:minimap.current,onContext:setContext,onTalk:()=>openPhone('talk'),onDog:showDogNote,onDogFood:dogFood,onDogFed:dogFed});
