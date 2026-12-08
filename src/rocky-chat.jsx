@@ -20,7 +20,8 @@ const whyNotLive = {
 };
 const suggestions = ['What did you learn today?', 'What are you thinking about?', 'How’s the dog?'];
 
-export function RockyChat({ open, onClose }) {
+// embedded: the chat lives inside the phone as a page instead of a dialog of its own.
+export function RockyChat({ open, onClose, embedded = false }) {
   const dialog=useRef(null);
   const log=useRef(null);
   const input=useRef(null);
@@ -49,7 +50,7 @@ export function RockyChat({ open, onClose }) {
   useEffect(()=>{
     if(!open) return;
     const sheet=dialog.current;
-    sheet.showModal();
+    if(!embedded) sheet.showModal();
     const controller=new AbortController();
     fetch('/api/chat',{signal:controller.signal,cache:'no-store'})
       .then(response=>{if(!response.ok) throw new Error(); return response.json();})
@@ -58,9 +59,9 @@ export function RockyChat({ open, onClose }) {
     return ()=>{
       controller.abort();
       microphone.current?.abort();
-      if(sheet.open) sheet.close();
+      if(!embedded && sheet.open) sheet.close();
     };
-  },[open]);
+  },[open,embedded]);
   useEffect(()=>()=>{ pending.current?.abort(); speaker?.cancel(); },[]);
   useEffect(()=>{
     if(open && log.current) log.current.scrollTop=log.current.scrollHeight;
@@ -131,12 +132,13 @@ export function RockyChat({ open, onClose }) {
   }
   const autoVoice=voices.length ? chooseVoice(speaker,'')?.name : null;
 
-  return <dialog className="chat-dialog" ref={dialog} aria-labelledby="chat-title"
-    onCancel={event=>{ event.preventDefault(); onClose(); }}>
+  const Sheet=embedded ? 'section' : 'dialog';
+  return <Sheet className={embedded ? 'chat-embedded' : 'chat-dialog'} ref={dialog} aria-labelledby="chat-title"
+    {...(embedded ? {} : { onCancel:event=>{ event.preventDefault(); onClose(); } })}>
     <header className="chat-head">
       <div className="chat-symbol"><MessageSquare size={22}/></div>
       <div><h2 id="chat-title">Talk to Rocky</h2><p className={status==='ready' ? 'live-mode' : ''}>{status ? modes[status] : 'Checking connection…'}</p></div>
-      <button type="button" className="icon-button" onClick={onClose} aria-label="Close chat"><X size={19}/></button>
+      {!embedded && <button type="button" className="icon-button" onClick={onClose} aria-label="Close chat"><X size={19}/></button>}
     </header>
     <div className="chat-log" role="log" aria-label="Conversation with Rocky" ref={log}>
       {!messages.length ? <div className="chat-intro">
@@ -173,5 +175,5 @@ export function RockyChat({ open, onClose }) {
         aria-label="Message Rocky" placeholder={listening ? 'Listening…' : 'Ask Rocky a question'} autoComplete="off"/>
       <button type="submit" aria-label="Send message" disabled={!draft.trim() || busy}><Send size={17}/></button>
     </form>
-  </dialog>;
+  </Sheet>;
 }

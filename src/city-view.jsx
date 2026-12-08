@@ -1,15 +1,16 @@
 import { dogAgenda, dogModeLabel, STUDY_END, thoughtAt, worldSeconds } from './life-world.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDown, ArrowLeft, Brain, Building2, Hammer, ArrowRight, ArrowUp, Bone, ChevronRight, Cookie, HandHeart, Coffee, Compass, Crosshair,
-  DoorOpen, GraduationCap, House, Images, Map, MapPin, Palette, ShoppingCart, MessageSquare, Monitor, Mouse, Music2, Sprout, Utensils, Waves, X
+  ArrowDown, ArrowLeft, Building2, Hammer, ArrowRight, ArrowUp, Bone, ChevronRight, Cookie, HandHeart, Coffee, Compass, Crosshair,
+  DoorOpen, GraduationCap, House, Images, Map, Palette, ShoppingCart, MessageSquare, Monitor, Mouse, Music2, Smartphone, Sprout, Utensils, Waves, X
 } from 'lucide-react';
-import { builtPlaces, cityLocation, district, landmarks, pet, placeOf, rocky, setBuiltPlaces } from './world-config.js';
+import { builtPlaces, cityLocation, landmarks, pet, placeOf, rocky, setBuiltPlaces } from './world-config.js';
 import { openDistricts, placeFor } from './rocky-city.js';
-import { RockyChat } from './rocky-chat.jsx';
+import { Phone } from './phone.jsx';
+import { StatusBubble } from './bubble.jsx';
+import { rickyStatus, rockyStatus } from './status.js';
 import { strokesToSvg } from './drawings.js';
 import { drawingProgress } from './wall.js';
-import rockyPortrait from './assets/rocky-portrait.webp';
 
 const placeIcons = { garden: Sprout, lake: Waves, relay: Monitor, university: GraduationCap, kitchen: Utensils, pub: Music2, diner: Coffee, market: ShoppingCart, home: House, wall: Palette };
 const placeClass = id => `place-${id}`;
@@ -37,7 +38,7 @@ function DistrictMap({ onClose, onWaypoint }) {
   return <dialog ref={ref} className="map-dialog" onCancel={event => { event.preventDefault(); onClose(); }}
     aria-labelledby="map-title">
     <div className="map-head">
-      <div><span className="ui-label"><Compass size={14}/> District map</span><h2 id="map-title">{district.name}</h2></div>
+      <div><h2 id="map-title">Map</h2></div>
       <button className="icon-button close-map" type="button" aria-label="Close map" onClick={onClose}><X size={20}/></button>
     </div>
     <ul className="destination-list">
@@ -134,64 +135,6 @@ function DirectionPad({ scene }) {
   </div>;
 }
 
-const meters = [['hydration','Water'], ['fullness','Food'], ['energy','Energy'], ['ricky',pet.name]];
-const level = (state,key) => key==='ricky' ? state.ricky?.fullness ?? 0 : state[key];
-
-function Needs({ state }) {
-  return <div className="needs" aria-label="Rocky’s needs">{meters.map(([key,label])=>
-    <div key={key}><label title={key==='ricky' ? `How fed ${pet.name} is` : undefined}>{label} <span>{level(state,key)}%</span><meter min={0} max={100} low={33} optimum={100}
-      value={level(state,key)} aria-label={key==='ricky' ? `${pet.name}’s food` : label}/></label></div>
-  )}</div>;
-}
-
-function RockyProfile({ state,thought,dogStatus,stale,onClose }) {
-  const ref=useRef(null);
-  useEffect(()=>{
-    const dialog=ref.current;
-    dialog.showModal();
-    return ()=>{if(dialog.open) dialog.close();};
-  },[]);
-  const life=state?.life;
-  const mood=life?.mood?.kind ?? (state?.asleep ? 'Tired' : state?.disposition ?? 'Settled');
-  return <dialog className="map-dialog rocky-profile" ref={ref} aria-labelledby="profile-title"
-    onCancel={event=>{event.preventDefault();onClose();}}>
-    <div className="map-head">
-      <div><h2 id="profile-title">Rocky’s thoughts</h2></div>
-      <button className="icon-button" aria-label="Close thoughts" onClick={onClose}><X size={19}/></button>
-    </div>
-    {!state ? <p>Rocky is waiting for his next visit.</p> : <>
-      <section className="thought-panel" aria-label="Current mood and thought">
-        <div className="thought-status"><strong>{mood}</strong><span>{thought?.where}{stale ? ' · Last saved visit' : ''}</span></div>
-        <blockquote>{thought?.text ?? state.view ?? state.want}</blockquote>
-        <p>{thought?.activity ?? state.experience?.activity}</p>
-        {life?.mood?.strength>0 && life.mood.reason!==thought?.text && <p>{life.mood.reason}</p>}
-        {life?.mood?.source && <a href={life.mood.source} target="_blank" rel="noopener noreferrer">What he read</a>}
-      </section>
-      {dogStatus && <section className="thought-panel"><h3>{pet.name} right now</h3><p>{dogStatus}</p></section>}
-      {life?.exchange && <section className="thought-panel">
-        <h3>With {pet.name}</h3><p>{life.exchange.rocky}</p><p>{life.exchange.ricky}</p>{life.exchange.after!==life.thought?.text && <p>{life.exchange.after}</p>}
-      </section>}
-      {life?.encounter && <section className="thought-panel"><h3>A familiar face</h3><p>{life.encounter.text}</p></section>}
-      {life?.traits && <section className="thought-panel">
-        <h3>Personality</h3>
-        <dl className="life-traits">{Object.entries(life.traits).map(([trait,score])=><div key={trait}>
-          <dt>{trait}</dt><dd><meter min={0} max={100} value={score} aria-label={trait}/></dd>
-        </div>)}</dl>
-      </section>}
-      <Needs state={state}/>
-      <div className="profile-view"><p>{state.disposition}</p><small>{state.want}</small>
-        {state.buzz>=18 && <small>Currently buzzed</small>}
-        {state.pantry && <small>{pet.name}’s cupboard: {state.pantry.dogFood} scoops of kibble, {state.pantry.treats} treats</small>}
-      </div>
-      <h3>Interests</h3>
-      <div className="interest-list">{state.interests.map(interest=><details key={interest.name}>
-        <summary>{interest.name} <span>{interest.score<0 ? 'Skeptical' : interest.score<5 ? 'Curious' : interest.score<11 ? 'Growing interest' : 'Strong interest'}</span></summary>
-        {interest.evidence ? <p>{interest.evidence.point} <a href={interest.evidence.url} target="_blank" rel="noopener noreferrer">Source</a></p> : <p>No research notes on this interest yet.</p>}
-      </details>)}</div>
-    </>}
-  </dialog>;
-}
-
 function useWorldTime() {
   const [now,setNow]=useState(Date.now);
   useEffect(()=>{
@@ -209,19 +152,31 @@ function readingAt(research,age) {
   return {item:findings[index],index,total:findings.length};
 }
 
-export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
+export function CityView({ snapshot, status, initialPage=null }) {
   const world=snapshot?.world;
   const surface=useRef(null);
   const scene=useRef(null);
   const pin=useRef(null);
+  const rickyPin=useRef(null);
   const minimap=useRef(null);
   const latest=useRef({world,resident:snapshot?.resident});
-  const [chatOpen,setChatOpen]=useState(false);
-  const [profileOpen,setProfileOpen]=useState(false);
+  // The phone: null when closed, 'home' or an app id when open. Old page addresses open straight onto their app.
+  const [phonePage,setPhonePage]=useState(initialPage);
+  const [mapOpen,setMapOpen]=useState(false);
   const [ready,setReady]=useState(false);
   const [unavailable,setUnavailable]=useState(false);
   const [context,setContext]=useState({ room:null, near:null, walking:false, follow:false, canTalk:false, nearDog:false, nearWall:false, plaque:null, bedtime:'awake',atLake:false,atGarden:false,rowing:false });
-  const { room,near,walking,follow,canTalk,nearDog,nearWall,plaque,bedtime,atLake,atGarden,rowing }=context;
+  const { room,near,walking,follow,canTalk,nearDog,nearWall,plaque,bedtime,rowing }=context;
+  const refocus=()=>requestAnimationFrame(()=>surface.current?.focus({preventScroll:true}));
+  function openPhone(page='home') {
+    setPhonePage(page);
+    history.replaceState(null,'',page==='home' ? '/' : '/'+page);
+  }
+  function closePhone() {
+    setPhonePage(null);
+    history.replaceState(null,'','/');
+    refocus();
+  }
   // Rocky's own buildings, registered before anything below looks a place up.
   const cityKey=(snapshot?.city?.buildings ?? []).map(b=>b.id+':'+b.stage).join(',');
   const cityPlaces=useMemo(()=>{
@@ -271,7 +226,6 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
   const residentState=snapshot?.resident;
   const drawingVisit=residentState?.experience?.action==='draw';
   const liveDrawing=drawingVisit && drawingProgress(world?.slot,now)<1;
-  const roomPlace=room ? placeOf(room) : null;
   useEffect(()=>{
     larder.current=residentState?.pantry ? { pantry:{...residentState.pantry}, ricky:{...residentState.ricky}, asleep:residentState.asleep } : null;
   },[residentState]);
@@ -295,7 +249,7 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
     };
     import('./scene.js').then(({createWorld})=>{
       if (!active) return;
-      scene.current=createWorld(element,{initialWorld:latest.current.world,pin:pin.current,minimap:minimap.current,onContext:setContext,onTalk:()=>setChatOpen(true),onDog:showDogNote,onDogFood:dogFood,onDogFed:dogFed});
+      scene.current=createWorld(element,{initialWorld:latest.current.world,pin:pin.current,rickyPin:rickyPin.current,minimap:minimap.current,onContext:setContext,onTalk:()=>openPhone('talk'),onDog:showDogNote,onDogFood:dogFood,onDogFed:dogFed});
       scene.current.setCity(latest.current.city);
       scene.current.update(latest.current.world,latest.current.resident);
       element.querySelector('canvas')?.addEventListener('webglcontextlost',onLost,{once:true});
@@ -329,18 +283,11 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
     scene.current?.update(world,residentState);
   },[world,residentState]);
   useEffect(()=>{
-    if(mapOpen || chatOpen || profileOpen || galleryOpen) scene.current?.pause();
-  },[mapOpen,chatOpen,profileOpen,galleryOpen]);
+    if(mapOpen || phonePage!==null || galleryOpen) scene.current?.pause();
+  },[mapOpen,phonePage,galleryOpen]);
 
-  const visitorPlace=roomPlace ?? (atGarden ? landmarks.garden : atLake ? landmarks.lake : null);
   const currentThought=thoughtAt(residentState?.life,world?.slot,now);
   const dogNow=dogAgenda(residentState?.life?.dog,world?.slot,now);
-  const dogWhere=dogNow ? placeOf(dogNow.location)?.name : null;
-  const dogStatus=dogNow ? [dogModeLabel[dogNow.mode],dogWhere && 'near '+dogWhere].filter(Boolean).join(' ') : null;
-  const aside=currentThought && currentThought!==residentState?.life?.thought;
-  const stale=age>840;
-  const withRicky=residentState?.experience?.action==='talkDog' && residentState?.life?.exchange;
-  const subtitle=visitorPlace?.description || 'Walk the streets at eye level. Find Rocky or choose a stop on the map.';
   const visit=world?.kind==='learn' && research && world.sentence?.endsWith(research.observation)
     ? world.sentence.slice(0,-research.observation.length).trim()
     : world?.sentence;
@@ -351,59 +298,40 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
     : bedtime==='waking' || bedtime==='collecting' ? 'Rocky is collecting Ricky.'
     : walking && location==='home' && asleep ? 'Heading home to bed.'
     : null;
-  const activity=sleepLine || (walking ? `Walking to ${place?.name ?? district.name}.`
+  const activity=sleepLine || (walking ? `Walking to ${place?.name ?? 'somewhere new'}.`
     : !visit ? (status==='connected' ? 'Waiting for the next world update.' : 'Connecting to the neighborhood…')
     : world?.kind==='learn' && !reading ? `Taking a break near ${place?.name ?? 'the café'}.`
     : residentState?.experience?.action==='row' && age>=270 ? 'Back on dry land.'
     : drawingVisit && !liveDrawing ? 'Finished drawing at the Chalk Wall.' : visit);
+  // What the bubbles show comes straight from the simulation's state and where they physically are. Nothing here is a control.
+  const rockyNow=useMemo(()=>rockyStatus(residentState,{walking,bedtime,rowing}),[residentState,walking,bedtime,rowing]);
+  const rickyNow=useMemo(()=>rickyStatus(residentState,{bedtime,rowing,dogMode:dogNow?.mode}),[residentState,bedtime,rowing,dogNow?.mode]);
   const prompt=near==='exit' ? 'Return to the street' : near==='lake' ? 'Watch the rowboat' : near ? `Enter ${placeOf(near)?.name}` : null;
 
   return <section className={`game-view${room ? ' game-interior' : ''}`} aria-label="Playable city">
     <div className="city-surface" ref={surface} role="region" tabIndex={0} aria-label="First-person city. Move with WASD, drag or use the left and right arrows to look, and interact with E."/>
     <div className="game-vignette" aria-hidden="true"/>
     {ready && <span className="reticle" aria-hidden="true"/>}
-    <span className="rocky-pin" ref={pin} hidden aria-hidden="true"><i/>{rocky.name}</span>
-    <header className="district-title">
-      <div className="ui-label"><MapPin size={14}/>{room ? district.name : 'Street level'}</div>
-      <h1>{visitorPlace?.name || district.name}</h1>
-      <p>{subtitle}</p>
-      {room && <button className="text-button" type="button" onClick={()=>scene.current?.exit()}><ArrowLeft size={15}/> Back to street</button>}
-    </header>
-    <button className="mini-map" type="button" aria-label="Open district map" onClick={()=>setMapOpen(true)} hidden={!!room}>
-      <span><Compass size={14}/> District map <span className="north">N</span></span>
+    <span className="status-pin rocky-pin" ref={pin} hidden><StatusBubble status={rockyNow} who="rocky"/></span>
+    <span className="status-pin ricky-pin" ref={rickyPin} hidden><StatusBubble status={rickyNow} who="ricky"/></span>
+    <h1 className="sr-only">Rocky Land</h1>
+    <div className="hud" role="toolbar" aria-label="Game">
+      <button className="hud-button phone-button" type="button" aria-label="Open Rocky’s phone" aria-haspopup="dialog" onClick={()=>openPhone('home')}>
+        <Smartphone size={21}/><i className={`dot ${status}`} aria-hidden="true"/>
+      </button>
+      <button className="hud-button" type="button" disabled={!ready} aria-pressed={follow} aria-label={follow ? 'Stop following Rocky' : 'Find Rocky'} title={follow ? 'Stop following' : 'Find Rocky'} onClick={()=>scene.current?.focus()}>
+        <Crosshair size={19}/>
+      </button>
+      {room && <button className="hud-button hud-text" type="button" onClick={()=>scene.current?.exit()}><ArrowLeft size={16}/> Outside</button>}
+    </div>
+    <button className="mini-map" type="button" aria-label="Open map" onClick={()=>setMapOpen(true)} hidden={!!room}>
       <canvas ref={minimap} width={192} height={118} aria-hidden="true"/>
-      <span className="map-key"><i className="you-dot"/> You <i className="rocky-dot"/> Rocky <i className="ricky-dot"/> {pet.name}</span>
     </button>
-    {unavailable && <div className="world-fallback"><Map size={34}/><p>The 3D city couldn’t load on this device.</p><button type="button" onClick={()=>setMapOpen(true)}>View district map</button></div>}
-    {!ready && !unavailable && <p className="loading-city" role="status">Loading {district.name}…</p>}
-
-    <aside className="resident-dock" aria-label="Rocky’s activity">
-      <div className="resident-main">
-        <img className="resident-portrait" src={rockyPortrait} width="46" height="47" alt="" />
-        <div className="resident-copy" aria-live="polite">
-          <div className="resident-title">{rocky.name}<span>{sleepLine && (bedtime==='inside' || asleep) ? `Asleep · ${place?.name ?? 'home'}` : walking ? 'On the move' : place?.name ?? 'Awaiting first tick'}</span></div>
-          <p>{activity}</p>
-          {!walking && !sleepLine && reading && <>
-            {reading.total>1 && <span className="reading-step" key={reading.index}><b>Reading {reading.index+1} of {reading.total}</b>{reading.item.why && ' · '+reading.item.why}</span>}
-            <small key={'t'+reading.index}>{reading.item.observation}</small>
-            <a className="dock-source" href={reading.item.url} target="_blank" rel="noopener noreferrer">{reading.item.fixture ? 'Local note' : 'Retrieved source'}: {reading.item.source}</a>
-          </>}
-          {aside && !sleepLine && !walking && <small className="rocky-aside">“{currentThought.text}”</small>}
-          {stale && <small>Last world update {Math.floor(age/60)} min ago</small>}
-        </div>
-      </div>
-      {residentState?.life && <p className="resident-life"><strong>{residentState.life.mood.kind}</strong> {dogStatus && !rowing && <span>{pet.name} · {dogStatus}</span>}</p>}
-      {withRicky && canTalk && !walking && <p className="boat-status">{withRicky.ricky}</p>}
-      {rowing && <p className="boat-status">{pet.name} is in the boat with Rocky</p>}
-      {residentState && <Needs state={residentState}/>}
-      <div className="resident-actions">
-        <button type="button" className="profile-button thoughts-button" aria-label="Rocky’s thoughts" onClick={()=>setProfileOpen(true)}><Brain size={15}/><span>Thoughts</span></button>
-        <button type="button" disabled={!ready} aria-pressed={follow} onClick={()=>scene.current?.focus()}>
-          <Crosshair size={15}/>{follow ? 'Stop following' : 'Find Rocky'}
-        </button>
-        <button type="button" onClick={()=>setChatOpen(true)}><MessageSquare size={15}/>Talk to Rocky</button>
-      </div>
-    </aside>
+    {unavailable && <div className="world-fallback"><Map size={34}/><p>The 3D city couldn’t load on this device.</p><button type="button" onClick={()=>setMapOpen(true)}>View map</button></div>}
+    {!ready && !unavailable && <p className="loading-city" role="status">Loading…</p>}
+    <Phone page={phonePage} setPage={openPhone} onClose={closePhone} snapshot={snapshot} status={status}
+      rockyNow={rockyNow} rickyNow={rickyNow} activity={activity} reading={!walking && !sleepLine && research ? reading : null}
+      thought={currentThought} dogNow={dogNow} slot={world?.slot} now={now}/>
     {ready && <>
       {dogNote && <p className="dog-note" key={dogNote.key} role="status">{dogNote.text}</p>}
       {plaque && !room && <Plaque place={placeOf(plaque)}/>}
@@ -428,8 +356,6 @@ export function CityView({ snapshot, status, mapOpen, setMapOpen }) {
       <DirectionPad scene={scene}/>
     </>}
     {galleryOpen && <WallGallery onClose={()=>{setGalleryOpen(false); requestAnimationFrame(()=>surface.current?.focus({preventScroll:true}));}}/>}
-    {profileOpen && <RockyProfile state={residentState} thought={currentThought} dogStatus={dogStatus} stale={stale} onClose={()=>setProfileOpen(false)}/>}
-    <RockyChat open={chatOpen} onClose={()=>{setChatOpen(false); requestAnimationFrame(()=>surface.current?.focus({preventScroll:true}));}}/>
     {mapOpen && <DistrictMap onClose={()=>setMapOpen(false)} onWaypoint={id=>{
       setMapOpen(false);
       scene.current?.waypoint(id);

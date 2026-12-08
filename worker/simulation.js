@@ -7,6 +7,7 @@ import { artifactFor } from './artifacts.js';
 import { operator } from './operator.js';
 import { pickTopic, studyVisit } from './research.js';
 import { diveAfterVisit } from './deepdive.js';
+import { rickyChatStep } from './ricky-chat.js';
 import { settleGuidance } from './guidance.js';
 import { ensureKnowledge, researchStatements } from './memory.js';
 import { chooseSubject, drawingStatements, ensureDrawings, makeDrawing, recentDrawings, recentReading } from './drawings.js';
@@ -316,6 +317,8 @@ export async function runTick(env, timestamp) {
   add('INSERT INTO resident_memory VALUES (?, ?)',JSON.stringify(resident));
   add('INSERT INTO activity VALUES (?, ?, ?)',kind,sentence);
   await db.batch(changes);
+  // Now and then Rocky and Ricky chat on their own (templated from his state, no AI). Best effort and separate from the visit.
+  if (autonomous) await rickyChatStep(db,{ slot:tick.slot, resident, action:plan.action, location:tick.location });
   // Deep-dive bookkeeping is its own batch: a failure here is logged and never costs him the visit he just made.
   if (dives.statements.length) await db.batch(dives.statements).catch(error=>console.warn('Deep dive writes failed',error?.message));
   // Interests and hobbies grow from what was just read. Best effort: it never blocks or fails the visit.

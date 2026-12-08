@@ -79,11 +79,10 @@ function DeepDive({ data }) {
   </section>;
 }
 
-export function InterestsView({ Link, habits = [] }) {
+// section: 'all' (the old page), 'interests' (what he is into and why) or 'hobbies'. The phone shows one of each.
+export function InterestsView({ Link, habits = [], section = 'all' }) {
   const { data, error } = useInterests();
   if (!data) return <>
-    <header className="page-intro inner"><div className="ui-label"><Brain size={15}/> Inside Rocky’s head</div><h1>Interests</h1>
-      <p>What Rocky is curious about, and what he has decided to look into.</p></header>
     <div className="empty">{error ? 'Couldn’t reach Rocky’s notes just now. Trying again…' : 'Reading Rocky’s notes…'}</div></>;
   const { interests, hobbies, emerging, now, activity, feed, recentTopics, rules } = data;
   const guidance = data.guidance ?? { suggestions: [], avoiding: [] };
@@ -91,13 +90,12 @@ export function InterestsView({ Link, habits = [] }) {
   const top = Math.max(1, ...interests.map(item => item.score));
   const active = hobbies.filter(item => item.status === 'active');
   const lapsed = hobbies.filter(item => item.status !== 'active');
+  const showInterests = section !== 'hobbies', showHobbies = section !== 'interests';
   return <div className="interests-page">
-    <header className="page-intro inner"><div className="ui-label"><Brain size={15}/> Inside Rocky’s head</div><h1>Interests</h1>
-      <p>What Rocky is curious about, what has become a hobby, and what he has decided to look into next. Updates every 30 seconds.</p></header>
-    <DeepDive data={data}/>
-    {Link && <StudioTeaser Link={Link}/>}
+    {showInterests && <DeepDive data={data}/>}
+    {showInterests && Link && <StudioTeaser Link={Link}/>}
 
-    <section className="mind-now" aria-label="What Rocky is investigating">
+    {showInterests && <section className="mind-now" aria-label="What Rocky is investigating">
       <div className="mind-now-main">
         <span className="research-step"><Sparkles size={12}/> {now.reading ? 'Reading right now' : 'Last thing he looked into'}</span>
         {(now.reading ?? feed[0]) ? <>
@@ -115,9 +113,9 @@ export function InterestsView({ Link, habits = [] }) {
         <div><dt>Facts kept</dt><dd>{data.stats.knowledge}</dd></div>
         <div><dt>Used in chat</dt><dd>{data.stats.recalled}</dd></div>
       </dl>
-    </section>
+    </section>}
 
-    {(guidance.suggestions.length > 0 || guidance.avoiding.length > 0) && <>
+    {showInterests && (guidance.suggestions.length > 0 || guidance.avoiding.length > 0) && <>
       <h2 className="mind-heading"><MessageCircle size={15}/> What you’ve steered</h2>
       <div className="mind-grid">
         {guidance.suggestions.map(item => <article className={'record guidance ' + item.status} key={'s' + item.id}>
@@ -138,6 +136,7 @@ export function InterestsView({ Link, habits = [] }) {
       </div>
     </>}
 
+    {showHobbies && <>
     <h2 className="mind-heading"><Heart size={15}/> Hobbies</h2>
     {active.length || lapsed.length ? <div className="mind-grid">{[...active, ...lapsed].map(item => { const habit=practiceById.get(item.id); return <article className={'record hobby ' + item.status} key={item.id}>
       <div className="record-date"><span>{item.status === 'active' ? 'Active hobby' : 'On a break'}</span><span>formed {day(item.formedAt)}</span></div>
@@ -153,6 +152,8 @@ export function InterestsView({ Link, habits = [] }) {
         <small>{item.score}/{item.needScore} · {item.sources}/{item.needSources}</small></div>)}
     </div>}
 
+    </>}
+    {showInterests && <>
     <h2 className="mind-heading"><Brain size={15}/> Interests</h2>
     <div className="interest-list">{interests.map(item => {
       const trend = trends[item.trend] ?? trends.steady;
@@ -177,5 +178,6 @@ export function InterestsView({ Link, habits = [] }) {
     {recentTopics.length ? <ul className="mind-links findings">{recentTopics.map(item => <li key={item.url}>
       <a href={item.url} target="_blank" rel="noopener noreferrer">{item.title} <ArrowUpRight size={12}/></a>
       <small>{item.origin === 'chat' ? 'asked by a visitor' : 'researched'} · {ago(item.learnedAt)}</small></li>)}</ul> : <div className="empty">Nothing saved yet.</div>}
+    </>}
   </div>;
 }
