@@ -5,6 +5,7 @@ import { makeMaterials } from './materials.js';
 import { makeVegetation } from './vegetation.js';
 import { makeRocky } from './rocky.js';
 import { loadKit, paintOver } from './assets.js';
+import { createRicky } from './ricky-dog.js';
 import { mapBounds, onDeck, surfaceAt, waterLevel, waterways } from '../world-map.js';
 import { kennel as kennelSpot, landmarks, pet } from '../world-config.js';
 
@@ -292,7 +293,7 @@ export function makeStorybook({ tier = 'high', own, track }) {
   // Crafted wall colours for the downtown buildings (the default look uses deep night tones).
   const walls = { relay: '#c9a27a', university: '#dcc6a2', kitchen: '#c97b5c', pub: '#9a5440', diner: '#8fae9f', market: '#7d9a6e' };
   return {
-    walls, painter, shaper, mats, veg, rocky, restyle, craft, glowFor, blob, cottage, kennel, dress,
+    walls, painter, ricky: rig => createRicky(rig), shaper, mats, veg, rocky, restyle, craft, glowFor, blob, cottage, kennel, dress,
     dispose() {
       for (const geo of geos) geo.dispose();
       rocky.dispose?.();
