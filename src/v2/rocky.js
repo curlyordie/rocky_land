@@ -13,7 +13,7 @@ const palette = {
   stone: '#aaa59e', stoneDeep: '#7d7a86', stoneWarm: '#c3b8a8', moss: '#7aa653', mossDeep: '#4f7d3b', mossLight: '#a6c86a',
   lichen: '#cfd59a', blush: '#f2948f', scarf: '#e8683f', scarfDeep: '#c24e2c', eye: '#1c1520', line: '#4a3038', foot: '#938c8e'
 };
-const CENTER = [0, .6, 0], RADII = [.56, .6, .51];
+const CENTER = [0, .6, 0], RADII = [.52, .6, .48];
 // Cut planes of the boulder in its unit space: [nx, ny, nz, offset]. The broad front plate carries the face.
 const PLANES = [
   [0, .1, 1, .86], [-.62, .45, .65, .83], [.6, .5, .62, .82], [0, 1, .05, .81], [-.65, .8, -.1, .83], [.7, .75, 0, .82], [0, .75, -.65, .83],
@@ -269,9 +269,9 @@ export function makeRocky({ painter, own }) {
     const arms = [-1, 1].map(side => {
       const pivot = new THREE.Group();
       pivot.name = side < 0 ? 'LeftArm' : 'RightArm';
-      pivot.position.set(side * .45, .58, .04);
+      pivot.position.set(side * .4, .58, .04);
       torso.add(pivot);
-      mesh(hand(side), mats.stone, pivot, side * .1, -.1, .02);
+      mesh(hand(side), mats.stone, pivot, side * .09, -.1, .02);
       return pivot;
     });
     const feet = [-1, 1].map(side => mesh(footG(side), mats.stone, model, side * .2, .08, .06));

@@ -191,8 +191,18 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
   const pinnedCam=(new URLSearchParams(window.location.search).get('cam') ?? '').split(',').map(Number);
   const camPinned=pinnedCam.length===6 && pinnedCam.every(Number.isFinite);
   if(camPinned) { camera.far=400; camera.updateProjectionMatrix(); }
+  // Preview only: ?rockycam=distance,height,yawDegrees frames the camera on Rocky himself (character-art screenshots).
+  const rockyCam=(new URLSearchParams(window.location.search).get('rockycam') ?? '').split(',').map(Number);
+  const rockyCamOn=rockyCam.length===3 && rockyCam.every(Number.isFinite);
   let eyeY=0;
   function framing() {
+    if(rockyCamOn && !activeRoom) {
+      const {x,y,z}=resident.group.position, a=rockyCam[2]*Math.PI/180;
+      camera.position.set(x+Math.sin(a)*rockyCam[0],y+rockyCam[1],z+Math.cos(a)*rockyCam[0]);
+      camera.lookAt(x,y+.7,z);
+      camera.updateMatrixWorld();
+      return;
+    }
     if(camPinned && !activeRoom) {
       camera.position.set(pinnedCam[0],pinnedCam[1],pinnedCam[2]);
       camera.lookAt(pinnedCam[3],pinnedCam[4],pinnedCam[5]);
