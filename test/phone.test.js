@@ -122,3 +122,13 @@ test('a dog-talk exchange is filed as it happened', async () => {
   assert.equal(newest.place, 'Mercury Lake');
   assert.equal(newest.lines[1].text, 'He tipped his head and stayed close.');
 });
+
+test('ambient chats still happen when Ricky is off on his own stops', async () => {
+  let made = 0;
+  for (let slot = 7000; slot < 7000 + 144; slot++) {
+    const resident = rested(slot);
+    resident.life.dog = { slot, from: 'home', stops: [{ mode: 'sniff', location: 'garden', at: 20 }, { mode: 'nap', location: 'home', at: 400 }] };
+    if (await rickyChatStep(DB, { slot, resident, action: 'study', location: 'relay' })) made++;
+  }
+  assert.ok(made >= 1, 'chats are not blocked just because Ricky has no together stop');
+});
