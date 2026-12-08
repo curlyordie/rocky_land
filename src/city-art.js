@@ -905,6 +905,34 @@ export function makeArt() {
     scene.userData = { posters, window };
     return scene;
   }
+  function displayObject(set,place,x,y,z,width,depth) {
+    if(place.theme==='aquarium') {
+      block(set,'#25728c',x,y+.35,z,width*.83,.62,depth*.8,true);
+      for(const side of [-1,1]) {
+        const fish=model(set,customGeo(new THREE.OctahedronGeometry(.16)),side>0 ? '#f5b682' : '#98e2dd',
+          [x+side*width*.2,y+.27+(side+1)*.12,z+depth*.42],[1.24,.58,.43]);
+        fish.rotation.z=side*.16;
+      }
+    } else if(place.theme==='garden' || place.theme==='zoo') {
+      for(const side of [-1,1]) {
+        block(set,'#a98776',x+side*width*.21,y+.13,z,.28,.25,.24);
+        for(let i=0;i<3;i++) {
+          const leaf=model(set,customGeo(new THREE.OctahedronGeometry(1)),i%2 ? '#82b678' : '#acd197',
+            [x+side*width*.21+i*.03,y+.34+i*.17,z],[.14,.27,.08]);
+          leaf.rotation.z=(i-1)*.48;
+        }
+      }
+    } else if(place.theme==='observatory' || place.theme==='science') {
+      block(set,'#746785',x,y+.15,z,.18,.29,.21);
+      const lens=model(set,customGeo(new THREE.CylinderGeometry(.15,.2,.67,12)),place.color,[x,y+.43,z]);
+      lens.rotation.z=.8;
+    } else if(place.theme==='gallery' || place.theme==='lighthouse') {
+      for(let i=0;i<3;i++) block(set,['#ce8db5','#f7c683',place.color][i],x+(i-1)*width*.23,y+.14+i*.12,z,.17,.27+i*.24,.13).rotation.z=.22*i;
+    } else {
+      const sphere=model(set,customGeo(new THREE.IcosahedronGeometry(.35,0)),place.color,[x,y+.36,z]);
+      sphere.rotation.set(.2,.9,.4);
+    }
+  }
   function room(place) {
     if (place.theme === 'home') return homeRoom(place);
     const layout=venueLayout(place);
@@ -991,9 +1019,8 @@ export function makeArt() {
       } else if(kind==='booth') {
         for(const side of [-1,1]) block(set,place.walls,x,top+.09,z+side*d*.43,w,.32,.17);
       } else if(kind==='exhibit') {
-        const sphere=model(set,customGeo(new THREE.IcosahedronGeometry(.35,0)),place.color,[x,top+.43,z]);
-        sphere.rotation.set(.2,.9,.4);
         block(set,'#6f8197',x,top+.06,z,w*.84,.08,d*.82);
+        displayObject(set,place,x,top+.11,z,w,d);
       } else if(kind==='counter' || kind==='table') {
         for(const side of [-1,1]) model(set,customGeo(new THREE.CylinderGeometry(.12,.095,.19,8)),place.color,[x+side*w*.31,top+.14,z]);
       }

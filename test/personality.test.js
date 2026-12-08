@@ -35,7 +35,7 @@ test('live replies lose help-desk filler and the persona fits the prompt budget'
   assert.equal(humanize('As an AI, I don’t eat. Burgers look fun though.'), 'I don’t eat. Burgers look fun though.');
   assert.match(persona, new RegExp(pet.name));
   assert.match(persona, /first sentence must answer or react to exactly what the visitor just said/);
-  assert.match(persona, /"because\.\.\."/);
+  assert.match(persona, /Explain a choice when the reason matters/);
   assert.ok(Buffer.byteLength(persona) < 900);
 });
 

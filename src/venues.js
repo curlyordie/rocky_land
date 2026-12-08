@@ -32,13 +32,17 @@ const home={...homeInterior,station:[-1.1,.62],door:[0,2.2]};
 export function venueLayout(place) {
   if(place?.theme==='home') return home;
   const type=Object.hasOwn(rooms,place?.theme) ? place.theme : shared[place?.theme] ?? 'study';
-  if(navigable.has(type)) return navigable.get(type);
-  const room=rooms[type];
+  const mirror=place?.built && (place.seed ?? 0)%2===1 ? -1 : 1;
+  const key=place?.built ? `${type}/${place.walls}/${mirror}` : type;
+  if(navigable.has(key)) return navigable.get(key);
+  const base=rooms[type];
+  const room=place?.built ? {...base,wall:place.walls,station:[base.station[0]*mirror,base.station[1]],
+    furniture:base.furniture.map(([kind,x,z,w,d])=>[kind,x*mirror,z,w,d])} : base;
   const back=[-5.6,-4.18,5.6,-1.96];
   const layout={...room,type,bounds:[6.45,4.37],spawn:[0,2.6],door:[0,3.68],exit:[0,3.7],
     blocks:[back,...room.furniture.map(([,x,z,w,d])=>[x-w/2-.12,z-d/2-.12,x+w/2+.12,z+d/2+.12])],
     lanes:[room.station,[0,3.66],[-5.6,3.65],[5.6,3.65],[-5.54,-1.43],[5.54,-1.43],[0,-1.32],[-1.5,.45],[1.4,.45],[0,1.9]]};
-  navigable.set(type,layout);
+  navigable.set(key,layout);
   return layout;
 }
 
