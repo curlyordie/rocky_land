@@ -2,6 +2,7 @@ import { activityPhase, activityWindows, dogAgenda, dogStops, STUDY_END, worldSe
 import { loopAt, pathAt, timedPath } from './world-motion.js';
 import * as THREE from 'three';
 import { makeArt } from './city-art.js';
+import { createAtmosphere } from './atmosphere.js';
 import { createDog } from './dog.js';
 import { builtPlaces, cityLocation, district, homeInterior, kennel, landmarks, placeOf, wallLayout } from './world-config.js';
 import { homeDoor } from './bedtime.js';
@@ -43,6 +44,8 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
 
   const art=makeArt();
   const city=art.city();
+  // Sun, moon, sky and weather on the Dubai clock. ?time=21:00&weather=rain forces a preview.
+  const atmosphere=createAtmosphere({ scene:city, renderer, search:window.location.search, mobile:matchMedia('(pointer: coarse)').matches });
   const boat=art.rowboat();
   const [lakeX,lakeZ]=landmarks.lake.stop;
   const harbor=new THREE.Vector3(lakeX+1.22,-.011,-18.02);
@@ -750,6 +753,8 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
       nearWall=!activeRoom && Math.abs(vx)<6.2 && vz>7.3 && vz<11.1;
     }
     report();
+    if(scene===city) atmosphere.update(dt,camera);
+    else renderer.toneMappingExposure=1.18;
     renderer.render(scene,camera);
     if(pin) {
       pin.hidden=!actor;
@@ -956,6 +961,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
     setCity({ districts=[], places=[] }={}) {
       setCityLayout({ districts, places });
       art.growCity(city,{ districts, places });
+      atmosphere.refresh();
       rebuildColliders();
       mapExtent=null;
       if(worldSlot!==undefined && residentState) prepareRoutes();
@@ -992,6 +998,7 @@ export function createWorld(element, { initialWorld, onContext, onTalk, onDog, o
       canvas.remove();
       for(const actor of rockyActors) actor.rig?.dispose();
       if(rockyModel) disposeRockyModel(rockyModel);
+      atmosphere.dispose();
       art.dispose();
       if(pin) pin.hidden=true;
       if(rickyPin) rickyPin.hidden=true;
