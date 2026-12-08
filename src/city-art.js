@@ -383,7 +383,7 @@ export function makeArt({ storybook } = {}) {
     if (place.theme === 'wall') return void chalkWall(parent, place);
     const [x,z] = place.center;
     const [w,d,h] = place.size;
-    const walls = wallTone[id] ?? place.walls;
+    const walls = (v2 ? v2.walls[id] : wallTone[id]) ?? place.walls;
     const trim = tone(walls, .55), base = tone(walls, -.5);
     const group = new THREE.Group();
     group.position.set(x,0,z);

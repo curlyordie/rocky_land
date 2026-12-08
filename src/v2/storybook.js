@@ -5,7 +5,7 @@ import { makeMaterials } from './materials.js';
 import { makeVegetation } from './vegetation.js';
 import { makeRocky } from './rocky.js';
 import { loadKit, paintOver } from './assets.js';
-import { mapBounds, surfaceAt, waterLevel, waterways } from '../world-map.js';
+import { mapBounds, onDeck, surfaceAt, waterLevel, waterways } from '../world-map.js';
 import { kennel as kennelSpot, landmarks, pet } from '../world-config.js';
 
 // The storybook look (?look=v2), as one kit city-art.js calls into. It only changes how things are drawn: every
@@ -31,7 +31,33 @@ export function makeStorybook({ tier = 'high', own, track }) {
   // dims it further by day so it only takes over after dusk.
   const done = new WeakSet();
   const lit = new Set();
-  const warm = new THREE.Color('#ffe6c4');
+  const warm = new THREE.Color('#ffe6c4'), sand = new THREE.Color('#e3c9a6'), umber = new THREE.Color('#5a4434'), greige = new THREE.Color('#e2cfb2');
+  // Night-city colours become crafted day colours: cool blues and violets turn to warm greige and timber, dark
+  // trims to umber, everything a little lighter and calmer. Warm colours and greens keep their character.
+  // Sunlit storybook lawn: the terrain's cool greens pushed towards yellow-green, banks towards sand.
+  function warmLawn(geo) {
+    const col = geo.attributes.color;
+    if (!col || geo.userData.warmed) return;
+    geo.userData.warmed = true;
+    const c = new THREE.Color(), hsl = {};
+    for (let i = 0; i < col.count; i++) {
+      c.fromBufferAttribute(col, i).getHSL(hsl);
+      if (hsl.h > .18 && hsl.h < .5) c.setHSL(hsl.h - (hsl.h - .24) * .45, Math.min(1, hsl.s * 1.05), hsl.l * 1.04);
+      c.multiply(lawnTint);
+      col.setXYZ(i, c.r, c.g, c.b);
+    }
+    col.needsUpdate = true;
+  }
+  const lawnTint = new THREE.Color(1.06, 1, .8);
+  function craft(color) {
+    const hsl = {};
+    color.getHSL(hsl);
+    const cool = hsl.h > .52 && hsl.h < .9;
+    if (hsl.l < .2) { color.setHSL(hsl.h, hsl.s * (cool ? .3 : .8), hsl.l + .2).lerp(umber, .45); return; }
+    color.setHSL(hsl.h, hsl.s * (cool ? .3 : .85), hsl.l + (.64 - hsl.l) * .36);
+    if (cool) color.lerp(greige, .3);
+    color.lerp(warm, .08);
+  }
   function restyle(root) {
     const plaster = painter.paint('plaster').map, ground = painter.paint('ground').map, paving = painter.paint('paving').map;
     root.traverse(obj => {
@@ -39,15 +65,13 @@ export function makeStorybook({ tier = 'high', own, track }) {
       for (const m of Array.isArray(obj.material) ? obj.material : [obj.material]) {
         if (!m || done.has(m) || m.userData.v2) continue;
         done.add(m);
-        if (m.isMeshBasicMaterial && m.toneMapped === false && m.blending !== THREE.AdditiveBlending) { lit.add(m); continue; }
+        // Untextured neon strips dim further by day; lit signs (textured) stay readable.
+        if (m.isMeshBasicMaterial && m.toneMapped === false && m.blending !== THREE.AdditiveBlending) { if (!m.map) lit.add(m); continue; }
         if (!m.isMeshStandardMaterial) continue;
-        if (obj.userData.terrain) { paintOver(m, ground, { scale: .45, amount: .9, warmth: 1.2 }); continue; }
-        if (m.userData.ground) { if (!m.map) paintOver(m, paving, { scale: .5, amount: .7 }); continue; }
+        if (obj.userData.terrain) { warmLawn(obj.geometry); paintOver(m, ground, { scale: .45, amount: .9, warmth: 1.2 }); continue; }
+        if (m.userData.ground) { craft(m.color); m.color.lerp(sand, .3); if (!m.map) paintOver(m, paving, { scale: .5, amount: .7 }); else paintOver(m, plaster, { scale: .6, amount: .35 }); continue; }
         if (m.map) { paintOver(m, plaster, { scale: .8, amount: .35 }); continue; }
-        // Night-city colours become crafted day colours: lighter, calmer, a little warmer.
-        const hsl = {};
-        m.color.getHSL(hsl);
-        m.color.setHSL(hsl.h, hsl.s * .8, hsl.l + (.62 - hsl.l) * .24).lerp(warm, .08);
+        craft(m.color);
         m.metalness = Math.min(m.metalness, .05);
         m.roughness = Math.max(m.roughness, .82);
         paintOver(m, plaster, { scale: .9, amount: .75 });
@@ -243,7 +267,7 @@ export function makeStorybook({ tier = 'high', own, track }) {
         let k = 0;
         for (let i = 1; i < line.length - 1; i++) {
           const [px, pz] = line[i];
-          if (pz < 2 || pz > 26) continue;
+          if (pz < 2 || pz > 26 || onDeck([px, pz], 2.6)) continue;
           if (i % 2) continue;
           const [ax, az] = line[i - 1], [bx, bz] = line[i + 1];
           const len = Math.hypot(bx - ax, bz - az) || 1;
@@ -252,9 +276,9 @@ export function makeStorybook({ tier = 'high', own, track }) {
             k++;
             const off = brook.width / 2 + .15 + (k % 3) * .25;
             const x = px + nx * off * side, zz = pz + nz * off * side;
-            if (k % 3 === 0) put(`kk-waterplant_${'ABC'[k % 3]}`, x, zz, { s: 2.2, ry: k });
-            else put(`kk-rock_single_${'ABCDE'[k % 5]}`, x, zz, { s: 2.4 + (k % 4) * .5, ry: k * 1.7, y: surfaceAt(x, zz) - .08 });
-            if (k % 4 === 1) put(`kk-waterplant_${'ABC'[(k + 1) % 3]}`, px + nx * (brook.width / 2 - .1) * side, pz + nz * (brook.width / 2 - .1) * side, { s: 2, ry: k * .7, y: waterLevel - .05 });
+            if (k % 3 === 0) put(`kk-waterplant_${'ABC'[k % 3]}`, x, zz, { s: 3.2, ry: k });
+            else put(`kk-rock_single_${'ABCDE'[k % 5]}`, x, zz, { s: 1.5 + (k % 4) * .35, ry: k * 1.7, y: surfaceAt(x, zz) - .06 });
+            if (k % 4 === 1) put(`kk-waterplant_${'ABC'[(k + 1) % 3]}`, px + nx * (brook.width / 2 - .1) * side, pz + nz * (brook.width / 2 - .1) * side, { s: 3, ry: k * .7, y: waterLevel - .05 });
           }
           if (i % 4 === 0) put(`kk-waterlily_${'AB'[i % 2]}`, px + nx * .3, pz + nz * .3, { s: 2.4, ry: i, y: waterLevel + .01 });
         }
@@ -265,8 +289,10 @@ export function makeStorybook({ tier = 'high', own, track }) {
     }).catch(error => { console.warn('Storybook models did not load', error); return null; });
   }
 
+  // Crafted wall colours for the downtown buildings (the default look uses deep night tones).
+  const walls = { relay: '#c9a27a', university: '#dcc6a2', kitchen: '#c97b5c', pub: '#9a5440', diner: '#8fae9f', market: '#7d9a6e' };
   return {
-    painter, shaper, mats, veg, rocky, restyle, glowFor, blob, cottage, kennel, dress,
+    walls, painter, shaper, mats, veg, rocky, restyle, craft, glowFor, blob, cottage, kennel, dress,
     dispose() {
       for (const geo of geos) geo.dispose();
       rocky.dispose?.();

@@ -1,10 +1,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 // Free (CC0) models for the storybook look, restyled to match the hand-painted kit. Only fetched with ?look=v2.
-// Sources and licences: ASSETS.md. Built by scripts/look-assets/build.mjs into one meshopt-compressed GLB.
-const kitUrl = '/assets/v2/storybook-kit.glb';
+// Sources and licences: ASSETS.md. Built by scripts/look-assets/build.mjs into one quantized glTF (no decoder needed).
+const kitUrl = '/assets/v2/storybook-kit.gltf';
 
 // Brush-painted detail laid over any model without needing its UVs: the painted plaster texture is projected from
 // the three world axes (triplanar) and modulates the model's own palette colours, then the palette is nudged warmer
@@ -43,7 +42,6 @@ export function paintOver(material, paint, { scale = .7, amount = .8, warmth = 1
 
 export function loadKit({ painter, own, onReady } = {}) {
   const loader = new GLTFLoader();
-  loader.setMeshoptDecoder(MeshoptDecoder);
   const paint = painter.paint('plaster').map;
   return loader.loadAsync(kitUrl).then(gltf => {
     const restyled = new Map();
