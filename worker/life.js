@@ -2,7 +2,7 @@ import { updateWish, wishOptions } from './wishlist.js';
 import { cafeChatVisit, cafeChatWeight, cafeFlyerVisit, cafeFlyerWeight, discoverCafeChat, noticeCafeFlyer, recordCafeChat } from './cafe-chat.js';
 import { finishWardCraft, wardCraftOptions } from './ward-craft.js';
 import { pressingNeeds } from '../src/status.js';
-import { landmarks, pet } from '../src/world-config.js';
+import { cottagePlaces, landmarks, pet, placeOf } from '../src/world-config.js';
 import { gardenPlots, dogStops, WORLD_SLOT_MS } from '../src/life-world.js';
 
 export const usesAutonomy = env => env.LIFE_MODE !== 'legacy';
@@ -153,7 +153,7 @@ function gardenApplication(view) {
   return null;
 }
 
-export function chooseFreeLife(state, profile) {
+export function chooseFreeLife(state, profile, built=[]) {
   const life=state.life, slot=state.slot;
   const mood=life.mood.kind;
   const last=life.free;
@@ -164,8 +164,11 @@ export function chooseFreeLife(state, profile) {
   const crafts=wardCraftOptions(life,slot,roll);
   const reserved=[life.wishlist?.active,...(life.wishlist?.sketches ?? []),
     ...(life.wishlist?.archive ?? []).filter(item=>item.status==='declined')].filter(Boolean);
+  const houses=[...cottagePlaces,...built];
+  const room=pick(houses,slot,751);
   const candidates=[
     ...wishOptions(life,slot,roll,crafts),
+    [option('quiet',room.id,'places',`Looking around ${room.name}`,'I wanted to see what it was like inside.'),.62],
     [null, last.slice(0,2).includes('study') ? 0 : 1.4+life.traits.curiosity/100],
     // Learning is the core of his day: several sessions, spaced at least half an hour apart.
     [learn, learnWeight(life,slot)],
@@ -332,7 +335,7 @@ const rickyProjects = [
     result:'I can go faster by the university. I like the garden better anyway. The turn makes me think.'}
 ];
 
-function chooseDog({slot,action,location,dog,needs}) {
+function chooseDog({slot,action,location,dog,needs,built=[]}) {
   const from=dog?.stops?.at(-1)?.location ?? dog?.location ?? (action==='sleep' ? 'home' : location);
   const familiarity={...dog?.familiarity};
   const previous=(dog?.stops ?? []).filter(stop=>stop.discovery && slot>dog.slot);
@@ -371,6 +374,13 @@ function chooseDog({slot,action,location,dog,needs}) {
     const returns=roll(slot,743)<Math.min(.78,.36+fetchAttempts*.13);
     return {slot,from,...history,stops:[{mode:'fetch',location:'playpark',at:20,target,returns,
       activity:returns ? 'Chasing and bringing back a ball' : 'Trying the ball launcher'}]};
+  }
+  if (!joining && roll(slot,752)<.10) {
+    const open=[...Object.entries(landmarks).filter(([,place])=>!place.outdoor && place.enter!==false).map(([id,place])=>({...place,id})),
+      ...cottagePlaces,...built].filter(place=>place.id!==from && place.id!==location);
+    const place=pick(open,slot,753);
+    if(place) return {slot,from,...history,stops:[{mode:'explore',inside:true,location:place.id,at:18,
+      activity:`Exploring inside ${place.name}`}]};
   }
   if (!project && slot-(completed[0]?.at ?? -Infinity)>=5 && roll(slot,329)<.55) {
     const candidates=rickyProjects.filter(item=>item.id!==completed[0]?.id);
@@ -467,7 +477,7 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue, cafeExchang
   let thought=free?.thought ?? state.view;
   if(state.experience?.drawing || state.experience?.project) thought=state.view;
   if(state.experience?.composing) thought=`I wrote “${state.experience.composing.title}”. ${thought}`;
-  const where=landmarks[location]?.name ?? plan.place ?? 'Neon Ward';
+  const where=placeOf(location)?.name ?? plan.place ?? 'Neon Ward';
   const setMood=(kind,strength,reason,source)=>{life.mood={kind,strength,reason,source:source??null,at:slot};};
   if(feel) {
     const view=researchOpinion(state,interest,finding,feel,voice);
@@ -573,7 +583,7 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue, cafeExchang
     if(!feel && action!=='sleep' && roll(slot,232)>.48) thought=life.encounter.text+' '+thought;
     changeTrait(life,'empathy',1);
   }
-  life.dog=chooseDog({slot,action,location,dog:life.dog,needs:state.ricky});
+  life.dog=chooseDog({slot,action,location,dog:life.dog,needs:state.ricky,built:plan.built});
   if(action==='watchFetch' && life.dog.stops.some(stop=>stop.mode==='fetch')) {
     life.fetchObservedAt=slot;
     thought='Ricky chased the ball as soon as it moved. I wonder how he decides whether to bring it back.';

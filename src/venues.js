@@ -30,7 +30,7 @@ const shared={
 const navigable=new Map();
 const home={...homeInterior,station:[-1.1,.62],door:[0,2.2]};
 export function venueLayout(place) {
-  if(place?.theme==='home') return home;
+  if(place?.theme==='home' || place?.theme==='cottage') return home;
   const type=Object.hasOwn(rooms,place?.theme) ? place.theme : shared[place?.theme] ?? 'study';
   const mirror=place?.built && (place.seed ?? 0)%2===1 ? -1 : 1;
   const key=place?.built ? `${type}/${place.walls}/${mirror}` : type;
@@ -66,4 +66,19 @@ export function entryPhase(seconds,arrival,taskEnd) {
     return {inside:false,progress,open:Math.min(1,progress*4),at:0};
   }
   return {inside:false,progress:0,open:0,at:0};
+}
+
+export function streetPortal(place, offset=.72) {
+  const [fx,fz]=place.front;
+  const depth=fx ? place.size[0] : place.size[1];
+  return [place.center[0]+fx*(depth/2+offset),place.center[1]+fz*(depth/2+offset)];
+}
+
+export function crossesDoor(from,to,door,normal,width=.72) {
+  const distance=point=>(point[0]-door[0])*normal[0]+(point[1]-door[1])*normal[1];
+  const before=distance(from), after=distance(to);
+  if (before<0 || after>=0) return false;
+  const t=before/(before-after);
+  const x=from[0]+(to[0]-from[0])*t, z=from[1]+(to[1]-from[1])*t;
+  return Math.abs((x-door[0])*normal[1]-(z-door[1])*normal[0])<=width;
 }

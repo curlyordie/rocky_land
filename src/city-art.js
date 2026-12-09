@@ -794,7 +794,7 @@ export function makeArt({ storybook } = {}) {
     (parent.userData.set ?? parent).add(mesh);
     return mesh;
   }
-  const landKit = { releaseTerrain(mesh) {
+  const landKit = { entranceGate, releaseTerrain(mesh) {
     mesh.geometry.dispose(); geometries.delete(mesh.geometry);
     mesh.material.dispose();
     for (const [key,value] of materials) if (value===mesh.material) materials.delete(key);
@@ -921,7 +921,7 @@ export function makeArt({ storybook } = {}) {
   function growCity(scene, { districts = [], places = [] } = {}) {
     const before = { m: new Set(materials.values()), g: new Set(geometries), t: new Set(textures) };
     const previous = grown;
-    for(const id of doorways.keys()) if(!Object.hasOwn(landmarks,id)) doorways.delete(id);
+    for(const id of doorways.keys()) if(id.startsWith('rocky-')) doorways.delete(id);
     const group = new THREE.Group();
     for (const info of districts) drawDistrict(kit, group, info);
     for (const place of places) rockyBuilding(kit, group, place);
@@ -1020,7 +1020,8 @@ export function makeArt({ storybook } = {}) {
     model(wishlist,plane,paper,[2.26,.809,-1.76],[.36,.245,1]).rotation.x=-Math.PI/2;
     wishlist.visible=false;
     scene.add(wishlist);
-    scene.userData = { posters, window, wishlist };
+    scene.userData = { posters, window, ...(place.theme==='home' ? {wishlist} : {}) };
+    if(place.theme!=='home') wishlist.removeFromParent();
     return scene;
   }
   function displayObject(set,place,x,y,z,width,depth) {
@@ -1052,7 +1053,7 @@ export function makeArt({ storybook } = {}) {
     }
   }
   function room(place) {
-    if (place.theme === 'home') return homeRoom(place);
+    if (place.theme === 'home' || place.theme === 'cottage') return homeRoom(place);
     const layout=venueLayout(place);
     const scene = new THREE.Scene();
     light(scene);

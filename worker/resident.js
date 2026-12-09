@@ -133,7 +133,7 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
     action=pantry.dogFood<3 ? 'shop' : chosen>.44+curiosity ? 'burger' : 'soup';
   } else if (pantry.dogFood <= 1 || (pantry.treats <= 0 && chosen>.5)) action='shop';
   else if (autonomous) {
-    free=chooseFreeLife(state,profile);
+    free=chooseFreeLife(state,profile,built);
     action=free?.action ?? 'study';
   }
   else if (state.energy < 58 && chosen>.68) action='coffee';
@@ -182,7 +182,7 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
   else state.recentInterests=[interest,...recent].slice(0,5);
   const want=free?.activity ?? experience?.name ?? `Look into ${names[interest]}`;
   const activity=free?.activity ?? experience?.name ?? (place ? `Looking into ${names[interest]} at ${place.name}` : `Looking into ${names[interest]}`);
-  return { state, location, interest, action, want, activity, place:place?.name ?? null, free, autonomous };
+  return { state, location, interest, action, want, activity, place:place?.name ?? null, free, autonomous, built };
 }
 
 export function remember(plan, evidence, session) {

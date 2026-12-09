@@ -1,12 +1,12 @@
 import { activityPhase, activityWindows, dogAgenda, dogStops, fetchPark, STUDY_END, worldSeconds } from './life-world.js';
 import { nearbyPoint, pathAt, timedPath } from './world-motion.js';
-import { doorwayAt, entryPhase, venueLayout } from './venues.js';
+import { crossesDoor, doorwayAt, entryPhase, streetPortal, venueLayout } from './venues.js';
 import * as THREE from 'three';
 import { makeArt } from './city-art.js';
 import { look, tierFor } from './look.js';
 import { createAtmosphere } from './atmosphere.js';
 import { createDog } from './dog.js';
-import { builtPlaces, cityLocation, district, homeInterior, kennel, landmarks, placeOf, wallLayout } from './world-config.js';
+import { builtPlaces, cityLocation, cottagePlaces, district, homeInterior, kennel, landmarks, placeOf, wallLayout } from './world-config.js';
 import { DRAW_MS, DRAW_START_MS, drawingProgress, paintBoard, paintGallery, paintKennelWindow, paintPoster, revealStrokes } from './wall.js';
 import { cityLayout, footprint, pathBetween, setCityLayout, walkable } from './navigation.js';
 import { downtown as _downtown, lake as lakeShape, lakeInlet, setLakeInlet, lookout as lookoutSpot, mapBounds, pier, roads, surfaceAt, waterDistance, waterLevel, waterways, bridges as bridgeList, pond } from './world-map.js';
@@ -133,6 +133,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
   let activeRoom=null;
   let outdoorPosition=point(visitor.group);
   let outdoorYaw=.12;
+  let dogRoom=null, dogDoor=null, dogDoorOpen=0, dogIndoorWalk=null;
   let scene=city;
   let playerRoute=[];
   // After walking to a door or the kennel, turn to look at it.
@@ -164,7 +165,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
   let colliders=[];
   // Rocky's own buildings are added to the colliders whenever his city changes.
   function rebuildColliders() {
-    colliders=[...Object.entries(landmarks).filter(([,place])=>!place.outdoor),...builtPlaces().map(place=>[place.id,place])].map(([id,place])=>{
+    colliders=[...Object.entries(landmarks).filter(([,place])=>!place.outdoor),...[...cottagePlaces,...builtPlaces()].map(place=>[place.id,place])].map(([id,place])=>{
       const [left,top,right,bottom]=footprint(place);
       return [id,new THREE.Box3(new THREE.Vector3(left,0,top),new THREE.Vector3(right,place.size[2]+.8,bottom))];
     });
@@ -269,9 +270,9 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     followTime-=dt;
     if(rockyInside) {
       const threshold=placeOf(location)?.stop;
-      if(threshold && distance(from,threshold)<.82) enter(location);
-      else if(threshold && followTime<=0) {
-        playerRoute=pathBetween(from,threshold);
+      if(threshold && followTime<=0) {
+        walkToDoor(location);
+        follow='rocky';
         followTime=.42;
       }
       return;
@@ -354,8 +355,17 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
   const dogWorld=new THREE.Vector3();
   function followRicky(dt) {
     if(follow!=='ricky') { rickySpot=null; return; }
+    if(dogRoom && dogRoom!==activeRoom) {
+      if(activeRoom) exit();
+      if(followTime<=0) {
+        walkToDoor(dogRoom);
+        follow='ricky';
+        followTime=.7;
+      }
+      followTime-=dt;
+      return;
+    }
     if(dog.group.parent!==scene) {
-      // Ricky is outdoors while the visitor is inside a building: step outside first.
       if(activeRoom) exit();
       return;
     }
@@ -380,6 +390,29 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     playerRoute=pathBetween(from,rickySpot,environment());
   }
 
+  function useDoor(from,to) {
+    if(activeRoom) {
+      if(crossesDoor(from,to,interior().exit,[0,-1])) {
+        exit(true);
+        return true;
+      }
+      return false;
+    }
+    for(const id of city.userData.doorways.keys()) {
+      const place=placeOf(id);
+      if(place && place.enter!==false && crossesDoor(from,to,streetPortal(place),place.front)) {
+        enter(id,true);
+        return true;
+      }
+    }
+    return false;
+  }
+  function walkToDoor(id) {
+    const place=placeOf(id);
+    const approach=streetPortal(place,.95), threshold=streetPortal(place,.65);
+    moveTo(approach,place.center);
+    if(playerRoute.length || distance(point(visitor.group),approach)<.25) playerRoute.push(threshold);
+  }
   function movePlayer(dt) {
     const directions=new Set([...input,...touchInput]);
     const across=Number(directions.has('right'))-Number(directions.has('left'));
@@ -395,7 +428,9 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
       followRicky(dt);
       if(playerRoute.length) {
         face(angleTo(point(visitor.group),playerRoute[0]),dt);
+        const from=point(visitor.group);
         advance(visitor,playerRoute,dt*3.85,0);
+        useDoor(from,point(visitor.group));
       } else if(lookAtOnArrival) {
         const heading=angleTo(point(visitor.group),lookAtOnArrival);
         face(heading,dt);
@@ -410,6 +445,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     const dx=(Math.sin(yaw)*forward+Math.cos(yaw)*across)*scale;
     const dz=(-Math.cos(yaw)*forward+Math.sin(yaw)*across)*scale;
     const {position}=visitor.group;
+    if(useDoor([position.x,position.z],[position.x+dx,position.z+dz])) return;
     if(walkable([position.x+dx,position.z],bounds,blocks)) position.x+=dx;
     if(walkable([position.x,position.z+dz],bounds,blocks)) position.z+=dz;
   }
@@ -724,22 +760,27 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
 
   function updateDog(dt) {
     fetchBall.position.copy(launchBall);
+    dogRoom=null; dogDoor=null; dogDoorOpen=0; dog.group.visible=true;
     const chosen=dogAgenda(residentState?.life?.dog,worldSlot);
     if(rowTime!==null && chosen?.mode==='together') { nearDog=false; return; }
     const own=chosen && chosen.mode!=='together' && bedtime==='awake';
-    const inside=!own && activeRoom && activeRoom!=='home' && indoorRocky.group.visible;
-    dog.attach(inside ? scene : city,inside ? indoorRocky : resident);
+    const roomPlace=own && chosen.inside ? placeOf(chosen.location) : null;
+    let inside=!own && activeRoom && indoorRocky.group.visible && bedtime==='awake';
     if(own) {
       const key=[worldSlot,chosen.at,chosen.location,chosen.from].join(':');
       if(key!==dogKey) {
         dogKey=key;
-        const target=dogStops[chosen.location] ?? placeOf(chosen.location)?.stop ?? dogStops.relay;
+        const target=roomPlace?.stop ?? dogStops[chosen.location] ?? placeOf(chosen.location)?.stop ?? dogStops.relay;
         const start=dogStops[chosen.from] ?? placeOf(chosen.from)?.stop ?? target;
         dogTrip=timedPath(start,[target],2.05);
         if(chosen.mode==='fetch') {
           const catchAt=fetchPark.targets[chosen.target] ?? fetchPark.targets[0];
           fetchChase=timedPath(target,[catchAt],3.7);
           fetchReturn=timedPath(catchAt,[target],chosen.returns ? 2.2 : 1.35);
+        }
+        if(roomPlace) {
+          const room=venueLayout(roomPlace);
+          dogIndoorWalk=timedPath(room.door,[room.station],1.35,room);
         }
         const [x,z]=target;
         const layout=cityLayout();
@@ -748,10 +789,36 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
       }
       const trip=pathAt(dogTrip,chosen.seconds);
       const roaming=chosen.seconds>=dogTrip.duration && ['play','explore','sniff'].includes(chosen.mode);
-      const frame=chosen.mode==='fetch' ? playFetch(chosen) : roaming && !reduced.matches ? pathAt(dogWander,chosen.seconds-dogTrip.duration-3) : trip;
-      dog.update(dt,elapsed,frame.moving,activeRoom ? null : point(visitor.group),frame,chosen.mode);
+      let frame=chosen.mode==='fetch' ? playFetch(chosen) : roaming && !reduced.matches ? pathAt(dogWander,chosen.seconds-dogTrip.duration-3) : trip;
+      if(roomPlace) {
+        const place=roomPlace;
+        const portal=entryPhase(chosen.seconds,dogTrip.duration,480);
+        dogDoor=chosen.location;
+        dogDoorOpen=portal.open;
+        dogRoom=portal.inside ? chosen.location : null;
+        if(dogRoom) {
+          inside=activeRoom===dogRoom;
+          dog.group.visible=inside;
+          if(inside) {
+            const leaving=portal.untilExit<dogIndoorWalk.duration && !reduced.matches;
+            frame=pathAt(dogIndoorWalk,reduced.matches ? dogIndoorWalk.duration : leaving ? portal.untilExit : portal.at);
+            if(leaving && frame.heading!==null) frame.heading+=Math.PI;
+          }
+        } else if(portal.progress>0) {
+          const threshold=doorwayAt(place);
+          frame={point:place.stop.map((value,i)=>value+(threshold[i]-value)*portal.progress),
+            heading:portal.entering ? angleTo(place.stop,threshold) : angleTo(threshold,place.stop),moving:true};
+        } else frame=trip;
+      }
+      dog.attach(inside ? scene : city,inside ? indoorRocky : resident);
+      dog.update(dt,elapsed,frame.moving,activeRoom && !inside ? null : point(visitor.group),frame,inside && roomPlace ? 'watch' : chosen.mode);
     } else {
       dogKey=null;
+      if(chosen?.mode==='together' && rockyInside) {
+        dogRoom=location;
+        dog.group.visible=!!inside;
+      }
+      dog.attach(inside ? scene : city,inside ? indoorRocky : resident);
       const lead=inside ? indoorRocky : resident;
       const [x,z]=point(lead.group);
       const direction=lead.group.rotation.y;
@@ -766,7 +833,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
       dog.update(dt,elapsed,residentMoving,activeRoom && !inside ? null : point(visitor.group),bedtime==='inside' ? null : follower);
     }
     nearDog=false;
-    if(activeRoom && !inside) return;
+    if((activeRoom && !inside) || !dog.group.visible) return;
     const spot=dog.point();
     if(distance(point(visitor.group),spot)>2.1) return;
     dogView.set(spot[0],.3,spot[1]);
@@ -974,18 +1041,18 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     movePlayer(dt);
     updateWall();
     updateResident(dt);
-    for(const [id,setDoor] of city.userData.doorways) {
-      const threshold=placeOf(id)?.stop;
-      const visitorNear=!activeRoom && threshold && distance(point(visitor.group),threshold)<.55;
-      setDoor(Math.max(id===location ? rockyDoor : 0,visitorNear ? 1 : 0));
-    }
     framing();
     updateDog(dt);
+    for(const [id,setDoor] of city.userData.doorways) {
+      const threshold=placeOf(id)?.stop;
+      const visitorNear=!activeRoom && threshold && distance(point(visitor.group),threshold)<1.5;
+      setDoor(Math.max(id===location ? rockyDoor : 0,id===dogDoor ? dogDoorOpen : 0, visitorNear ? 1 : 0));
+    }
+
     liftToGround();
     const actor=visibleResident();
     canTalk=!!actor && distance(point(visitor.group),point(actor.group))<2.5 && Math.abs(ndc.x)<.45 && bedtime!=='inside' && rowTime===null;
-    near=activeRoom ? (distance(point(visitor.group),interior().exit)<1.30 ? 'exit' : null)
-      : [...Object.keys(landmarks),...builtPlaces().map(place=>place.id)].find(id=>(placeOf(id).enter!==false || id==='lake' && action()==='row' && age()<270) && distance(point(visitor.group),placeOf(id).stop)<1.46) ?? null;
+    near=!activeRoom && action()==='row' && age()<270 && distance(point(visitor.group),landmarks.lake.stop)<1.46 ? 'lake' : null;
     // The "built by Rocky" plaque shows when a visitor walks up to one of his buildings.
     plaque=activeRoom ? null : builtPlaces().find(place=>distance(point(visitor.group),place.stop)<3.3)?.id ?? null;
     {
@@ -1050,13 +1117,18 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
       }
     }
     if(selected) {
-      if(selected===near) enter(selected);
-      else if(selected!=='kennel') moveTo(placeOf(selected).visit ?? placeOf(selected).stop,placeOf(selected).center);
+      const place=placeOf(selected);
+      if (place && city.userData.doorways.has(selected)) walkToDoor(selected);
+      else if (place) moveTo(place.visit ?? place.stop,place.center);
       else moveTo(kennel.visit,kennel.center);
     } else {
       const land=!activeRoom && terrain ? ray.intersectObject(terrain,false)[0]?.point : null;
       const hit=land ?? ray.ray.intersectPlane(ground,new THREE.Vector3());
-      if(hit) moveTo([hit.x,hit.z]);
+      if(hit && activeRoom && Math.abs(hit.x)<.8 && hit.z>=interior().exit[1]-.25) {
+        const [x,z]=interior().exit;
+        moveTo([x,z-.21],[x,z+1]);
+        if(playerRoute.length || distance(point(visitor.group),[x,z-.21])<.4) playerRoute.push([x,z+.1]);
+      } else if(hit) moveTo([hit.x,hit.z]);
     }
   }
   function pointerDown(event) {
@@ -1084,12 +1156,14 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
   }
   function pointerCancel() { gesture=null; }
 
-  function enter(id) {
+  function enter(id, walking=false) {
     if(activeRoom || !placeOf(id) || placeOf(id).enter===false) return;
     if(!rooms.has(id)) rooms.set(id,art.room(placeOf(id)));
     activeRoom=id;
-    outdoorPosition=point(visitor.group);
-    outdoorYaw=yaw;
+    const place=placeOf(id);
+    outdoorPosition=streetPortal(place,1.04);
+    const inward=angleTo(outdoorPosition,place.center);
+    outdoorYaw=inward+Math.PI;
     scene=rooms.get(id);
     if(scene.userData.cafeChannel) scene.userData.cafeChannel.visible=!!residentState?.life?.cafeChat;
     if(scene.userData.wishlist) scene.userData.wishlist.visible=!!residentState?.life?.wishlist;
@@ -1100,29 +1174,28 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     if(hut) indoorRocky.group.position.set(homeInterior.bed[0],.056,1.0);
     else indoorRocky.group.position.set(-1.70,.056,-1.38);
     indoorRocky.group.rotation.y=.19;
-    yaw=-.06;
+    yaw=walking ? angleDifference(inward,yaw) : 0;
     pitch=.03;
-    follow=null;
     if(hut) {
       for(const z of bedZ) scene.add(z);
       paintHousePosters(); paintHouseWindow(true);
     }
-    resetInteraction();
+    resetInteraction(walking);
   }
-  function exit() {
+  function exit(walking=false) {
     if(!activeRoom) return;
     activeRoom=null;
     scene=city;
     visitor.group.position.set(outdoorPosition[0],0,outdoorPosition[1]);
-    yaw=outdoorYaw+Math.PI;
+    yaw=walking ? outdoorYaw+angleDifference(Math.PI,yaw) : outdoorYaw;
     pitch=.025;
-    resetInteraction();
+    resetInteraction(walking);
   }
-  function resetInteraction() {
+  function resetInteraction(walking=false) {
     near=null;
     canTalk=false;
     playerRoute=[]; lookAtOnArrival=null;
-    clear();
+    if(!walking) clear();
     report();
   }
   function talk() {
@@ -1139,9 +1212,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     element.focus({preventScroll:true});
   }
   function interact() {
-    if(near==='exit') exit();
-    else if(near==='lake') watchBoat();
-    else if(near) enter(near);
+    if(near==='lake') watchBoat();
     else if(canTalk) talk();
   }
   function clear() {
@@ -1259,7 +1330,8 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
       const place=placeOf(id);
       if(!place) return;
       exit();
-      moveTo(place.visit ?? place.stop,place.center);
+      if(city.userData.doorways.has(id)) walkToDoor(id);
+      else moveTo(place.visit ?? place.stop,place.center);
       element.focus({preventScroll:true});
     },
     // Rocky's own city: open districts and his buildings (already registered with setBuiltPlaces).
@@ -1285,7 +1357,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
       housePosters=Array.isArray(list) ? list : [];
       paintHousePosters();
     },
-    enterNearest() { if(near==='exit') exit(); else if(near==='lake') watchBoat(); else if(near) enter(near); },
+    enterNearest() { if(near==='lake') watchBoat(); },
     talk, pause, exit,
     dog(kind) { return treatDog(kind); },
     direction(direction,pressed) {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { bridges, cottages, downtown, heightAt, lake, lakeInlet, lookout, mapBounds, pavedCore, pier, pond, riverLevel, roads, waterDistance, waterLevel, waterways } from './world-map.js';
 import { cityTrees } from './navigation.js';
-import { landmarks } from './world-config.js';
+import { cottagePlaces, landmarks } from './world-config.js';
 import { gardenPlots } from './life-world.js';
 
 // The land under the town: rolling ground, roads and paths that follow it, the lake, river and brook, bridges, the pier,
@@ -280,7 +280,7 @@ export function drawLand(kit, set, scene) {
   }
 
   // ---- Suburb cottages ----------------------------------------------------------------------
-  cottages.forEach((cottage, i) => drawCottage(kit, set, cottage, i));
+  cottages.forEach((cottage, i) => drawCottage(kit, set, cottagePlaces[i], i));
   homeGarden(kit, set);
 
   // ---- Lookout ------------------------------------------------------------------------------
@@ -389,7 +389,11 @@ function drawCottage(kit, set, cottage, i) {
   set.add(g);
   const [lw, ld] = cottage.front[0] ? [d, w] : [w, d];
   props.slab(g, '#2b2639', 0, .1, 0, lw + .3, .2, ld + .3, .1);
-  block(g, cottage.walls, 0, h / 2 + .1, 0, lw, h, ld);
+  block(g,cottage.walls,0,h/2+.1,-ld/2,lw,h,.22);
+  for(const side of [-1,1]) block(g,cottage.walls,side*lw/2,h/2+.1,0,.19,h,ld);
+  const panel=(lw-1.55)/2;
+  for(const side of [-1,1]) block(g,cottage.walls,side*(1.55/2+panel/2),h/2+.1,ld/2,panel,h,.22);
+  block(g,cottage.walls,0,h+.025,ld/2,1.55,.18,.22);
   for (const side of [-1, 1]) {
     const slab = block(g, '#3b3150', side * lw / 4.2, h + .55, 0, lw / 2 + .45, .14, ld + .4);
     slab.rotation.z = -side * .62;
@@ -398,10 +402,7 @@ function drawCottage(kit, set, cottage, i) {
   for (const side of [-1, 1]) kit.gable(g, cottage.walls, 0, h + .1, side * (ld / 2 + .005), lw, .95, side);
   block(g, '#2f2a40', lw * .25, h + 1.0, -.3, .28, .6, .28);
   // Door with a neon frame, two lit windows.
-  block(g, '#221f36', 0, .75, ld / 2 + .02, .8, 1.3, .06);
-  props.tube(g, cottage.color, [-.45, .1, ld / 2 + .06], [-.45, 1.45, ld / 2 + .06], .035);
-  props.tube(g, cottage.color, [.45, .1, ld / 2 + .06], [.45, 1.45, ld / 2 + .06], .035);
-  props.tube(g, cottage.color, [-.45, 1.45, ld / 2 + .06], [.45, 1.45, ld / 2 + .06], .035);
+  kit.entranceGate(g,cottage.id,cottage,ld/2);
   for (const sx of [-1, 1]) {
     block(g, '#17172b', sx * lw * .3, 1.25, ld / 2 + .02, .6, .5, .05);
     block(g, '#ffcba4', sx * lw * .3, 1.25, ld / 2 + .045, .48, .38, .02, true);

@@ -188,6 +188,13 @@ setFlatPads([
   [landmarks.garden.center[0] - 5.2, landmarks.garden.center[1] - 3, landmarks.garden.center[0] + 5.2, landmarks.garden.center[1] + 3],
   [-9, 10.6, 9, 24.5]
 ]);
+export const cottagePlaces=cottages.map((place,i)=>{
+  const depth=place.front[0] ? place.size[0] : place.size[1];
+  return {...place,id:'cottage-'+(i+1),name:'Willow Lane Cottage '+(i+1),theme:'cottage',sign:'WILLOW LANE',
+    suffix:'COTTAGE '+(i+1),subject:'A house on Willow Lane',
+    stop:place.center.map((value,axis)=>value+place.front[axis]*(depth/2+.95))};
+});
+const cottageById=new Map(cottagePlaces.map(place=>[place.id,place]));
 const formerLocations = { cabin: 'relay', garden: 'kitchen', pond: 'pub', lookout: 'university' };
 
 // Buildings Rocky has put up himself (ids like rocky-3). The browser fills this from the snapshot.
@@ -197,11 +204,11 @@ export function setBuiltPlaces(places = []) {
   for (const place of places) built.set(place.id, place);
 }
 export const builtPlaces = () => [...built.values()];
-export const placeOf = id => (Object.hasOwn(landmarks, id) ? landmarks[id] : built.get(id)) ?? null;
+export const placeOf = id => (Object.hasOwn(landmarks, id) ? landmarks[id] : built.get(id) ?? cottageById.get(id)) ?? null;
 
 export function cityLocation(location) {
   return (Object.hasOwn(landmarks, location) && location) ||
-    (Object.hasOwn(formerLocations, location) && formerLocations[location]) || (built.has(location) && location) || null;
+    (Object.hasOwn(formerLocations, location) && formerLocations[location]) || ((built.has(location) || cottageById.has(location)) && location) || null;
 }
 
 export function lessonAt(location, slot) {

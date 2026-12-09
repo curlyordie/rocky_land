@@ -2,9 +2,9 @@ import { dogAgenda, STUDY_END, thoughtAt, worldSeconds } from './life-world.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, ArrowDown, ArrowLeft, ArrowUpRight, Building2, Hammer, ArrowRight, ArrowUp, Bone, ChevronRight, Cookie, HandHeart, Coffee, Compass, Crosshair,
-  DoorOpen, PawPrint, GraduationCap, House, Images, Map, Palette, ShoppingCart, MessageSquare, Monitor, Mouse, Music2, Smartphone, Sprout, Utensils, Waves, X
+  PawPrint, GraduationCap, House, Images, Map, Palette, ShoppingCart, MessageSquare, Monitor, Mouse, Music2, Smartphone, Sprout, Utensils, Waves, X
 } from 'lucide-react';
-import { builtPlaces, cityLocation, landmarks, pet, placeOf, rocky, setBuiltPlaces } from './world-config.js';
+import { builtPlaces, cityLocation, cottagePlaces, landmarks, pet, placeOf, rocky, setBuiltPlaces } from './world-config.js';
 import { openDistricts, placeFor } from './rocky-city.js';
 import { Phone } from './phone.jsx';
 import { StatusBubble } from './bubble.jsx';
@@ -52,6 +52,9 @@ function DistrictMap({ onClose, onWaypoint }) {
           <ChevronRight size={18} />
         </button></li>;
       })}
+      {cottagePlaces.map(place=><li key={place.id}><button type="button" onClick={()=>onWaypoint(place.id)}>
+        <span className="destination-icon"><House size={20}/></span><strong>{place.name}</strong><ChevronRight size={18}/>
+      </button></li>)}
       {builtPlaces().map(place => <li key={place.id}><button type="button" className="place-rocky" style={{ '--place': place.color }} onClick={() => onWaypoint(place.id)}>
           <span className="destination-icon">{place.stage >= 4 ? <Building2 size={20}/> : <Hammer size={20}/>}</span>
           <span><strong>{place.name}</strong><small>{place.stage >= 4 ? `Built by Rocky · ${place.district}` : `Under construction · ${Math.round(place.progress * 100)}%`}</small></span>
@@ -353,7 +356,7 @@ export function CityView({ snapshot, status, initialPage=null }) {
     const status=rickyStatus(residentState,{bedtime,age,rowing:rowing && dogNow?.mode==='together',dogMode:dogNow?.mode});
     return status?.kind==='activity' && bedtime==='awake' && dogNow?.activity ? {...status,label:dogNow.activity} : status;
   },[residentState,bedtime,age,rowing,dogNow?.mode,dogNow?.activity]);
-  const prompt=near==='exit' ? 'Return to the street' : near==='lake' ? 'Watch the rowboat' : near ? `Enter ${placeOf(near)?.name}` : null;
+  const prompt=near==='lake' ? 'Watch the boat' : null;
 
   return <section className={`game-view${room ? ' game-interior' : ''}`} aria-label="Playable city">
     <div className="city-surface" ref={surface} role="region" tabIndex={0} aria-label="First-person city. Move with WASD, drag or use the left and right arrows to look, and interact with E."/>
@@ -395,7 +398,7 @@ export function CityView({ snapshot, status, initialPage=null }) {
       {(prompt || canTalk || nearDog) && <div className="nearby-actions">
         {canTalk && <button className="interact-prompt" type="button" onClick={()=>scene.current?.talk()}>{!prompt && <kbd>E</kbd>}<MessageSquare size={17}/>Talk to Rocky here</button>}
         {prompt && <button className="interact-prompt" type="button" onClick={()=>scene.current?.enterNearest()}>
-          <kbd>E</kbd>{near==='lake' ? <Waves size={16}/> : <DoorOpen size={16}/>}{prompt}
+          <kbd>E</kbd><Waves size={16}/>{prompt}
         </button>}
         {nearDog && <div className="dog-actions" role="group" aria-label={`Play with ${pet.name}`}>
           <button className="interact-prompt" type="button" onClick={()=>scene.current?.dog('pet')}><kbd>F</kbd><HandHeart size={16}/>Pet {pet.name}</button>
@@ -406,7 +409,7 @@ export function CityView({ snapshot, status, initialPage=null }) {
       <div className="game-controls">
         <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span>Move</span></span>
         <span><Mouse size={15}/><span>Drag to look</span></span>
-        <span><kbd>E</kbd> <span>Interact</span></span>
+        <span>Walk through doors</span><span><kbd>E</kbd> <span>Interact</span></span>
         <span><kbd>F</kbd><kbd>G</kbd><kbd>T</kbd> <span>{pet.name}</span></span>
       </div>
       <DirectionPad scene={scene}/>
