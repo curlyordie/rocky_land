@@ -314,7 +314,7 @@ export async function runTick(env, timestamp) {
     resident.experience={...resident.experience,project:{title:workshop.project.title,slot:tick.slot}};
     plan.activity='Made “'+workshop.project.title+'”';
   }
-  const dialogue=autonomous && plan.action==='talkDog' ? await companionDialogue(env,resident,tick.slot,tick.location) : null;
+  const dialogue=autonomous && plan.action==='talkDog' ? await companionDialogue(env,resident,tick.slot,tick.location,{allowChange:true}) : null;
   const diary=autonomous ? liveVisit(plan,evidence,{voice,visitor,dialogue}) : null;
   if(workshop) resident.life.idea=null;
   if(autonomous && resident.life.thought) resident.view=resident.life.thought.text;

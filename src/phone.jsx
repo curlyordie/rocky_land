@@ -116,6 +116,7 @@ function MoodPage({ state, rockyNow, rickyNow, activity }) {
 function ThoughtsPage({ state, reading, thought }) {
   const now = thought ?? state?.life?.thought;
   const life = state?.life;
+  const changed = life?.turningPoints?.[0];
   if (!state) return <p className="phone-empty">Rocky is waiting for his next visit.</p>;
   return <div className="phone-page thoughts-page">
     {now ? <section className="thought-card">
@@ -135,6 +136,12 @@ function ThoughtsPage({ state, reading, thought }) {
       <span className="thought-where">What stuck with him</span>
       <p>{life.opinions[0].text}</p>
       <a href={life.opinions[0].url} target="_blank" rel="noopener noreferrer">{life.opinions[0].title} <ArrowUpRight size={12}/></a>
+    </section>}
+    {changed && <section className="thought-card soft">
+        <span className="thought-where">What changed after talking with Ricky</span>
+        <h3>{changed.title}</h3>
+        <p>{changed.previous}</p>
+        <blockquote>{changed.text}</blockquote>
     </section>}
     {life?.pursuits?.map(item => <section className="thought-card soft" key={item.at}>
       <span className="thought-where">{item.where}</span>

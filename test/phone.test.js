@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { Miniflare } from 'miniflare';
 import { beginning, remember, planResident } from '../worker/resident.js';
 import { chooseFreeLife, composeChat, lifeState, liveVisit } from '../worker/life.js';
-import { recentRickyChats, rickyChatStep } from '../worker/ricky-chat.js';
+import { companionDialogue, recentRickyChats, rickyChatStep } from '../worker/ricky-chat.js';
 import { pressingNeeds, rickyStatus, rockyStatus } from '../src/status.js';
 import { currentActivity } from '../src/current-activity.js';
 import { answerChat } from '../worker/chat.js';
@@ -172,4 +172,27 @@ test('Ricky resumes his own project after sleep and records his conclusion', () 
   assert.ok(restedMidProject);
   assert.deepEqual(stages, [0, 1]);
   assert.ok(state.life.dog.completed[0].result.startsWith('I'));
+});
+
+test('Ricky can challenge a specific opinion and Rocky carries the revision into his next visit', async () => {
+  const slot = Math.floor(Date.now() / 600000);
+  const state = rested(slot);
+  state.life.opinions = [{at: slot-3, interest:'music', title:'Live recordings', stance:'doubt',
+    text:'I’d rather hear the rough version.'}];
+  const env = { DB, AI_MODE:'cloudflare', AI_ACCOUNT_POLICY:'dedicated-free-ledger-only', AI: {
+    async run(_model, request) {
+      assert.match(request.messages[0].content, /rather hear the rough version/);
+      return {response: {rocky:'Studio takes sound scrubbed to death.', ricky:'You’ve never heard what they took out.',
+        after:'Fair. I’m judging a version I haven’t heard.',
+        change:{opinion:0,stance:'try',thought:'I’ll listen to both before I write off the studio one.'}}};
+    }
+  }};
+  const dialogue = await companionDialogue(env,state,slot,'garden',{allowChange:true});
+  assert.ok(dialogue?.revision);
+  liveVisit({state,action:'talkDog',location:'garden',activity:'Talking with Ricky'},null,{dialogue});
+  const [opinion] = lifeState(state,slot+1).opinions;
+  assert.equal(opinion.stance,'try');
+  assert.equal(opinion.previous,'I’d rather hear the rough version.');
+  assert.match(opinion.text,/listen to both/);
+  assert.equal(lifeState(state,slot+1).turningPoints[0].text,opinion.text);
 });

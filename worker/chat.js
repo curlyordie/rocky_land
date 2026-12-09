@@ -376,6 +376,8 @@ function factsFor(info, question, { self, note, steering }) {
     if (likes?.length) lines.push('Interests: ' + likes.join(', '));
     const opinion=info.resident?.life?.opinions?.[0];
     if(opinion) lines.push('Your take on '+opinion.title.slice(0,90)+': '+opinion.text.slice(0,130));
+    const change = info.resident?.life?.turningPoints?.[0];
+    if (change && /ricky|mind|changed|used to/i.test(question)) lines.push('What you changed your mind about with Ricky: '+clip(change.text,150));
     if (info.resident?.want) lines.push('Wants: ' + info.resident.want.slice(0, 80));
     if (info.city) lines.push('City: ' + info.city.slice(0, 140));
   }

@@ -29,6 +29,14 @@ export function composeChat(resident, slot, location = null) {
     ['company', 'You ever wish this place had a bit more going on?', 'Depends who’s here. Some days the quiet is the whole point.', 'Fair. I can sit with quiet.'],
     ['company', 'Did you find anywhere worth going today?', rickyResult ?? (discoveryPlace ? `I’d go back to ${discoveryPlace}. I noticed something there you walked straight past.` : 'I want to see what the ward looks like when everybody else has gone home.'), 'Show me next time. I’ll pay attention.']
   ];
+  const tried = life.pursuits?.[0];
+  const opinion = life.opinions?.[0];
+  if (tried && slot-tried.at<144) subjects.push(['experience',
+    `I went to see for myself. ${tried.result}`,
+    'You sound surprised it didn’t go the way it did in your head.', 'I am. Annoyingly.']);
+  if (opinion && slot-opinion.at<144) subjects.push(['opinion',
+    opinion.text, 'Is that what you think, or what you wanted to think before you started?',
+    opinion.stance==='doubt' ? 'Bit of both. Doesn’t make it wrong.' : 'Give me a minute. I’d like those to be the same thing.']);
   if (topic) subjects.push(['fascination', `Ricky, what do you make of ${topic}?`, 'Tell me the weird bit first. That’s usually the one you left out.', 'All right. Here’s where it gets good.']);
   if (lesson?.summary && slot - lesson.at < 18) subjects.push(['lesson', `Hear me out. ${lesson.summary}`,
     'Hang on. What made you believe that?', 'Good question. I should check before I get attached to it.']);
@@ -56,7 +64,7 @@ export function lifeState(previous, slot) {
     free:memory?.free ?? [], favorite:memory?.favorite ?? null, garden:memory?.garden ?? [],
     bond:memory?.bond ?? {talks:0}, thought:memory?.thought ?? null, exchange:memory?.exchange ?? null, dog:memory?.dog ?? null,
     asides:memory?.asides ?? [], recentAsides:memory?.recentAsides ?? memory?.asides?.map(aside=>aside.text) ?? [],
-    pursuits:memory?.pursuits ?? [], lastDive:memory?.lastDive, lastVoice:memory?.lastVoice, lastDiary:memory?.lastDiary,
+    turningPoints:memory?.turningPoints ?? [], pursuits:memory?.pursuits ?? [], lastDive:memory?.lastDive, lastVoice:memory?.lastVoice, lastDiary:memory?.lastDiary,
     paintings:memory?.paintings ?? [], artMemories:memory?.artMemories ?? [], opinions:memory?.opinions ?? [],
     lastLearn:memory?.lastLearn, lesson:memory?.lesson ?? null, learnNudges:memory?.learnNudges ?? null
   };
@@ -177,7 +185,8 @@ export function chooseFreeLife(state, profile) {
   }
   const weights=candidates.map(([item,value])=>{
     const view=life.opinions?.find(opinion=>opinion.interest===item?.interest && slot-opinion.at<96);
-    const influence=view?.stance==='try' ? 1.35 : view?.stance==='pass' ? .78 : 1;
+    const stance=(view ?? life.turningPoints?.find(point=>point.interest===item?.interest))?.stance;
+    const influence=stance==='try' ? 1.35 : stance==='pass' ? .78 : 1;
     return [item,weight(key(item),value*influence)];
   });
   let needle=roll(slot,201)*weights.reduce((sum,[,value])=>sum+value,0);
@@ -443,7 +452,14 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue }={}) {
     const {rocky,ricky,after} = dialogue ?? {rocky:fallback[0].text,ricky:fallback[1].text,after:fallback[2].text};
     life.bond={talks:(life.bond?.talks ?? 0)+1};
     life.exchange={rocky,ricky,after,where,at:slot};
-    thought='I like hearing what Ricky makes of things.';
+    const revision=dialogue?.revision;
+    const prior=revision && life.opinions.find(item=>item.at===revision.at && item.interest===revision.interest);
+    if (prior) {
+      const updated={...prior,at:slot,stance:revision.stance,text:revision.thought,previous:prior.text};
+      life.opinions=[updated,...life.opinions.filter(item=>item!==prior)];
+      life.turningPoints=[updated,...(life.turningPoints ?? []).filter(item=>item.interest!==updated.interest)].slice(0,6);
+      thought=updated.text;
+    } else thought=after;
   }
   if(action==='garden') {
     let changed=null;
@@ -518,5 +534,5 @@ export function publicLife(life) {
     habits:Object.entries(life.habits ?? {}).map(([id,habit])=>({id,...habit,at:stamp(habit.at)})).sort((a,b)=>b.at.localeCompare(a.at)),
     encounter:life.encounter ? {text:life.encounter.text,at:stamp(life.encounter.at)} : null,
     garden:life.garden, dog:life.dog, asides:life.asides ?? [], favorite:life.favorite,
-    pursuits:(life.pursuits ?? []).slice(0,4), opinions:(life.opinions ?? []).slice(0,4)};
+    turningPoints:(life.turningPoints ?? []).slice(0,3), pursuits:(life.pursuits ?? []).slice(0,4), opinions:(life.opinions ?? []).slice(0,4)};
 }
