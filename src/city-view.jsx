@@ -14,7 +14,7 @@ import { look } from './look.js';
 import { drawingProgress } from './wall.js';
 import { currentActivity, makingReport } from './current-activity.js';
 
-const placeIcons = { garden: Sprout, lake: Waves, relay: Monitor, university: GraduationCap, kitchen: Utensils, pub: Music2, diner: Coffee, market: ShoppingCart, home: House, wall: Palette };
+const placeIcons = { garden: Sprout, lake: Waves, relay: Monitor, university: GraduationCap, kitchen: Utensils, pub: Music2, diner: Coffee, market: ShoppingCart, home: House, wall: Palette, lookout: Compass };
 const placeClass = id => `place-${id}`;
 const arrows = { up: ArrowUp, left: ArrowLeft, down: ArrowDown, right: ArrowRight };
 
@@ -45,7 +45,7 @@ function DistrictMap({ onClose, onWaypoint }) {
     </div>
     <ul className="destination-list">
       {Object.entries(landmarks).map(([id,place]) => {
-        const Icon = placeIcons[id];
+        const Icon = placeIcons[id] ?? Map;
         return <li key={id}><button type="button" className={placeClass(id)} onClick={() => onWaypoint(id)}>
           <span className="destination-icon"><Icon size={20}/></span>
           <span><strong>{place.name}</strong><small>{place.subject}</small></span>
