@@ -620,7 +620,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     changing=traveling.moving;
     const taskEnd=kind==='study' ? STUDY_END : kind==='draw' ? (DRAW_START_MS+DRAW_MS)/1000 : activityWindows[kind]?.[1] ?? 65;
     const place=placeOf(location);
-    const visiting=place && place.enter!==false && city.userData.doorways.has(location) && !['sleep','feed','pet','treat','craftWard','wishInspect'].includes(kind);
+    const visiting=place && place.enter!==false && city.userData.doorways.has(location) && !['sleep','feed','pet','treat','craftWard','wishInspect','cafeFlyer'].includes(kind);
     const doorway=visiting ? entryPhase(seconds,travel.duration,taskEnd) : null;
     const strollStart=Math.max(travel.duration+25,taskEnd+13);
     let ambient=reduced.matches || kind==='sleep' || seconds<strollStart || changing ? traveling : pathAt(stroll,seconds-strollStart);

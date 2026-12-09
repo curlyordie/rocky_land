@@ -1,5 +1,5 @@
 import { updateWish, wishOptions } from './wishlist.js';
-import { cafeChatVisit, cafeChatWeight, discoverCafeChat, recordCafeChat } from './cafe-chat.js';
+import { cafeChatVisit, cafeChatWeight, cafeFlyerVisit, cafeFlyerWeight, discoverCafeChat, noticeCafeFlyer, recordCafeChat } from './cafe-chat.js';
 import { finishWardCraft, wardCraftOptions } from './ward-craft.js';
 import { pressingNeeds } from '../src/status.js';
 import { landmarks, pet } from '../src/world-config.js';
@@ -64,7 +64,7 @@ export function lifeState(previous, slot) {
     mood: strength ? {...felt,strength} : {kind:'Settled',strength:0,reason:'Had a moment to settle.',at:slot},
     traits:{...traits,...memory?.traits}, habits:{...memory?.habits}, journal:memory?.journal ?? [],
     impulse:memory?.impulse ?? null, idea:memory?.idea ?? null, encounter:memory?.encounter ?? null,
-    free:memory?.free ?? [], favorite:memory?.favorite ?? null, ward:memory?.ward ?? null, wishlist:memory?.wishlist ? {...memory.wishlist} : null, cafeChat:memory?.cafeChat ?? null, garden:memory?.garden ?? [],
+    free:memory?.free ?? [], favorite:memory?.favorite ?? null, ward:memory?.ward ?? null, wishlist:memory?.wishlist ? {...memory.wishlist} : null, cafeChat:memory?.cafeChat ?? null, rockBookSeenAt:memory?.rockBookSeenAt, garden:memory?.garden ?? [],
     bond:memory?.bond ?? {talks:0}, thought:memory?.thought ?? null, exchange:memory?.exchange ?? null, dog:memory?.dog ?? null,
     asides:memory?.asides ?? [], recentAsides:memory?.recentAsides ?? memory?.asides?.map(aside=>aside.text) ?? [],
     turningPoints:memory?.turningPoints ?? [], pursuits:memory?.pursuits ?? [], lastDive:memory?.lastDive, lastVoice:memory?.lastVoice, lastDiary:memory?.lastDiary,
@@ -170,6 +170,7 @@ export function chooseFreeLife(state, profile) {
     // Learning is the core of his day: several sessions, spaced at least half an hour apart.
     [learn, learnWeight(life,slot)],
     [cafeChatVisit,cafeChatWeight(life,slot)],
+    [cafeFlyerVisit,cafeFlyerWeight(life,slot)],
     [quiet, mood==='Sad' ? 5 : mood==='Uneasy' ? 4 : 1.1],
     [together, (mood==='Sad' ? 4 : 1+life.traits.empathy/50) + Math.min(.4,(life.bond?.talks ?? 0)*.05)],
     [draw, 1.1+life.traits.creativity/80],
@@ -542,7 +543,10 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue, cafeExchang
     state.experience.pursuit=free.pursuit;
   }
   if(voice?.thought && !free?.pursuit && !free?.craft && !state.experience.sailing && !feel && !['garden','make','talkDog'].includes(action)) thought=voice.thought;
-  if (discoverCafeChat(life,{action,location,slot},roll) && !feel) thought='There was a chat room open on one of the café screens. Looked like a few people actually use it.';
+  const foundCafe=discoverCafeChat(life,{action,location,slot},roll);
+  const noticedFlyer=noticeCafeFlyer(life,{action,location,slot},roll);
+  if (foundCafe && !feel) thought='There was a chat room open on one of the café screens. Looked like a few people actually use it.';
+  else if (noticedFlyer && !feel) thought='Someone put up a RockBook flyer outside Relay. Wonder who actually hangs around on there.';
   if (action==='cafeChat') recordCafeChat(life,cafeExchange);
   const wishThought=updateWish(life,plan,slot,life.lesson?.at===slot ? life.lesson : null,roll,cafeExchange);
   if(wishThought) thought=wishThought;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { cafeChatWeight, cafeConversation, discoverCafeChat, recordCafeChat } from '../worker/cafe-chat.js';
+import { cafeChatWeight, cafeConversation, discoverCafeChat, noticeCafeFlyer, recordCafeChat } from '../worker/cafe-chat.js';
 import { lifeState, publicLife } from '../worker/life.js';
 
 test('the room is hidden until an ordinary café visit, and discovery does not schedule a chat', () => {
@@ -28,4 +28,17 @@ test('simulated regulars have distinct voices and a completed exchange persists'
   const saved=lifeState({slot:112,life},113);
   assert.equal(cafeChatWeight(saved,113),0);
   assert.deepEqual(saved.cafeChat.exchanges,[first]);
+});
+
+test('noticing the flyer outside only helps on a later ordinary café visit', () => {
+  const life=lifeState(null,100);
+  const roll=()=>.26;
+  const outside={action:'cafeFlyer',location:'relay',slot:100};
+  assert.equal(noticeCafeFlyer(life,outside,roll),true);
+  assert.equal(discoverCafeChat(life,outside,()=>0),false);
+  assert.equal(discoverCafeChat(life,{...outside,action:'study'},roll),false);
+  const saved=lifeState({slot:100,life},101);
+  assert.equal(discoverCafeChat(saved,{action:'study',location:'relay',slot:244},roll),false);
+  assert.equal(discoverCafeChat(saved,{action:'study',location:'relay',slot:110},roll),true);
+  assert.equal(cafeChatWeight(saved,110),0);
 });

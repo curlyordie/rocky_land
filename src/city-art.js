@@ -109,6 +109,37 @@ export function makeArt({ storybook } = {}) {
     mesh.rotation.y = rotation;
     return mesh;
   }
+  function rockBookFlyer(facade) {
+    const canvas=Object.assign(document.createElement('canvas'),{width:256,height:352});
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#e6d7b9';
+    ctx.fillRect(0,0,256,352);
+    ctx.fillStyle='#234554';
+    ctx.fillRect(12,12,232,328);
+    ctx.fillStyle='#f0e2c3';
+    ctx.font='bold 38px system-ui';
+    ctx.textAlign='center';
+    ctx.fillText('RockBook',128,75);
+    ctx.strokeStyle='#a5c4ac';
+    ctx.lineWidth=5;
+    ctx.beginPath();
+    ctx.moveTo(80,140); ctx.lineTo(133,178); ctx.lineTo(182,131);
+    ctx.stroke();
+    ctx.fillStyle='#e0b982';
+    for(const [x,y] of [[80,140],[133,178],[182,131]]) {
+      ctx.beginPath(); ctx.arc(x,y,13,0,Math.PI*2); ctx.fill();
+    }
+    ctx.fillStyle='#f0e2c3';
+    ctx.font='bold 24px system-ui';
+    ctx.fillText('Connect with',128,239);
+    ctx.fillText('friends',128,270);
+    ctx.font='15px monospace';
+    ctx.fillText('RELAY NET CAFÉ',128,316);
+    const material=new THREE.MeshStandardMaterial({map:useTexture(canvas),roughness:.92});
+    materials.set(Symbol(),material);
+    block(facade,'#29353d',2.65,1.52,.23,.79,1.05,.46);
+    model(facade,plane,material,[2.65,1.52,.468],[.68,.94,1]).rotation.z=.035;
+  }
   function groundTexture(kind) {
     const size=512;
     const canvas=Object.assign(document.createElement('canvas'),{width:size,height:size});
@@ -431,6 +462,7 @@ export function makeArt({ storybook } = {}) {
 
     switch (id) {
       case 'relay':
+        rockBookFlyer(facade);
         for(const side of [-1,1]) {
           block(facade,'#18202e',side*1.52,1.22,.13,1.02,1.84,.32);
           for(let i=0;i<6;i++) block(facade,i%3 ? '#3f8798' : place.color,side*1.52,.55+i*.26,.3,.72,.05,.035,true);

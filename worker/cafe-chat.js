@@ -18,8 +18,27 @@ export const cafeChatVisit = {
   thought:'I went back to see who was around.'
 };
 
+const flyerMemorySlots=144;
+const ordinaryCafeActions=['study','quiet','coffee'];
+export const cafeFlyerVisit={
+  action:'cafeFlyer',location:'relay',interest:'networks',activity:'Taking a breather outside Relay Net Café',
+  thought:'I stopped out front for a minute. The street was quieter than usual.'
+};
+export function cafeFlyerWeight(life,slot) {
+  return !life.cafeChat && slot-(life.rockBookSeenAt ?? -Infinity)>=flyerMemorySlots ? .55 : 0;
+}
+export function noticeCafeFlyer(life,{action,location,slot},roll) {
+  if (location!=='relay' || !cafeFlyerWeight(life,slot)) return false;
+  if (action!=='cafeFlyer' && !ordinaryCafeActions.includes(action)) return false;
+  if (roll(slot,702)>=(action==='cafeFlyer' ? .60 : .25)) return false;
+  life.rockBookSeenAt=slot;
+  return true;
+}
+
 export function discoverCafeChat(life, { action, location, slot }, roll) {
-  if (!life.cafeChat && location==='relay' && ['study','quiet','coffee'].includes(action) && roll(slot,701)<.16) {
+  const elapsed=slot-(life.rockBookSeenAt ?? -Infinity);
+  const chance=elapsed>0 && elapsed<flyerMemorySlots ? .32 : .16;
+  if (!life.cafeChat && location==='relay' && ordinaryCafeActions.includes(action) && roll(slot,701)<chance) {
     life.cafeChat={discoveredAt:slot,lastAt:null,exchanges:[]};
     return true;
   }
