@@ -281,7 +281,7 @@ export async function runTick(env, timestamp) {
     const lakeSketch=resident.lastRow && tick.slot-resident.lastRow<=16 && !drawn.some(item=>item.topic==='Mercury Lake');
     const selected=lakeSketch || (useStudy && !subject.interest && !subject.why)
       ? {topic:'Mercury Lake',interest:'nature',why:'A view from the pier.'} : subject;
-    drawing = {...makeDrawing(selected,tick.slot,useStudy ? {style,...study} : null),why:selected.why,url:selected.url};
+    drawing = makeDrawing(selected,tick.slot,useStudy ? {style,...study} : null);
     if (useStudy) {
       resident.art={...resident.art,[style]:{...study,practices:study.practices+1}};
       const gain=study.practices===0 ? 2 : 1;
