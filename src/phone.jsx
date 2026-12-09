@@ -150,6 +150,17 @@ function ThoughtsPage({ state, reading, thought }) {
       <p>{item.reason}</p>
       {item.url && <a href={item.url} target="_blank" rel="noopener noreferrer">{item.subject} <ArrowUpRight size={12}/></a>}
     </section>)}
+    {life?.cafeChat && <section className="thought-card soft" aria-label="Café chat room">
+      <span className="thought-where">Relay Net Café</span>
+      <h3>After Hours</h3>
+      <p>Rocky found a chat room on one of the café terminals.</p>
+      {life.cafeChat.exchanges?.slice(0,3).map(chat => <details key={chat.slot} className="duo-chat">
+        <summary>{chat.handle} · {agoText(new Date(chat.slot * 600000).toISOString())}</summary>
+        {chat.lines.map((line,index) => <p className={'duo-line '+(line.who==='Rocky' ? 'rocky' : 'ricky')} key={index}>
+          <strong>{line.who}</strong> {line.text}
+        </p>)}
+      </details>)}
+    </section>}
     {life?.encounter && <section className="thought-card soft"><span className="thought-where">A familiar face</span><p>{life.encounter.text}</p></section>}
     {life?.favorite && <section className="thought-card soft"><span className="thought-where">Can’t stop thinking about</span><p>{life.favorite.title}</p></section>}
     {life?.traits && <section className="thought-card soft">

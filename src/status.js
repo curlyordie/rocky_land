@@ -30,7 +30,7 @@ const relief = {
 const doing = {
   sleep: ['sleep', 'Sleeping'], study: ['read', 'Reading'], quiet: ['rest', 'Taking a breather'], talkDog: ['chat', 'Chatting with Ricky'],
   draw: ['draw', 'Drawing'], garden: ['garden', 'Gardening'], walkDog: ['walkdog', 'Walking Ricky'], diary: ['diary', 'Writing in his diary'],
-  craftWard:['make','Working on the ward'], row: ['row', 'Rowing'], make: ['make', 'Making something'], practice: ['practice', 'Practising a hobby'], compose: ['music', 'Making music'],
+  cafeChat:['chat','Talking on the café terminal'], craftWard:['make','Working on the ward'], row: ['row', 'Rowing'], make: ['make', 'Making something'], practice: ['practice', 'Practising a hobby'], compose: ['music', 'Making music'],
   water: ['water', 'Getting water'], shop: ['shop', 'Shopping'], feed: ['dogfood', 'Feeding Ricky'], soup: ['food', 'Eating'],
   burger: ['food', 'Eating'], beer: ['beer', 'Having a beer'], coffee: ['coffee', 'Having a coffee'], pet: ['pet', 'Petting Ricky'], lookout: ['lookout', 'Sitting at the lookout'], treat: ['pet', 'Giving Ricky a treat']
 };

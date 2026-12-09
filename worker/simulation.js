@@ -1,3 +1,4 @@
+import { cafeConversation } from './cafe-chat.js';
 import { lifeImpulses, liveVisit, usesAutonomy } from './life.js';
 import { makeProject, formats as workshopFormats } from './workshop.js';
 import { presenceSince } from './presence.js';
@@ -292,7 +293,7 @@ export async function runTick(env, timestamp) {
     if(autonomous && !tune) resident.view='I knocked a few ideas together on the bench. I’m still finding the one worth keeping.';
     if (tune) resident.experience = { ...resident.experience, composing:{ title:tune.title, interest:tune.interest, mood:tune.mood } };
   }
-  const voice=artVisit ? artVoice : autonomous && !onBreak && !lessonRun && plan.action !== 'talkDog' ? await decide(env,tick,resident,session,true,visitor) : null;
+  const voice=artVisit ? artVoice : autonomous && !onBreak && !lessonRun && !['talkDog','cafeChat'].includes(plan.action) ? await decide(env,tick,resident,session,true,visitor) : null;
   const decision=autonomous || onBreak ? null : await decide(env,tick,resident,session);
   if (decision?.reflection && !drawing && !session?.artStyle) {
     resident.view=decision.reflection;
@@ -315,7 +316,8 @@ export async function runTick(env, timestamp) {
     plan.activity='Made “'+workshop.project.title+'”';
   }
   const dialogue=autonomous && plan.action==='talkDog' ? await companionDialogue(env,resident,tick.slot,tick.location,{allowChange:true}) : null;
-  const diary=autonomous ? liveVisit(plan,evidence,{voice,visitor,dialogue}) : null;
+  const cafeExchange=autonomous && plan.action==='cafeChat' ? await cafeConversation(env,resident,tick.slot) : null;
+  const diary=autonomous ? liveVisit(plan,evidence,{voice,visitor,dialogue,cafeExchange}) : null;
   if(workshop) resident.life.idea=null;
   if(autonomous && resident.life.thought) resident.view=resident.life.thought.text;
   let kind = plan.action==='study' ? 'learn' : plan.action==='row' ? 'row' : 'life';

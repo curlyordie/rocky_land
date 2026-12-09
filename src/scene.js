@@ -1061,6 +1061,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     outdoorYaw=yaw;
     if(!rooms.has(id)) rooms.set(id,art.room(placeOf(id)));
     scene=rooms.get(id);
+    if(scene.userData.cafeChannel) scene.userData.cafeChannel.visible=!!residentState?.life?.cafeChat;
     scene.add(indoorRocky.group);
     const hut=placeOf(id)?.theme==='home';
     const spawn=interior().spawn;
@@ -1143,6 +1144,8 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
   function syncWorld(world,state) {
     const firstState=!residentState && !!state;
     residentState=state;
+    const cafeChannel=rooms.get('relay')?.userData.cafeChannel;
+    if(cafeChannel) cafeChannel.visible=!!state?.life?.cafeChat;
     const ward=state?.life?.ward;
     const inlet=(ward?.lake?.stage ?? 0)>=2;
     let resized=false;

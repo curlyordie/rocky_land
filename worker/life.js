@@ -1,3 +1,4 @@
+import { cafeChatVisit, cafeChatWeight, discoverCafeChat, recordCafeChat } from './cafe-chat.js';
 import { finishWardCraft, wardCraftOptions } from './ward-craft.js';
 import { pressingNeeds } from '../src/status.js';
 import { landmarks, pet } from '../src/world-config.js';
@@ -62,7 +63,7 @@ export function lifeState(previous, slot) {
     mood: strength ? {...felt,strength} : {kind:'Settled',strength:0,reason:'Had a moment to settle.',at:slot},
     traits:{...traits,...memory?.traits}, habits:{...memory?.habits}, journal:memory?.journal ?? [],
     impulse:memory?.impulse ?? null, idea:memory?.idea ?? null, encounter:memory?.encounter ?? null,
-    free:memory?.free ?? [], favorite:memory?.favorite ?? null, ward:memory?.ward ?? null, garden:memory?.garden ?? [],
+    free:memory?.free ?? [], favorite:memory?.favorite ?? null, ward:memory?.ward ?? null, cafeChat:memory?.cafeChat ?? null, garden:memory?.garden ?? [],
     bond:memory?.bond ?? {talks:0}, thought:memory?.thought ?? null, exchange:memory?.exchange ?? null, dog:memory?.dog ?? null,
     asides:memory?.asides ?? [], recentAsides:memory?.recentAsides ?? memory?.asides?.map(aside=>aside.text) ?? [],
     turningPoints:memory?.turningPoints ?? [], pursuits:memory?.pursuits ?? [], lastDive:memory?.lastDive, lastVoice:memory?.lastVoice, lastDiary:memory?.lastDiary,
@@ -163,6 +164,7 @@ export function chooseFreeLife(state, profile) {
     [null, last.slice(0,2).includes('study') ? 0 : 1.4+life.traits.curiosity/100],
     // Learning is the core of his day: several sessions, spaced at least half an hour apart.
     [learn, learnWeight(life,slot)],
+    [cafeChatVisit,cafeChatWeight(life,slot)],
     [quiet, mood==='Sad' ? 5 : mood==='Uneasy' ? 4 : 1.1],
     [together, (mood==='Sad' ? 4 : 1+life.traits.empathy/50) + Math.min(.4,(life.bond?.talks ?? 0)*.05)],
     [draw, 1.1+life.traits.creativity/80],
@@ -433,7 +435,7 @@ function makeAsides(plan, thought, where, voice) {
   return asides;
 }
 
-export function liveVisit(plan, finding, { voice, visitor, dialogue }={}) {
+export function liveVisit(plan, finding, { voice, visitor, dialogue, cafeExchange }={}) {
   const {state,action,location,interest,free}=plan;
   const life=state.life, slot=state.slot;
   const before=life.thought;
@@ -534,6 +536,8 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue }={}) {
     state.experience.pursuit=free.pursuit;
   }
   if(voice?.thought && !free?.pursuit && !free?.craft && !state.experience.sailing && !feel && !['garden','make','talkDog'].includes(action)) thought=voice.thought;
+  if (discoverCafeChat(life,{action,location,slot},roll) && !feel) thought='There was a chat room open on one of the café screens. Looked like a few people actually use it.';
+  if (action==='cafeChat') recordCafeChat(life,cafeExchange);
   if(visitor!=null && visitor!==life.encounter?.minute) {
     life.encounter={minute:visitor,at:slot,text:roll(slot,231)>.5
       ? 'I saw you around the ward earlier. Nice having someone else here.'
@@ -579,6 +583,6 @@ export function publicLife(life) {
     exchange:life.exchange ? {...life.exchange,at:stamp(life.exchange.at)} : null,
     habits:Object.entries(life.habits ?? {}).map(([id,habit])=>({id,...habit,at:stamp(habit.at)})).sort((a,b)=>b.at.localeCompare(a.at)),
     encounter:life.encounter ? {text:life.encounter.text,at:stamp(life.encounter.at)} : null,
-    garden:life.garden, ward:life.ward, dog:life.dog, asides:life.asides ?? [], favorite:life.favorite,
+    garden:life.garden, ward:life.ward, cafeChat:life.cafeChat, dog:life.dog, asides:life.asides ?? [], favorite:life.favorite,
     turningPoints:(life.turningPoints ?? []).slice(0,3), pursuits:(life.pursuits ?? []).slice(0,4), opinions:(life.opinions ?? []).slice(0,4)};
 }

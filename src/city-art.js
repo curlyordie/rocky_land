@@ -1023,6 +1023,11 @@ export function makeArt({ storybook } = {}) {
         model(set,customGeo(new THREE.CylinderGeometry(.19,.18,.095,9)),'#c6a4ab',[x+.38,1.18,-2.50]);
       }
     }
+    if (layout.type==='network' && place===landmarks.relay) {
+      const channel=sign(scene,'AFTER HOURS','OPEN CHANNEL','#a5edd3',-1.5,1.48,-2.57,.59,.39);
+      channel.visible=false;
+      scene.userData.cafeChannel=channel;
+    }
     for(const [kind,x,z,w,d] of layout.furniture) {
       if(kind==='rack') {
         for(let level=0;level<3;level++) {
