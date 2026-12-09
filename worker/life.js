@@ -1,3 +1,4 @@
+import { celebrations, seasonAt } from '../src/seasons.js';
 import { updateWish, wishOptions } from './wishlist.js';
 import { cafeChatVisit, cafeChatWeight, cafeFlyerVisit, cafeFlyerWeight, discoverCafeChat, noticeCafeFlyer, recordCafeChat } from './cafe-chat.js';
 import { finishWardCraft, wardCraftOptions } from './ward-craft.js';
@@ -69,7 +70,7 @@ export function lifeState(previous, slot) {
     asides:memory?.asides ?? [], recentAsides:memory?.recentAsides ?? memory?.asides?.map(aside=>aside.text) ?? [],
     turningPoints:memory?.turningPoints ?? [], pursuits:memory?.pursuits ?? [], lastDive:memory?.lastDive, lastVoice:memory?.lastVoice, lastDiary:memory?.lastDiary,
     paintings:memory?.paintings ?? [], artMemories:memory?.artMemories ?? [], opinions:memory?.opinions ?? [],
-    lastLearn:memory?.lastLearn, lesson:memory?.lesson ?? null, learnNudges:memory?.learnNudges ?? null
+    seasonNotices:memory?.seasonNotices ?? [], lastLearn:memory?.lastLearn, lesson:memory?.lesson ?? null, learnNudges:memory?.learnNudges ?? null
   };
 }
 
@@ -581,6 +582,16 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue, cafeExchang
   if (foundCafe && !feel) thought='There was a chat room open on one of the café screens. Looked like a few people actually use it.';
   else if (noticedFlyer && !feel) thought='Someone put up a RockBook flyer outside Relay. Wonder who actually hangs around on there.';
   if (action==='cafeChat') recordCafeChat(life,cafeExchange);
+  if(action!=='sleep' && roll(slot,763)<.24) {
+    const season=seasonAt(slot*WORLD_SLOT_MS);
+    const unseen=[...season.events,...(season.snow ? ['winter'] : [])].filter(id=>!(life.seasonNotices ?? []).some(notice=>notice.id===id && notice.year===season.year));
+    const id=pick(unseen,slot,764);
+    if(id) {
+      const event=celebrations[id];
+      life.seasonNotices=[{id,year:season.year,at:slot},...(life.seasonNotices ?? [])].slice(0,12);
+      if(!feel && !foundCafe && !noticedFlyer && ['quiet','lookout','walkDog','row'].includes(action)) thought=event.observation;
+    }
+  }
   const wishThought=updateWish(life,plan,slot,life.lesson?.at===slot ? life.lesson : null,roll,cafeExchange);
   if(wishThought) thought=wishThought;
   if(visitor!=null && visitor!==life.encounter?.minute) {
@@ -633,5 +644,5 @@ export function publicLife(life) {
     habits:Object.entries(life.habits ?? {}).map(([id,habit])=>({id,...habit,at:stamp(habit.at)})).sort((a,b)=>b.at.localeCompare(a.at)),
     encounter:life.encounter ? {text:life.encounter.text,at:stamp(life.encounter.at)} : null,
     garden:life.garden, ward:life.ward, wishlist:life.wishlist, cafeChat:life.cafeChat, rockBookSeenAt:life.rockBookSeenAt, dog:life.dog, asides:life.asides ?? [], favorite:life.favorite,
-    turningPoints:(life.turningPoints ?? []).slice(0,3), pursuits:(life.pursuits ?? []).slice(0,4), opinions:(life.opinions ?? []).slice(0,4)};
+    seasonNotices:(life.seasonNotices ?? []).slice(0,4), turningPoints:(life.turningPoints ?? []).slice(0,3), pursuits:(life.pursuits ?? []).slice(0,4), opinions:(life.opinions ?? []).slice(0,4)};
 }

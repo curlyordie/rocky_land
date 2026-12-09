@@ -1,3 +1,4 @@
+import { seasonAt } from './seasons.js';
 import { activityPhase, activityWindows, dogAgenda, dogStops, fetchPark, STUDY_END, worldSeconds } from './life-world.js';
 import { nearbyPoint, pathAt, timedPath } from './world-motion.js';
 import { crossesDoor, doorwayAt, entryPhase, streetPortal, venueLayout } from './venues.js';
@@ -1033,7 +1034,31 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     for(const [object,dy] of lifted) object.position.y-=dy;
     lifted.length=0;
   }
+  let seasonKey=null, nextSeasonCheck=0, season=null;
+  const holidayDressing=new THREE.Group();
+  city.add(holidayDressing);
+  function dressHome(room) {
+    if(!room || !season) return;
+    const group=room.userData.holidays ?? new THREE.Group();
+    if(!group.parent) room.add(group);
+    room.userData.holidays=group;
+    art.decorateSeason(group,season,true);
+  }
+  function syncSeason(now) {
+    if(now<nextSeasonCheck) return;
+    nextSeasonCheck=now+30000;
+    const current=seasonAt(now);
+    if(current.key===seasonKey) return;
+    season=current; seasonKey=current.key;
+    const ground=city.userData.updateSnow(current.snow);
+    if(ground && lookV2) lookV2.shade(ground);
+    art.decorateSeason(holidayDressing,current);
+    if(lookV2) lookV2.shade(holidayDressing);
+    dressHome(rooms.get('home'));
+    atmosphere.refresh();
+  }
   function tick(time) {
+    syncSeason(Date.now());
     const dt=last ? Math.min(.29,(time-last)/1000) : 0;
     last=time;
     elapsed+=dt;
@@ -1177,6 +1202,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     yaw=walking ? angleDifference(inward,yaw) : 0;
     pitch=.03;
     if(hut) {
+      if(!scene.userData.holidays) dressHome(scene);
       for(const z of bedZ) scene.add(z);
       paintHousePosters(); paintHouseWindow(true);
     }

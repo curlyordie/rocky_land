@@ -1,3 +1,4 @@
+import { celebrations } from './seasons.js';
 import { wishbookNote } from './wishbook-note.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -153,8 +154,9 @@ function ThoughtsPage({ state, reading, thought }) {
       <p>{item.reason}</p>
       {item.url && <a href={item.url} target="_blank" rel="noopener noreferrer">{item.subject} <ArrowUpRight size={12}/></a>}
     </section>)}
-    {(Number.isFinite(life?.rockBookSeenAt) || Number.isFinite(life?.wishlist?.noteReadAt)) && <section className="thought-card soft">
+    {(Number.isFinite(life?.rockBookSeenAt) || Number.isFinite(life?.wishlist?.noteReadAt) || life?.seasonNotices?.length>0) && <section className="thought-card soft">
       <span className="thought-where">Things Rocky noticed</span>
+      {life.seasonNotices?.filter(item=>celebrations[item.id]).slice(0,2).map(item=><p key={item.at}>{celebrations[item.id].observation}</p>)}
       {Number.isFinite(life.rockBookSeenAt) && <p>RockBook flyer outside Relay Net Café · {agoText(new Date(life.rockBookSeenAt*600000).toISOString())}</p>}
       {Number.isFinite(life.wishlist?.noteReadAt) && <p>Euan’s note inside the Wishbook · {agoText(new Date(life.wishlist.noteReadAt*600000).toISOString())}</p>}
     </section>}

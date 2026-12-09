@@ -24,7 +24,7 @@ function edgeHaze(x, z) {
   return f * f * (3 - 2 * f);
 }
 
-function terrainMesh(kit) {
+function terrainMesh(kit, snow=false) {
   const step = 1;
   const cols = Math.round((extent[2] - extent[0]) / step), rows = Math.round((extent[3] - extent[1]) / step);
   const positions = [], colors = [];
@@ -45,6 +45,7 @@ function terrainMesh(kit) {
     if (y > 4) tmp.lerp(c('#9aa58a'), Math.min(.4, (y - 4) * .12));
     if (wd < 1.6) tmp.lerp(c('#c9b38a'), 1 - Math.max(0, wd) / 1.6);
     if (wd < 0) tmp.copy(c('#3d4f52'));
+    else if (snow && wd>.2) tmp.lerp(c('#dbe4ee'),.74+.23*hash(x,z));
     // Far out past the edge of town the ground turns hazy and melts into the sky, so the map has no hard edge.
     const haze = edgeHaze(x, z);
     if (haze > 0) tmp.lerp(c('#a9cfe8'), Math.min(1, haze * 1.05));
@@ -126,6 +127,7 @@ export function drawLand(kit, set, scene) {
   const { model, props, material, customGeo, own } = kit;
   const ground = new THREE.Group();
   set.add(ground);
+  let snow=false;
   let terrain=terrainMesh(kit);
   ground.add(terrain);
   // Everything planted on the ground goes in a group lifted to the ground height there.
@@ -142,14 +144,22 @@ export function drawLand(kit, set, scene) {
   inlet.position.set(lakeInlet.center[0],waterLevel+.001,lakeInlet.center[1]);
   inlet.visible=false;
   scene.add(inlet);
+  function rebuildGround() {
+    terrain.removeFromParent();
+    kit.releaseTerrain(terrain);
+    terrain=terrainMesh(kit,snow);
+    ground.add(terrain);
+    return terrain;
+  }
   scene.userData.updateInlet=open=>{
     if (inlet.visible===open) return null;
     inlet.visible=open;
-    terrain.removeFromParent();
-    kit.releaseTerrain(terrain);
-    terrain=terrainMesh(kit);
-    ground.add(terrain);
-    return terrain;
+    return rebuildGround();
+  };
+  scene.userData.updateSnow=enabled=>{
+    if (snow===enabled) return null;
+    snow=enabled;
+    return rebuildGround();
   };
   const pondMesh = new THREE.Mesh(customGeo(new THREE.CircleGeometry(pond.radius + .5, 32)), water.material);
   pondMesh.rotation.x = -Math.PI / 2;

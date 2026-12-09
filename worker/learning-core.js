@@ -101,7 +101,7 @@ const lower = text => String(text ?? '').toLowerCase();
 
 // Choose what to learn this session from his own life: open questions, links out of things he knows, his interests,
 // what he just did, his hobbies, Ricky, or a random tangent. Deterministic for a slot so a retried tick picks the same thing.
-export function chooseCuriosity({ slot, open = [], topics = [], recent = [], lastAction = null, hobbies = [], interests = [], branches = [], traits = {} }) {
+export function chooseCuriosity({ slot, open = [], topics = [], recent = [], lastAction = null, seasonal = [], hobbies = [], interests = [], branches = [], traits = {} }) {
   const recentSet = new Set(recent.map(lower));
   const fresh = ([title, label]) => !recentSet.has(lower(title)) && !recentSet.has(lower(label));
   const known = new Map(topics.map(topic => [lower(topic.name), topic]));
@@ -123,6 +123,12 @@ export function chooseCuriosity({ slot, open = [], topics = [], recent = [], las
   if (interestPool.length) add(2, () => { const [title, label, area, areaLabel] = pickFrom(interestPool, slot, 403);
     return { kind: 'interest', title, label, area, question: pickFrom([`What’s the real story behind ${label}?`, `What don’t I know about ${label}?`, `Why should anyone care about ${label}?`], slot, 404), reason: `I’m into ${areaLabel}, and I’ve never properly looked at ${label}.` }; });
 
+  const timely=seasonal.filter(event=>fresh([event.topic,event.topic]));
+  if(timely.length) add(1.6,()=>{
+    const event=pickFrom(timely,slot,465);
+    return {kind:'experience',title:event.topic,label:topicLabel(event.topic),area:'history',
+      question:event.question,reason:event.observation};
+  });
   const lived = (experiences[lastAction] ?? []).filter(fresh);
   if (lived.length) add(lastAction === 'talkDog' || lastAction === 'walkDog' || lastAction === 'pet' ? 1.2 : 1.9, () => {
     const [title, label, area, asked] = pickFrom(lived, slot, 405);

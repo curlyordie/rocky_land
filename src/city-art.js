@@ -1,3 +1,4 @@
+import { celebrations } from './seasons.js';
 import { wishbookNote } from './wishbook-note.js';
 import { surfaceAt } from './world-map.js';
 import { fetchPark, gardenPlots } from './life-world.js';
@@ -877,6 +878,92 @@ export function makeArt({ storybook } = {}) {
     return {group,rig,oars:[]};
   }
 
+  let holidayCone, holidayBauble, holidayEgg;
+  function decorateSeason(group, season, home=false) {
+    group.clear();
+    holidayCone ??= customGeo(new THREE.ConeGeometry(1,1,9));
+    holidayBauble ??= customGeo(new THREE.SphereGeometry(1,9,6));
+    holidayEgg ??= customGeo(new THREE.SphereGeometry(1,12,8));
+    const emit=(color,x,y,z,size)=>model(group,holidayBauble,color,[x,y,z],[size,size,size],true);
+    function tree(x,y,z,scale) {
+      block(group,'#674938',x,y+.29*scale,z,.22*scale,.58*scale,.22*scale);
+      for(let layer=0;layer<3;layer++) {
+        const width=(.71-layer*.15)*scale;
+        model(group,holidayCone,layer%2 ? '#315745' : '#294c45',[x,y+(.62+layer*.41)*scale,z],[width,.93*scale,width]);
+      }
+      for(let i=0;i<16;i++) {
+        const angle=i*2.4, t=i/16, radius=(.61-t*.49)*scale;
+        emit(['#e36b69','#ffe3a6','#a3e0ca'][i%3],x+Math.sin(angle)*radius,y+(.38+t*1.43)*scale,z+Math.cos(angle)*radius,.048*scale);
+      }
+      block(group,'#ffe3a6',x,y+1.98*scale,z,.16*scale,.16*scale,.16*scale,true).rotation.z=.78;
+      for(let i=0;i<3;i++) {
+        const px=x+(.32+i*.31)*scale, pz=z+.36*scale;
+        block(group,['#bf5861','#527e84','#c88b58'][i],px,y+.12*scale,pz,.27*scale,.24*scale,.25*scale).rotation.y=.3*i;
+        block(group,'#e5ca91',px,y+.247*scale,pz,.065*scale,.02,.24*scale);
+      }
+    }
+    if(season.events.includes('christmas')) {
+      if(home) tree(-2.55,.035,.48,.92);
+      else {
+        tree(1.75,surfaceAt(1.75,16.8),16.8,1.85);
+        tree(-14.7,surfaceAt(-14.7,-3.45),-3.45,1.22);
+        tree(22.6,surfaceAt(22.6,3.55),3.55,1.22);
+      }
+    }
+    if(home) return;
+    for(const [index,id] of season.events.entries()) {
+      const {colors}=celebrations[id];
+      if(id==='easter') {
+        for(const [i,[x,z]] of [[0.7,17.7],[7.4,-16.5],[12,21.9],[17.2,24.2],[-13.8,-3.4],[8.5,4.1]].entries()) {
+          const y=surfaceAt(x,z);
+          model(group,holidayEgg,colors[i%3],[x,y+.16,z],[.11,.17,.115]).rotation.z=(i%2 ? .31 : -.28);
+          model(group,holidayEgg,'#eee3cb',[x,y+.17,z],[.113,.034,.117]).rotation.z=(i%2 ? .31 : -.28);
+        }
+      } else if(id==='halloween') {
+        for(const [x,z] of [[-8,-3.55],[5.4,3.6],[17.2,-3.5],[-23.8,13.9]]) {
+          const y=surfaceAt(x,z);
+          model(group,holidayEgg,'#d77939',[x,y+.22,z],[.30,.24,.27]);
+          block(group,'#506443',x,y+.47,z,.09,.13,.09);
+          for(const side of [-1,1]) block(group,'#ffcf7d',x+side*.095,y+.26,z+.255,.07,.055,.024,true).rotation.z=.3*side;
+          block(group,'#ffd585',x,y+.16,z+.256,.17,.035,.021,true);
+        }
+      } else if(id==='andrews' || id==='union') {
+        for(const [x,z] of [[-7.7,-3.1],[4.9,3.1],[17.4,-3.29]]) {
+          const y=surfaceAt(x,z);
+          block(group,'#666c79',x,y+1.45,z,.065,2.9,.065);
+          if(id==='andrews') {
+            block(group,colors[0],x+.46,y+2.46,z,.9,.54,.035);
+            for(const direction of [-1,1]) block(group,'#f6f0da',x+.46,y+2.46,z+.023,1.02,.073,.015).rotation.z=.54*direction;
+          } else {
+            for(let row=0;row<3;row++) block(group,['#162831','#f3ecd6','#4cb185'][row],x+.52,y+2.29+row*.175,z,.79,.175,.04);
+            block(group,colors[0],x+.11,y+2.465,z,.22,.525,.05);
+          }
+        }
+      } else {
+        for(const x of [-12,0,12]) {
+          const y=4.1+index*.36;
+          for(let i=0;i<13;i++) {
+            const t=i/12, z=-2.55+t*5.1;
+            const height=y-.69*Math.sin(Math.PI*t);
+            emit(colors[i%3],x,height,z,id.startsWith('eid') ? .12 : .069);
+            if(i<12) {
+              const next=y-.69*Math.sin(Math.PI*(i+1)/12);
+              const cable=block(group,'#323948',x,(height+next)/2,z+.2125,.022,.018,Math.hypot(.425,next-height));
+              cable.rotation.x=-Math.atan2(next-height,.425);
+            }
+          }
+          for(const z of [-2.55,2.55]) block(group,'#48475b',x,y/2,z,.07,y,.07);
+        }
+      }
+    }
+    if(season.snow) {
+      for(let i=0;i<36;i++) {
+        const x=-28+i*1.62, z=(i%2?1:-1)*(2.75+(i%4)*.17);
+        model(group,holidayEgg,'#d5e0ec',[x,surfaceAt(x,z)+.065,z],[.31+i%5*.09,.067,.15+i%3*.05]);
+      }
+    }
+  }
+
   function city() {
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#202738');
@@ -1348,7 +1435,7 @@ export function makeArt({ storybook } = {}) {
     return sprite;
   }
   return {
-    city, growCity, room, character, dog, dogBowl, dogTreat, reactionSprite, rowboat, playPark, garden, decorateWard, sailingShip, storybook: v2,
+    city, growCity, room, character, dog, dogBowl, dogTreat, reactionSprite, rowboat, playPark, garden, decorateWard, sailingShip, decorateSeason, storybook: v2,
     dispose() {
       v2?.dispose();
       for (const m of materials.values()) m.dispose();

@@ -1,3 +1,4 @@
+import { celebrations } from '../src/seasons.js';
 import { communityReading, readingKey } from './community-reading.js';
 // Rocky's learning loop: the parts that touch D1, Wikipedia and Workers AI. The pure logic lives in learning-core.js.
 // A session: pick a question himself, read a page about it, distill what he learned (AI when the learning share allows,
@@ -75,6 +76,7 @@ export async function planLearning(db, { slot, previous, profile, life, question
   const inputs = await curiosityInputs(db, slot);
   const pick = question ?? chooseCuriosity({
     slot, ...inputs, lastAction: slot-(life?.fetchObservedAt ?? -Infinity)<18 ? 'watchFetch' : previous?.experience?.action ?? null, traits: life?.traits,
+    seasonal:(life?.seasonNotices ?? []).filter(notice=>slot-notice.at<432).map(notice=>celebrations[notice.id]).filter(Boolean),
     hobbies: (profile?.hobbies ?? []).filter(item => item.status === 'active').map(item => item.id),
     interests: (profile?.interests ?? []).map(item => ({ id: item.id, label: item.label, score: item.score }))
   });
