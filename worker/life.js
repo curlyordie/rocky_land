@@ -21,12 +21,13 @@ export function composeChat(resident, slot, location = null) {
   const lesson = life.lesson;
   const topic = life.favorite?.title ?? null;
   const discovery = life.dog?.learned?.at(-1);
+  const rickyResult = life.dog?.completed?.[0]?.result;
   const discoveryPlace = landmarks[discovery?.location]?.name;
   const place = landmarks[location]?.name ?? null;
   const subjects = [
     ['company', 'Ricky, fancy staying here a minute?', 'A minute, sure. Then I’m picking where we go.', 'Deal. You lead.'],
     ['company', 'You ever wish this place had a bit more going on?', 'Depends who’s here. Some days the quiet is the whole point.', 'Fair. I can sit with quiet.'],
-    ['company', 'Did you find anywhere worth going today?', discoveryPlace ? `I’d go back to ${discoveryPlace}. I noticed something there you walked straight past.` : 'I want to see what the ward looks like when everybody else has gone home.', 'Show me next time. I’ll pay attention.']
+    ['company', 'Did you find anywhere worth going today?', rickyResult ?? (discoveryPlace ? `I’d go back to ${discoveryPlace}. I noticed something there you walked straight past.` : 'I want to see what the ward looks like when everybody else has gone home.'), 'Show me next time. I’ll pay attention.']
   ];
   if (topic) subjects.push(['fascination', `Ricky, what do you make of ${topic}?`, 'Tell me the weird bit first. That’s usually the one you left out.', 'All right. Here’s where it gets good.']);
   if (lesson?.summary && slot - lesson.at < 18) subjects.push(['lesson', `Hear me out. ${lesson.summary}`,
@@ -55,7 +56,7 @@ export function lifeState(previous, slot) {
     free:memory?.free ?? [], favorite:memory?.favorite ?? null, garden:memory?.garden ?? [],
     bond:memory?.bond ?? {talks:0}, thought:memory?.thought ?? null, exchange:memory?.exchange ?? null, dog:memory?.dog ?? null,
     asides:memory?.asides ?? [], recentAsides:memory?.recentAsides ?? memory?.asides?.map(aside=>aside.text) ?? [],
-    lastDive:memory?.lastDive, lastVoice:memory?.lastVoice, lastDiary:memory?.lastDiary,
+    pursuits:memory?.pursuits ?? [], lastDive:memory?.lastDive, lastVoice:memory?.lastVoice, lastDiary:memory?.lastDiary,
     paintings:memory?.paintings ?? [], artMemories:memory?.artMemories ?? [], opinions:memory?.opinions ?? [],
     lastLearn:memory?.lastLearn, lesson:memory?.lesson ?? null, learnNudges:memory?.learnNudges ?? null
   };
@@ -113,6 +114,17 @@ const learn = {...option('study','university','science','Learning something new'
 export const learnWeight = (life, slot) => slot-(life.lastLearn ?? -Infinity)<3 ? 0 :
   3.2+life.traits.curiosity/45+(life.lesson?.next ? .6 : 0)+(life.mood.kind==='Curious' ? .5 : 0);
 
+const pursuits = {
+  history: ['lookout','lookout','Looking for the ward’s older corners','The skyline makes the whole place look like it went up at once. From the bench I can pick out which bits the newer streets had to bend around.'],
+  places: ['walkDog','garden','Looking at the ward from the back paths','From the back path the lake does more for getting around than half the signs. I’d start there if I were showing someone the ward.'],
+  nature: ['quiet','garden','Watching the lakeside at water level','I sat low enough to see the reeds move before I felt the wind. I usually walk straight past that.'],
+  music: ['quiet','pub','Listening for what gets lost in a recording','I stayed for the gaps between songs. All the little changes in volume were half the point.'],
+  art: ['lookout','lookout','Studying the city’s silhouettes','I let the skyline go dark before I looked for detail. The shapes that still read are the ones I want to remember.'],
+  coffee: ['coffee','relay','Paying attention to how the coffee tastes','I let the cup cool. The first sip just tasted hot. The later one actually gave me something to think about.'],
+  tech: ['quiet','relay','Listening to the café’s old equipment','I could tell which fans were on without looking at the machines. I like a machine that gives you a clue when something’s about to go wrong.'],
+  science: ['row','lake','Comparing the ripples with and without the oars','I gave the water one stroke and waited. The ripples coming off the shore were still there when mine had gone.']
+};
+
 export function chooseFreeLife(state, profile) {
   const life=state.life, slot=state.slot;
   const mood=life.mood.kind;
@@ -144,6 +156,24 @@ export function chooseFreeLife(state, profile) {
     const [action,location,activity,thought]=match;
     candidates.push([{...option(action,location,hobby.interest,activity,thought),hobby:{id:hobby.id,label:hobby.label,evidence:hobby.evidence?.[0]}},
       .85+Math.min(2,hobby.strength/6)]);
+  }
+  if (slot-(life.pursuits?.[0]?.at ?? -Infinity)>=9) {
+    const acted = new Set((life.pursuits ?? []).map(item=>item.opinionAt));
+    const lesson=life.lesson;
+    const views=[...(life.opinions ?? []).slice(0,4)];
+    if (lesson?.area && !views.some(view=>view.at===lesson.at)) views.push({
+      interest:lesson.area,title:lesson.topic,text:lesson.summary,url:lesson.url,at:lesson.at
+    });
+    for (const view of views) {
+      const plan = pursuits[view.interest];
+      if (!plan || acted.has(view.at) || view.stance==='pass' || slot-view.at>=144) continue;
+      const [action,location,activity,thought] = plan;
+      if (life.pursuits?.some(item=>item.title===activity && slot-item.at<54)) continue;
+      if (action==='row' && (state.energy<=45 || slot-(state.lastRow ?? 0)<=12)) continue;
+      const pursuit={title:activity,subject:view.title,reason:view.text,url:view.url,opinionAt:view.at};
+      candidates.push([{...option(action,location,view.interest,activity,thought),pursuit},
+        view.stance==='try' ? 3.2 : 1.7]);
+    }
   }
   const weights=candidates.map(([item,value])=>{
     const view=life.opinions?.find(opinion=>opinion.interest===item?.interest && slot-opinion.at<96);
@@ -239,6 +269,21 @@ const dogFinds={
   lookout:['watch','Ricky has claimed the warm stone by the lookout bench. He watches the town like it owes him something.']
 };
 
+const rickyProjects = [
+  {id:'quiet-music',title:'Find the best place to hear the pub',places:['pub','lookout'],modes:['watch','watch'],
+    steps:['Listening to the pub from outside','Comparing how the music carries uphill'],
+    result:'I’d stay by the pub for the whole song. Up at the lookout you get the bass and lose everything else.'},
+  {id:'lake',title:'Find a quiet spot by the lake',places:['lake','garden'],modes:['watch','nap'],
+    steps:['Watching the shore for a sheltered spot','Trying the garden when the shore gets noisy'],
+    result:'I’d take the garden when I want quiet. I like the shore better when I’ve got something to think through.'},
+  {id:'evening',title:'Find where the ward settles down first',places:['relay','wall'],modes:['watch','watch'],
+    steps:['Watching the café entrance','Comparing the chalk wall with the café'],
+    result:'I’d go to the chalk wall to sit with someone. The café door’s better if I feel like seeing who turns up.'},
+  {id:'sprint',title:'Find a good place to practice short sprints',places:['university','garden'],modes:['play','play'],
+    steps:['Trying a sprint by the university','Testing a tighter turn by the garden'],
+    result:'I can go faster by the university. I like the garden better anyway. The turn makes me think.'}
+];
+
 function chooseDog({slot,action,location,dog,needs}) {
   const from=dog?.stops?.at(-1)?.location ?? dog?.location ?? (action==='sleep' ? 'home' : location);
   const familiarity={...dog?.familiarity};
@@ -249,13 +294,36 @@ function chooseDog({slot,action,location,dog,needs}) {
     familiarity[stop.location]=count;
     if(count===1) learned.push({location:stop.location,mode:stop.mode,text:stop.discovery,slot:dog.slot});
   }
-  const history={familiarity,learned:learned.slice(-5)};
+  let project=dog?.project ?? null;
+  const completed=[...(dog?.completed ?? [])];
+  if (project && slot>dog.slot && dog.stops?.some(stop=>stop.projectId===project.id && stop.stage===project.stage)) {
+    const definition=rickyProjects.find(item=>item.id===project.id);
+    if (!definition) project=null;
+    else if (project.stage+1===definition.steps.length) {
+      completed.unshift({id:project.id,title:definition.title,result:definition.result,at:slot});
+      project=null;
+    } else project={...project,stage:project.stage+1};
+  }
+  const history={familiarity,learned:learned.slice(-5),project,completed:completed.slice(0,6)};
   const places=Object.keys(dogStops);
   if(action==='sleep') return {slot,from,...history,stops:[{mode:'sleep',location:'home',at:0}]};
   const waterFamiliarity=(familiarity.lake ?? 0)+(familiarity.garden ?? 0);
   const boatCompanion=action==='row' && roll(slot,210)<.2+Math.min(.45,waterFamiliarity*.04);
   const lookoutCompanion=action==='lookout' && roll(slot,211)<.65;
   const joining=boatCompanion || lookoutCompanion || ['feed','talkDog','walkDog','pet','treat'].includes(action);
+  if (!project && slot-(completed[0]?.at ?? -Infinity)>=5 && roll(slot,329)<.55) {
+    const candidates=rickyProjects.filter(item=>item.id!==completed[0]?.id);
+    const score=item=>roll(slot,330+rickyProjects.indexOf(item))+
+      Math.min(.32,item.places.reduce((total,place)=>total+(familiarity[place] ?? 0)*.055,0));
+    const definition=candidates.sort((a,b)=>score(b)-score(a))[0];
+    project={id:definition.id,title:definition.title,stage:0};
+  }
+  const projectPlan=rickyProjects.find(item=>item.id===project?.id);
+  if (projectPlan && !joining) {
+    const stage=project.stage;
+    return {slot,from,...history,project,stops:[{mode:projectPlan.modes[stage],location:projectPlan.places[stage],
+      at:18,projectId:project.id,stage,activity:projectPlan.steps[stage]}]};
+  }
   const modes=['sniff','play','watch','explore','nap'];
   const pickPlace=(skip,salt)=>{
     const candidates=places.filter(place=>!skip.includes(place));
@@ -278,7 +346,7 @@ function chooseDog({slot,action,location,dog,needs}) {
   };
   const firstChoice=outing(first,joining ? leave : 12+Math.floor(roll(slot,216)*24),213);
   const secondChoice=outing(second,390+Math.floor(roll(slot,218)*45),214,firstChoice.mode);
-  return {slot,from,...history,stops:[
+  return {slot,from,...history,project,stops:[
     ...(joining ? [{mode:'together',location,at:0}] : []),
     firstChoice,secondChoice
   ]};
@@ -398,7 +466,12 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue }={}) {
   }
   if(voice?.idea && voice?.title) life.idea={type:voice.idea,title:voice.title,design:voice.design,at:slot};
   if(voice?.impulse && lifeImpulses.includes(voice.impulse)) life.impulse={action:voice.impulse,at:slot};
-  if(voice?.thought && !feel && !['garden','make','talkDog'].includes(action)) thought=voice.thought;
+  if(free?.pursuit && action===free.action) {
+    thought=free.thought;
+    life.pursuits=[{...free.pursuit,result:thought,where,at:slot},...(life.pursuits ?? [])].slice(0,8);
+    state.experience.pursuit=free.pursuit;
+  }
+  if(voice?.thought && !free?.pursuit && !feel && !['garden','make','talkDog'].includes(action)) thought=voice.thought;
   if(visitor!=null && visitor!==life.encounter?.minute) {
     life.encounter={minute:visitor,at:slot,text:roll(slot,231)>.5
       ? 'I saw you around the ward earlier. Nice having someone else here.'
@@ -445,5 +518,5 @@ export function publicLife(life) {
     habits:Object.entries(life.habits ?? {}).map(([id,habit])=>({id,...habit,at:stamp(habit.at)})).sort((a,b)=>b.at.localeCompare(a.at)),
     encounter:life.encounter ? {text:life.encounter.text,at:stamp(life.encounter.at)} : null,
     garden:life.garden, dog:life.dog, asides:life.asides ?? [], favorite:life.favorite,
-    opinions:(life.opinions ?? []).slice(0,4)};
+    pursuits:(life.pursuits ?? []).slice(0,4), opinions:(life.opinions ?? []).slice(0,4)};
 }

@@ -26,12 +26,18 @@ export function currentActivity({ resident, age, place, reading, liveDrawing, do
       rocky = { ...rocky, label: 'Taking a breather', icon: 'rest' };
     } else {
       const title = experience?.drawing?.topic ?? experience?.composing?.title ?? experience?.project?.title;
-      rocky.detail = title ?? (experience?.activity !== rocky.label ? experience?.activity : null);
+      if (experience?.pursuit) {
+        rocky.label = experience.pursuit.title;
+        rocky.detail = experience.pursuit.reason;
+        rocky.source = experience.pursuit.url;
+        rocky.sourceName = experience.pursuit.subject;
+      } else rocky.detail = title ?? (experience?.activity !== rocky.label ? experience?.activity : null);
     }
   }
 
   const ricky = rickyStatus(resident, { bedtime, age, dogMode: dog?.mode,
     rowing: onWater && dog?.mode === 'together', showNeeds: false });
   ricky.place = resting ? 'His kennel' : dog?.mode === 'together' ? place : placeOf(dog?.location)?.name;
+  if (dog?.activity && !resting) ricky.label = dog.activity;
   return { rocky, ricky };
 }

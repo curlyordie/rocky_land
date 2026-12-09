@@ -238,7 +238,7 @@ export async function runTick(env, timestamp) {
     life.traits = lessonRun.traits;
     life.learnNudges = lessonRun.nudges;
     life.lastLearn = tick.slot;
-    life.lesson = {topic:pick.label,title:pick.title,summary:lesson.summary,question:pick.question,next:lesson.next,url:source.url,kind:pick.kind,depth:topic.depth,at:tick.slot};
+    life.lesson = {area:pick.area,topic:pick.label,title:pick.title,summary:lesson.summary,question:pick.question,next:lesson.next,url:source.url,kind:pick.kind,depth:topic.depth,at:tick.slot};
     life.mood = {kind:'Curious',strength:lesson.confidence>.6 ? 44 : 34,reason:`${pick.question} ${lesson.summary}`.slice(0,240),source:source.url,at:tick.slot};
     if (source.url && (topic.depth>=2 || !life.favorite)) life.favorite = {title:pick.title,url:source.url};
     if (selectable.includes(pick.area)) resident.interests[pick.area] = Math.min(30,(resident.interests[pick.area] ?? 0)+1);

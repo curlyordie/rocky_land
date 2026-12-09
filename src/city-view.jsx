@@ -345,7 +345,10 @@ export function CityView({ snapshot, status, initialPage=null }) {
     : drawingVisit && !liveDrawing ? 'Finished drawing at the Chalk Wall.' : visit);
   // What the bubbles show comes straight from the simulation's state and where they physically are. Nothing here is a control.
   const rockyNow=useMemo(()=>rockyStatus(residentState,{walking,bedtime,rowing}),[residentState,walking,bedtime,rowing]);
-  const rickyNow=useMemo(()=>rickyStatus(residentState,{bedtime,age,rowing:rowing && dogNow?.mode==='together',dogMode:dogNow?.mode}),[residentState,bedtime,age,rowing,dogNow?.mode]);
+  const rickyNow=useMemo(()=>{
+    const status=rickyStatus(residentState,{bedtime,age,rowing:rowing && dogNow?.mode==='together',dogMode:dogNow?.mode});
+    return status?.kind==='activity' && bedtime==='awake' && dogNow?.activity ? {...status,label:dogNow.activity} : status;
+  },[residentState,bedtime,age,rowing,dogNow?.mode,dogNow?.activity]);
   const prompt=near==='exit' ? 'Return to the street' : near==='lake' ? 'Watch the rowboat' : near ? `Enter ${placeOf(near)?.name}` : null;
 
   return <section className={`game-view${room ? ' game-interior' : ''}`} aria-label="Playable city">

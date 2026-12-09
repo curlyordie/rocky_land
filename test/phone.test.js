@@ -3,7 +3,7 @@ import { after, before, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { Miniflare } from 'miniflare';
 import { beginning, remember, planResident } from '../worker/resident.js';
-import { composeChat, lifeState, liveVisit } from '../worker/life.js';
+import { chooseFreeLife, composeChat, lifeState, liveVisit } from '../worker/life.js';
 import { recentRickyChats, rickyChatStep } from '../worker/ricky-chat.js';
 import { pressingNeeds, rickyStatus, rockyStatus } from '../src/status.js';
 import { currentActivity } from '../src/current-activity.js';
@@ -133,4 +133,43 @@ test('ambient chats still happen when Ricky is off on his own stops', async () =
     if (await rickyChatStep(DB, { slot, resident, action: 'study', location: 'relay' })) made++;
   }
   assert.ok(made >= 1, 'chats are not blocked just because Ricky has no together stop');
+});
+
+test('Rocky can act on a saved opinion and remember how it turned out', () => {
+  const opinion = { at: 9000, interest: 'music', stance: 'try', title: 'Live recordings',
+    text: 'A clean recording can hide half the work.', url: 'https://en.wikipedia.org/wiki/Live_recording' };
+  let chosen;
+  for (let slot = 9001; slot < 9040; slot++) {
+    const state = rested(slot);
+    state.life.opinions = [opinion];
+    const free = chooseFreeLife(state);
+    if (free?.pursuit) { chosen = { state, free }; break; }
+  }
+  assert.ok(chosen);
+  const { state, free } = chosen;
+  liveVisit({ ...free, state, free }, null);
+  assert.equal(state.experience.pursuit.subject, opinion.title);
+  assert.equal(lifeState(state, state.slot+1).pursuits[0].result, free.thought);
+});
+
+test('Ricky resumes his own project after sleep and records his conclusion', () => {
+  let state;
+  const stages = [];
+  let restedMidProject = false;
+  for (let slot=9500; slot<9560; slot++) {
+    state = { ...rested(slot), life: lifeState(state, slot) };
+    const action = !restedMidProject && state.life.dog?.stops.some(stop => stop.projectId) ? 'sleep' : 'quiet';
+    liveVisit({ state, action, activity: action, location: action==='sleep' ? 'home' : 'garden' }, null);
+    if (action==='sleep') {
+      restedMidProject = true;
+      assert.ok(state.life.dog.project);
+      assert.equal(state.life.dog.stops[0].mode, 'sleep');
+    }
+    const stop = state.life.dog.stops.find(item => item.projectId);
+    if (stop) stages.push(stop.stage);
+    if (state.life.dog.completed.length) break;
+  }
+  assert.ok(restedMidProject);
+  assert.deepEqual(stages, [0, 1]);
+  assert.ok(state.life.dog.completed[0].result.startsWith('I'));
 });

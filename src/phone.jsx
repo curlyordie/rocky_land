@@ -131,11 +131,18 @@ function ThoughtsPage({ state, reading, thought }) {
       <p>{reading.item.title ?? reading.item.source?.split(' · ')[0]}</p>
       {reading.item.url && <a href={reading.item.url} target="_blank" rel="noopener noreferrer">{reading.item.fixture ? 'Library note' : reading.item.provider ?? 'Source'} <ArrowUpRight size={12}/></a>}
     </section>}
-    {life?.opinions?.length>0 && life.opinions[0].text!==now.text && <section className="thought-card soft">
+    {life?.opinions?.length>0 && life.opinions[0].text!==now?.text && <section className="thought-card soft">
       <span className="thought-where">What stuck with him</span>
       <p>{life.opinions[0].text}</p>
       <a href={life.opinions[0].url} target="_blank" rel="noopener noreferrer">{life.opinions[0].title} <ArrowUpRight size={12}/></a>
     </section>}
+    {life?.pursuits?.map(item => <section className="thought-card soft" key={item.at}>
+      <span className="thought-where">{item.where}</span>
+      <h3>{item.title}</h3>
+      <blockquote>{item.result}</blockquote>
+      <p>{item.reason}</p>
+      {item.url && <a href={item.url} target="_blank" rel="noopener noreferrer">{item.subject} <ArrowUpRight size={12}/></a>}
+    </section>)}
     {life?.encounter && <section className="thought-card soft"><span className="thought-where">A familiar face</span><p>{life.encounter.text}</p></section>}
     {life?.favorite && <section className="thought-card soft"><span className="thought-where">Can’t stop thinking about</span><p>{life.favorite.title}</p></section>}
     {life?.traits && <section className="thought-card soft">
@@ -145,7 +152,7 @@ function ThoughtsPage({ state, reading, thought }) {
   </div>;
 }
 
-function RickyPage({ chats, fallback, learned, status }) {
+function RickyPage({ chats, fallback, dog, status }) {
   const items = chats?.length ? chats : fallback ? [{ id: 'now', at: fallback.at, place: fallback.where, lines: [
     { who: 'rocky', text: fallback.rocky }, { who: 'ricky', text: fallback.ricky }, ...(fallback.after ? [{ who: 'rocky', text: fallback.after }] : [])] }] : [];
   const day = value => {
@@ -159,8 +166,14 @@ function RickyPage({ chats, fallback, learned, status }) {
     <section className="thought-card soft">
       <span className="thought-where">Right now</span><p>{status?.label ?? 'Getting started'}</p>
     </section>
-    {!!learned?.length && <section className="thought-card soft">
-      <span className="thought-where">What Ricky found</span><p>{learned.at(-1).text}</p>
+    {dog?.project && <section className="thought-card soft">
+      <span className="thought-where">What Ricky wants to find out</span><p>{dog.project.title}</p>
+    </section>}
+    {dog?.completed?.slice(0,3).map(item => <section className="thought-card soft" key={item.at}>
+      <span className="thought-where">{item.title}</span><blockquote>{item.result}</blockquote>
+    </section>)}
+    {dog?.learned?.length > 0 && !dog?.completed?.length && <section className="thought-card soft">
+      <span className="thought-where">What Ricky found</span><p>{dog.learned.at(-1).text}</p>
     </section>}
     {items.map(chat => {
       const heading = day(chat.at);
@@ -222,7 +235,7 @@ export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rick
       case 'learning': return <LearningView/>;
       case 'interests': return <InterestsView section="interests" habits={state?.life?.habits}/>;
       case 'hobbies': return <InterestsView section="hobbies" habits={state?.life?.habits}/>;
-      case 'ricky': return <RickyPage chats={snapshot?.rickyChats} fallback={state?.life?.exchange} learned={state?.life?.dog?.learned} status={rickyNow}/>;
+      case 'ricky': return <RickyPage chats={snapshot?.rickyChats} fallback={state?.life?.exchange} dog={state?.life?.dog} status={rickyNow}/>;
       case 'studio': return <StudioView projects={snapshot?.workshop}/>;
       case 'city': return <CityPlanView/>;
       case 'journal': return <JournalView snapshot={snapshot} status={status}/>;
