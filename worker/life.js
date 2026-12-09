@@ -578,8 +578,8 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue, cafeExchang
   if(voice?.thought && !free?.pursuit && !free?.craft && !state.experience.sailing && !feel && !['garden','make','talkDog'].includes(action)) thought=voice.thought;
   const foundCafe=discoverCafeChat(life,{action,location,slot},roll);
   const noticedFlyer=noticeCafeFlyer(life,{action,location,slot},roll);
-  if (foundCafe) thought='There was a chat room open on one of the café screens. Looked like a few people actually use it.';
-  else if (noticedFlyer) thought='Someone put up a RockBook flyer outside Relay. Wonder who actually hangs around on there.';
+  if (foundCafe && !feel) thought='There was a chat room open on one of the café screens. Looked like a few people actually use it.';
+  else if (noticedFlyer && !feel) thought='Someone put up a RockBook flyer outside Relay. Wonder who actually hangs around on there.';
   if (action==='cafeChat') recordCafeChat(life,cafeExchange);
   const wishThought=updateWish(life,plan,slot,life.lesson?.at===slot ? life.lesson : null,roll,cafeExchange);
   if(wishThought) thought=wishThought;
