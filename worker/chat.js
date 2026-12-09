@@ -498,6 +498,11 @@ export async function answerChat(request, env) {
   if (asksName.test(question)) return personalReply('Rocky. Easy enough to remember.');
   if (asksAboutFlyer.test(question)) return personalReply(cafeReply(info.resident));
   if (/^(?:that(?:[’']s| is) a (?:nice|good) name|i like (?:that|your) name)/i.test(question)) return personalReply('Cheers. Fits me well enough.');
+  if (/\b(?:wish(?:list|book)|notebook|inside the cover|your desk)\b/i.test(question) && /\b(?:note|read|notice|cover|left)\b/i.test(question)) {
+    const list=info.resident?.life?.wishlist;
+    if (list?.noteReadAt!=null) return personalReply('I read Euan’s note. If there’s something I want help adding to the ward, I can leave a sketch and say what I found out.');
+    if (list) return personalReply('I’ve found the notebook. I haven’t read the note in the cover yet.');
+  }
   const intentions=steerIntents(question);
   if(autonomy && intentions.length) return {reply:'I’ll keep that in mind. I make my own plans, though.',source:null,mode:'notebook'};
   const plainSteer = intentions;

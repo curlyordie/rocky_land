@@ -153,6 +153,11 @@ function ThoughtsPage({ state, reading, thought }) {
       <p>{item.reason}</p>
       {item.url && <a href={item.url} target="_blank" rel="noopener noreferrer">{item.subject} <ArrowUpRight size={12}/></a>}
     </section>)}
+    {(Number.isFinite(life?.rockBookSeenAt) || Number.isFinite(life?.wishlist?.noteReadAt)) && <section className="thought-card soft">
+      <span className="thought-where">Things Rocky noticed</span>
+      {Number.isFinite(life.rockBookSeenAt) && <p>RockBook flyer outside Relay Net Café · {agoText(new Date(life.rockBookSeenAt*600000).toISOString())}</p>}
+      {Number.isFinite(life.wishlist?.noteReadAt) && <p>Euan’s note inside the Wishbook · {agoText(new Date(life.wishlist.noteReadAt*600000).toISOString())}</p>}
+    </section>}
     {life?.encounter && <section className="thought-card soft"><span className="thought-where">A familiar face</span><p>{life.encounter.text}</p></section>}
     {life?.favorite && <section className="thought-card soft"><span className="thought-where">Can’t stop thinking about</span><p>{life.favorite.title}</p></section>}
     {life?.traits && <section className="thought-card soft">

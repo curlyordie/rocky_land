@@ -25,12 +25,12 @@ export const cafeFlyerVisit={
   thought:'I stopped out front for a minute. The street was quieter than usual.'
 };
 export function cafeFlyerWeight(life,slot) {
-  return !life.cafeChat && slot-(life.rockBookSeenAt ?? -Infinity)>=flyerMemorySlots ? .55 : 0;
+  return !life.cafeChat && slot-(life.rockBookSeenAt ?? -Infinity)>=flyerMemorySlots ? 1.05 : 0;
 }
 export function noticeCafeFlyer(life,{action,location,slot},roll) {
   if (location!=='relay' || !cafeFlyerWeight(life,slot)) return false;
   if (action!=='cafeFlyer' && !ordinaryCafeActions.includes(action)) return false;
-  if (roll(slot,702)>=(action==='cafeFlyer' ? .60 : .25)) return false;
+  if (roll(slot,702)>=(action==='cafeFlyer' ? .80 : .44)) return false;
   life.rockBookSeenAt=slot;
   return true;
 }

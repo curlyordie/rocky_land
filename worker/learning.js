@@ -78,7 +78,9 @@ export async function planLearning(db, { slot, previous, profile, life, question
     hobbies: (profile?.hobbies ?? []).filter(item => item.status === 'active').map(item => item.id),
     interests: (profile?.interests ?? []).map(item => ({ id: item.id, label: item.label, score: item.score }))
   });
-  const location = question ? 'relay' : learnSpot(pick, slot);
+  // A familiar flyer may make the café an appealing place to read his own question.
+  const hasClue=slot-(life?.rockBookSeenAt ?? -Infinity)<144 && !life?.cafeChat;
+  const location = question || (hasClue && slot%5===2) ? 'relay' : learnSpot(pick, slot);
   return { pick, location, activity: activityFor(pick), inputs };
 }
 

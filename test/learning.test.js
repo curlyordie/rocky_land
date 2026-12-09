@@ -253,3 +253,20 @@ test('with live AI a lesson is one small call on the shared ledger, settled to w
   const profile = await learningProfile(DB, now);
   assert.equal(profile.stats.aiToday, 1);
 });
+
+test('an overdue question and unread cover note compete with repeated outings',()=>{
+  const slot=60000;
+  const life=lifeState(null,slot);
+  life.lastLearn=slot-9;
+  assert.ok(learnWeight(life,slot+18)>learnWeight(life,slot));
+  assert.equal(learnWeight({...life,lastLearn:slot-1},slot),0);
+  const picked=new Set();
+  for(let offset=0;offset<180;offset++) {
+    const state={...beginning,slot:slot+offset,life:{...life,free:['walkDog','quiet','lookout'],
+      wishlist:{active:null,sketches:[],archive:[]}}};
+    picked.add(chooseFreeLife(state)?.action);
+  }
+  assert.ok(picked.has('wishDesk'));
+  assert.ok(picked.has('study'));
+  assert.ok(picked.has('walkDog'),'a walk is still a choice');
+});

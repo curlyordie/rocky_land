@@ -122,8 +122,11 @@ const lookout = option('lookout','lookout','nature','Sitting at the lookout','I 
 const draw = option('draw','wall','art','Drawing at Rocky’s Chalk Wall','I could see the composition better once I started moving the chalk.');
 // A learning session: he picks the question and the place himself once the tick knows his notebook (worker/learning.js).
 const learn = {...option('study','university','science','Learning something new','I had a question I wanted answered.'),learn:true};
-export const learnWeight = (life, slot) => slot-(life.lastLearn ?? -Infinity)<3 ? 0 :
-  3.2+life.traits.curiosity/45+(life.lesson?.next ? .6 : 0)+(life.mood.kind==='Curious' ? .5 : 0);
+export const learnWeight = (life, slot) => {
+  const gap=slot-(life.lastLearn ?? -Infinity);
+  return gap<3 ? 0 : 4.4+life.traits.curiosity/38+Math.min(3,Math.max(0,gap-6)*.23)+
+    (life.lesson?.next ? .75 : 0)+(life.mood.kind==='Curious' ? .65 : 0);
+};
 
 const pursuits = {
   history: ['lookout','lookout','Looking for the ward’s older corners','The skyline makes the whole place look like it went up at once. From the bench I can pick out which bits the newer streets had to bend around.'],
@@ -166,7 +169,11 @@ export function chooseFreeLife(state, profile, built=[]) {
     ...(life.wishlist?.archive ?? []).filter(item=>item.status==='declined')].filter(Boolean);
   const houses=[...cottagePlaces,...built];
   const room=pick(houses,slot,751);
+  const onRepeat=last.slice(0,3).filter(key=>['quiet','lookout','walkDog'].includes(key)).length>=2;
+  const wandering=onRepeat ? .42 : 1;
   const candidates=[
+    [option('wishDesk','home','places','Looking through the notebook','I wondered what was on the inside cover.'),
+      life.wishlist && life.wishlist.noteReadAt==null ? 1.7 : 0],
     ...wishOptions(life,slot,roll,crafts),
     [option('quiet',room.id,'places',`Looking around ${room.name}`,'I wanted to see what it was like inside.'),.62],
     [null, last.slice(0,2).includes('study') ? 0 : 1.4+life.traits.curiosity/100],
@@ -176,13 +183,13 @@ export function chooseFreeLife(state, profile, built=[]) {
       life.dog?.familiarity?.playpark ? .7 : 0],
     [cafeChatVisit,cafeChatWeight(life,slot)],
     [cafeFlyerVisit,cafeFlyerWeight(life,slot)],
-    [quiet, mood==='Sad' ? 5 : mood==='Uneasy' ? 4 : 1.1],
+    [quiet, (mood==='Sad' ? 3.1 : mood==='Uneasy' ? 2.6 : 1.1)*wandering],
     [together, (mood==='Sad' ? 4 : 1+life.traits.empathy/50) + Math.min(.4,(life.bond?.talks ?? 0)*.05)],
     [draw, 1.1+life.traits.creativity/80],
     // The bench on the hill: best around sunset, and where he goes when something is weighing on him.
-    [lookout, (mood==='Sad' || mood==='Uneasy' ? 2.6 : mood==='Settled' ? 1.2 : .7)*(sunsetHour(slot) ? 2.4 : 1)*(state.energy<30 ? .4 : 1)],
+    [lookout, wandering*(mood==='Sad' || mood==='Uneasy' ? 2.6 : mood==='Settled' ? 1.2 : .7)*(sunsetHour(slot) ? 2.4 : 1)*(state.energy<30 ? .4 : 1)],
     [gardening, (mood==='Happy' || mood==='Motivated' ? 2.7 : 1.1+life.traits.outdoors/100)+stewardship],
-    [option('walkDog','garden','nature',`Taking ${pet.name} out for a walk`,'We followed the long path past the water.'), 1+life.traits.outdoors/50],
+    [option('walkDog','garden','nature',`Taking ${pet.name} out for a walk`,'We followed the long path past the water.'), (1+life.traits.outdoors/50)*wandering],
     [journal, life.lastDiary==null ? 3.5 : slot-life.lastDiary>=18 ? 3 : .4],
     [option('row','lake','nature','Rowing on Mercury Lake','Two strokes and the shore went quiet. I stayed out a bit.'), slot-(state.lastRow ?? 0)>12 && state.energy>45 ? (mood==='Happy' ? 3 : 1.2) : 0],
     [option('compose','pub','music','Working out a melody','A few notes came to me on the way here. I wanted to see if they went anywhere.'),
@@ -571,8 +578,8 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue, cafeExchang
   if(voice?.thought && !free?.pursuit && !free?.craft && !state.experience.sailing && !feel && !['garden','make','talkDog'].includes(action)) thought=voice.thought;
   const foundCafe=discoverCafeChat(life,{action,location,slot},roll);
   const noticedFlyer=noticeCafeFlyer(life,{action,location,slot},roll);
-  if (foundCafe && !feel) thought='There was a chat room open on one of the café screens. Looked like a few people actually use it.';
-  else if (noticedFlyer && !feel) thought='Someone put up a RockBook flyer outside Relay. Wonder who actually hangs around on there.';
+  if (foundCafe) thought='There was a chat room open on one of the café screens. Looked like a few people actually use it.';
+  else if (noticedFlyer) thought='Someone put up a RockBook flyer outside Relay. Wonder who actually hangs around on there.';
   if (action==='cafeChat') recordCafeChat(life,cafeExchange);
   const wishThought=updateWish(life,plan,slot,life.lesson?.at===slot ? life.lesson : null,roll,cafeExchange);
   if(wishThought) thought=wishThought;
