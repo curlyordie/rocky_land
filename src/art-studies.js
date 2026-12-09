@@ -46,10 +46,49 @@ export const artStyles = {
       ['Divisionism','Divisionism','How does separating colors change a reflected light?','Divisionism places separate touches of color next to one another rather than mixing all of them on the palette.'],
       ['Simultaneous contrast','Contrast_effect','How does the color next to a mark change the color I see?','In simultaneous contrast, the appearance of a color can change in relation to surrounding colors.']
     ]
+  },
+  charcoal: {
+    name:'Charcoal', slug:'Charcoal_(art)',
+    question:'What can I show with only charcoal and the paper underneath?',
+    note:'Charcoal can make broad rubbed shadows, fine lines and marks lifted with an eraser.',
+    exercise:'Leave the paper bare where the light hits. Let hatching carry the edges inside the shadow.',
+    reflection:'The marks look heavier where they bunch up. I stopped trying to draw every edge.',
+    nextExercise:'Let the shadow break up where it meets the paper.',
+    revision:'I can take out a few lines and still see the shape.',
+    leads:[['Hatching','Hatching','How do overlapping marks build tone?','Closely spaced lines create a darker area than widely spaced ones.']]
+  },
+  watercolor: {
+    name:'Watercolor wash', slug:'Watercolor_painting',
+    question:'How does light show through a wash of pigment?',
+    note:'Watercolor often relies on transparent washes and on the unpainted paper for light areas.',
+    exercise:'Use broad pale washes and keep islands of paper untouched.',
+    reflection:'The pale edge reads better where I left the paper showing.',
+    nextExercise:'Build a second wash over part of the first.',
+    revision:'I let one edge bleed farther and left the other sharp.',
+    leads:[['Wash','Wash_(visual_arts)','How thin can the pigment be before the shape disappears?','A wash uses diluted pigment to lay in a broad area of tone.']]
+  },
+  impasto: {
+    name:'Oil impasto', slug:'Impasto',
+    question:'How can a thick brush mark describe form without an outline?',
+    note:'Impasto leaves paint thick enough that the marks of a brush or palette knife remain visible.',
+    exercise:'Build the scene from broad dragged marks. Reserve thick, bright ridges for the lit surface.',
+    reflection:'The brush direction did more work than the outline.',
+    nextExercise:'Turn the brush with the surface and compare the light.',
+    revision:'The light catches where the short strokes cut against the long ones.',
+    leads:[['Palette knife','Palette_knife','What kind of edge can a knife leave in paint?','Artists use a palette knife to mix or apply thick paint.']]
   }
+
 };
 
 export function artStudyFor(motif) {
-  const match=/^(?:study|painting)-(ukiyo|bauhaus|chiaroscuro|pointillism)-(\d+)$/.exec(motif ?? '');
-  return match ? {style:artStyles[match[1]].name, revision:Number(match[2])} : null;
+  const match=/^(?:study|painting)-([a-z]+)-(\d+)$/.exec(motif ?? '');
+  return match && Object.hasOwn(artStyles,match[1]) ? {style:artStyles[match[1]].name, revision:Number(match[2])} : null;
+}
+
+export function techniqueFromTitle(title) {
+  const text=String(title ?? '').toLowerCase();
+  const terms={ukiyo:/ukiyo.e|color woodcut/,bauhaus:/bauhaus/,chiaroscuro:/chiaroscuro|tenebrism/,
+    pointillism:/pointillism|divisionism/,charcoal:/charcoal.*(?:art|drawing)/,
+    watercolor:/watercolou?r/,impasto:/impasto/};
+  return Object.keys(terms).find(key=>terms[key].test(text));
 }

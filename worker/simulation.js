@@ -3,7 +3,7 @@ import { cafeConversation } from './cafe-chat.js';
 import { lifeImpulses, liveVisit, usesAutonomy } from './life.js';
 import { makeProject, formats as workshopFormats } from './workshop.js';
 import { presenceSince } from './presence.js';
-import { artStyles } from '../src/art-studies.js';
+import { artStyles, techniqueFromTitle } from '../src/art-studies.js';
 import { isNight, landmarks, lessonAt, rocky } from '../src/world-config.js';
 import { artifactFor } from './artifacts.js';
 import { operator } from './operator.js';
@@ -242,6 +242,8 @@ export async function runTick(env, timestamp) {
   if (lessonRun) {
     const { pick, lesson, source, topic } = lessonRun;
     const life = resident.life;
+    const technique=source.url && (techniqueFromTitle(source.title) ?? techniqueFromTitle(pick.title));
+    if (technique && !resident.art[technique]) resident.art={...resident.art,[technique]:{source:source.url,practices:0}};
     life.traits = lessonRun.traits;
     life.learnNudges = lessonRun.nudges;
     life.lastLearn = tick.slot;

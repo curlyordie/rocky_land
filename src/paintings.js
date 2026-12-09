@@ -1,3 +1,4 @@
+import { renderMedium } from './paint-media.js';
 // Shapes and marks share the Chalk Wall's coordinates so a painting can be replayed and saved as a PNG.
 const palettes = { dusk:11, ember:18, reed:25, violet:32, silver:39 };
 const [ink,shadow,middle,mist,warm,light,cool]=[0,1,2,3,4,5,6];
@@ -215,12 +216,9 @@ export function paintComposition({scene,subject,palette,framing,style,revision,s
     oval:(c,a,b,rx,ry,points)=>fill(c,place(ellipse(a,b,rx,ry,points))),
     rand
   };
-  if(style==='chiaroscuro') {
-    fill(ink,[[0,39],[x-19,44],[x-30,53],[x-24,64],[0,64]]);
-    fill(ink,[[100,37],[x+26,46],[x+35,52],[x+25,64],[100,64]]);
-  }
+  const foreground=strokes.length;
   subjects[subject]?.(detail);
-  for(const {color,points} of marks) fill(paintInks.indexOf(color),points);
+
   if(style==='ukiyo') {
     const edge=side>0 ? 0 : 100;
     for(let i=0;i<9;i++) {
@@ -241,5 +239,7 @@ export function paintComposition({scene,subject,palette,framing,style,revision,s
     const weight=style==='pointillism' ? .3+(b/64)*(.32+Math.min(revision,4)*.06) : .2;
     line(colour,weight,[[a,b],[a+(style==='pointillism' ? .03 : rand()*1.3),b+.04]]);
   }
-  return strokes;
+  const rendered=renderMedium(style,strokes,{rand,start,x,y,side,horizon,sun,foreground});
+  const signature=marks.map(({color,points})=>({c:start+paintInks.indexOf(color),w:0,p:points,f:true}));
+  return [...rendered.slice(0,140-signature.length),...signature];
 }

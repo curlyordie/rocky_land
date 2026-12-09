@@ -393,9 +393,9 @@ export function CityView({ snapshot, status, initialPage=null }) {
       {plaque && !room && <Plaque place={placeOf(plaque)}/>}
       {nearWall && !room && <WallCard drawing={drawings[0]} live={liveDrawing && drawings[0]?.slot===world?.slot} onOpen={()=>setGalleryOpen(true)}/>}
       {(prompt || canTalk || nearDog) && <div className="nearby-actions">
-        {canTalk && <button className="interact-prompt" type="button" onClick={()=>scene.current?.talk()}><kbd>E</kbd><MessageSquare size={17}/>Talk to Rocky here</button>}
+        {canTalk && <button className="interact-prompt" type="button" onClick={()=>scene.current?.talk()}>{!prompt && <kbd>E</kbd>}<MessageSquare size={17}/>Talk to Rocky here</button>}
         {prompt && <button className="interact-prompt" type="button" onClick={()=>scene.current?.enterNearest()}>
-          {!canTalk && <kbd>E</kbd>}{near==='lake' ? <Waves size={16}/> : <DoorOpen size={16}/>}{prompt}
+          <kbd>E</kbd>{near==='lake' ? <Waves size={16}/> : <DoorOpen size={16}/>}{prompt}
         </button>}
         {nearDog && <div className="dog-actions" role="group" aria-label={`Play with ${pet.name}`}>
           <button className="interact-prompt" type="button" onClick={()=>scene.current?.dog('pet')}><kbd>F</kbd><HandHeart size={16}/>Pet {pet.name}</button>

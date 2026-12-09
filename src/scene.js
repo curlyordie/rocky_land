@@ -1056,10 +1056,10 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
 
   function enter(id) {
     if(activeRoom || !placeOf(id) || placeOf(id).enter===false) return;
+    if(!rooms.has(id)) rooms.set(id,art.room(placeOf(id)));
     activeRoom=id;
     outdoorPosition=point(visitor.group);
     outdoorYaw=yaw;
-    if(!rooms.has(id)) rooms.set(id,art.room(placeOf(id)));
     scene=rooms.get(id);
     if(scene.userData.cafeChannel) scene.userData.cafeChannel.visible=!!residentState?.life?.cafeChat;
     if(scene.userData.wishlist) scene.userData.wishlist.visible=!!residentState?.life?.wishlist;
@@ -1109,10 +1109,10 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     element.focus({preventScroll:true});
   }
   function interact() {
-    if(canTalk) talk();
-    else if(near==='exit') exit();
+    if(near==='exit') exit();
     else if(near==='lake') watchBoat();
     else if(near) enter(near);
+    else if(canTalk) talk();
   }
   function clear() {
     input.clear();

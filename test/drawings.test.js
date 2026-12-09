@@ -1,3 +1,5 @@
+import { paintComposition } from '../src/paintings.js';
+import { artStyles } from '../src/art-studies.js';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
@@ -9,7 +11,7 @@ import { chooseSubject, drawingStatements, ensureDrawings, listDrawings, makeDra
 import { GALLERY_LIMIT, validStrokes, strokesToSvg } from '../src/drawings.js';
 import { makePainting, validPaintingBrief } from '../worker/paintings.js';
 import { lifeState } from '../worker/life.js';
-import { isPng } from '../src/png.js';
+import { isPng, strokesToPng } from '../src/png.js';
 import { landmarks } from '../src/world-config.js';
 
 const runtime = new Miniflare({
@@ -198,4 +200,16 @@ test('an autonomous draw visit saves an AI-authored painting and renders it thro
   const studio=await (await worker.fetch(new Request('https://x.test/api/rocky/gallery'),env)).json();
   assert.equal(studio.drawings[0].painting,true);
   assert.equal(studio.drawings[0].why,brief.intent);
+});
+
+test('the same composition changes its mark structure across studied media and each saves as PNG', async()=>{
+  const composition={scene:'lake',subject:'boat',palette:'violet',framing:'close',revision:1,seed:175};
+  const signatures=new Set();
+  for (const style of Object.keys(artStyles)) {
+    const marks=paintComposition({...composition,style});
+    assert.ok(validStrokes(marks),style);
+    assert.ok(isPng(await strokesToPng(marks)),style);
+    signatures.add(marks.map(mark=>mark.f ? 'fill' : mark.w>2 ? 'dab' : 'line').join(','));
+  }
+  assert.equal(signatures.size,Object.keys(artStyles).length);
 });

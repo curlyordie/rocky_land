@@ -107,6 +107,7 @@ export function makeArt({ storybook } = {}) {
     materials.set(Symbol(), m);
     const mesh = model(parent,plane,m,[x,y,z],[w,h,1]);
     mesh.rotation.y = rotation;
+    return mesh;
   }
   function groundTexture(kind) {
     const size=512;
