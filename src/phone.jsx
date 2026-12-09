@@ -1,3 +1,4 @@
+import { wishbookNote } from './wishbook-note.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpRight, BatteryMedium, Bone, BookOpen, Brain, Building2, ChevronLeft, Droplet, Frown, Heart, Lightbulb, Meh, MessageSquare, MessagesSquare,
@@ -194,6 +195,10 @@ function WishlistPage({ list }) {
   if (!list) return <p className="phone-empty">Nothing to show yet.</p>;
   const wish=list.active;
   return <div className="phone-page thoughts-page">
+    <details className="thought-card soft" open={!wish}>
+      <summary>Note inside the cover</summary>
+      {wishbookNote.map(line => <p key={line}>{line}</p>)}
+    </details>
     {wish ? <section className="thought-card">
       <span className="thought-where">{wishStatuses[wish.status]}</span>
       <h3>{wish.title}</h3>

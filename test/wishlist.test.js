@@ -58,3 +58,12 @@ test('only the owner can decide a ready proposal and retries cannot reverse it',
     assert.equal(await wishDecision(DB,100),'approve');
   } finally {await runtime.dispose();}
 });
+
+test('Rocky can notice the cover note in an already discovered notebook without creating a wish',()=>{
+  const life={wishlist:{discovered:98,active:null,sketches:[],archive:[]}};
+  assert.equal(updateWish(life,{location:'relay',action:'quiet'},100,null,roll),null);
+  assert.match(updateWish(life,{location:'home',action:'diary'},101,null,roll),/Euan left a note/);
+  assert.equal(life.wishlist.noteReadAt,101);
+  assert.equal(life.wishlist.active,null);
+  assert.equal(updateWish(life,{location:'home',action:'diary'},102,null,roll),null);
+});

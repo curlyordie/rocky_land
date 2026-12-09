@@ -1,3 +1,4 @@
+import { wishbookNote } from './wishbook-note.js';
 import { surfaceAt } from './world-map.js';
 import { fetchPark, gardenPlots } from './life-world.js';
 import * as THREE from 'three';
@@ -996,7 +997,27 @@ export function makeArt({ storybook } = {}) {
     const wishlist=new THREE.Group();
     block(wishlist,'#d2af80',2.26,.785,-1.76,.44,.021,.30);
     block(wishlist,'#e4cfab',2.26,.799,-1.76,.39,.014,.26);
-    block(wishlist,'#654654',2.24,.812,-1.73,.25,.011,.018).rotation.y=.3;
+    const note=Object.assign(document.createElement('canvas'),{width:512,height:384});
+    const pen=note.getContext('2d');
+    pen.fillStyle='#eee0bd'; pen.fillRect(0,0,512,384);
+    pen.fillStyle='#563d46'; pen.font='italic 22px cursive';
+    let lineY=39;
+    for (const paragraph of wishbookNote) {
+      let line='';
+      for (const word of paragraph.split(' ')) {
+        if (line && pen.measureText(line+' '+word).width>450) {
+          pen.fillText(line,28,lineY);
+          lineY+=26;
+          line='';
+        }
+        line+=(line ? ' ' : '')+word;
+      }
+      pen.fillText(line,28,lineY);
+      lineY+=34;
+    }
+    const paper=new THREE.MeshStandardMaterial({map:useTexture(note),roughness:.95});
+    materials.set(Symbol(),paper);
+    model(wishlist,plane,paper,[2.26,.809,-1.76],[.36,.245,1]).rotation.x=-Math.PI/2;
     wishlist.visible=false;
     scene.add(wishlist);
     scene.userData = { posters, window, wishlist };

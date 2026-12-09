@@ -51,19 +51,24 @@ export function wishOptions(life, slot, roll, crafts) {
 }
 
 export function updateWish(life, plan, slot, lesson, roll, cafeExchange) {
+  const atDesk=plan.location==='home' && ['diary','make','quiet','wishDesk'].includes(plan.action);
   if (!life.wishlist) {
-    if (plan.location!=='home' || !['diary','make','quiet'].includes(plan.action) || roll(slot,711)>=.55) return null;
+    if (!atDesk || roll(slot,711)>=.55) return null;
     life.wishlist={discovered:slot,lastNote:null,active:null,sketches:[],archive:[]};
-    return 'I found enough room on the desk for a page of things I might want around here.';
   }
   const list=life.wishlist;
+  let noteThought=null;
+  if (atDesk && list.noteReadAt==null) {
+    list.noteReadAt=slot;
+    noteThought='Euan left a note in the cover. I can leave him a rough sketch and tell him what I found out, if I have an idea I want help with.';
+  }
   const active=list.active;
   const step=plan.free?.wish;
   if (active?.status==='building' && life.ward?.lake?.wishId===active.id && life.ward.lake.stage===3) {
     list.archive=[{...active,status:'added',touched:slot},...list.archive].slice(0,8);
     list.active=null;
   }
-  if (!step) return null;
+  if (!step) return noteThought;
   if (step.kind==='sketch') {
     const craft=step.craft;
     const [title,,question]=ideas[craft.kind];

@@ -1,3 +1,4 @@
+import { wishbookNote } from '../src/wishbook-note.js';
 import { learningPolicy } from './learning-core.js';
 import { usesAutonomy } from './life.js';
 import { noticeVisitor } from './presence.js';
@@ -407,6 +408,9 @@ function factsFor(info, question, { self, note, steering }) {
   if (!self && dive) {
     const words = dive.topic.toLowerCase().match(/[a-z0-9]{4,}/g) ?? [];
     if (words.some(word => question.toLowerCase().includes(word))) lines.push(`You are deep-diving into "${dive.topic}" right now${dive.latest?.length ? '; latest finds: ' + dive.latest.join('; ').slice(0, 120) : ''}.`);
+  }
+  if (info.resident?.life?.wishlist?.noteReadAt!=null && /\b(wish(?:list|book|es)?|notebook|sketch)\b/i.test(question)) {
+    lines.push('Note you read inside the wishbook: '+wishbookNote.join(' '));
   }
   if (note && info.recalled) lines.push('From your reading (' + info.recalled.source + '): ' + info.recalled.observation.slice(0, 200));
   if(note && info.learning && info.recalled?.session?.view) lines.push('What you made of it: '+info.recalled.session.view.slice(0,150));
