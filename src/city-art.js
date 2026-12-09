@@ -733,9 +733,89 @@ export function makeArt({ storybook } = {}) {
     (parent.userData.set ?? parent).add(mesh);
     return mesh;
   }
-  const landKit = { model, block, sign, glow, glowBatch, material, customGeo, useTexture, gable, props,
+  const landKit = { releaseTerrain(mesh) {
+    mesh.geometry.dispose(); geometries.delete(mesh.geometry);
+    mesh.material.dispose();
+    for (const [key,value] of materials) if (value===mesh.material) materials.delete(key);
+  }, model, block, sign, glow, glowBatch, material, customGeo, useTexture, gable, props,
     own: m => { materials.set(Symbol(), m); return m; },
     surfaceTexture: kind => kind === 'asphalt' ? (roadTexture ??= groundTexture('asphalt')) : (tileTexture ??= groundTexture('paving')) };
+  function decorateWard(works, group) {
+    for (const item of works) {
+      const place=landmarks[item.target];
+      if (!place || place.outdoor) continue;
+      const [x,z]=place.center, [w,d,h]=place.size;
+      const side=place.front[1];
+      const front=z+side*(d/2+.16);
+      const decoration=new THREE.Group();
+      group.add(decoration);
+      if (item.kind==='architecture') {
+        block(decoration,item.color,x,h+.25,z,w*.91,.47,d*.78);
+        if (item.style==='gable') {
+          const roof=new THREE.Shape();
+          roof.moveTo(-w*.43,0); roof.lineTo(w*.43,0); roof.lineTo(0,1.25); roof.closePath();
+          model(decoration,customGeo(new THREE.ExtrudeGeometry(roof,{depth:d*.76,bevelEnabled:false})),
+            item.color,[x,h+.45,z-d*.38]);
+        } else if (item.style==='tower') block(decoration,item.color,x+w*.26,h+1,z,w*.26,1.5,d*.43);
+        else for (let i=0;i<3;i++) block(decoration,item.color,x,h+.52+i*.27,z,w*(.73-i*.16),.28,d*.6);
+      } else if (item.kind==='paint') {
+        const px=x+w*.37;
+        block(decoration,item.color,px,h*.48,front,w*.17,h*.60,.06);
+      } else if (item.kind==='banner') {
+        const px=x-w*.3;
+        block(decoration,'#484353',px,h*.81,front,1.55,.055,.055);
+        block(decoration,item.color,px,h*.81-.65,front,.98,1.25,.035);
+        block(decoration,'#fff0c5',px,h*.81-.61,front+side*.03,.43,.16,.028).rotation.z=.38;
+      } else if (item.kind==='graffiti') {
+        const px=x+w*.33, y=h*.48;
+        const canvas=Object.assign(document.createElement('canvas'),{width:512,height:288});
+        const g=canvas.getContext('2d');
+        g.translate(256,144);
+        g.rotate(-.13);
+        g.font='italic 900 76px system-ui';
+        g.textAlign='center';
+        g.textBaseline='middle';
+        g.lineWidth=9;
+        g.strokeStyle='#252033';
+        g.fillStyle=item.color;
+        const word=String(item.title).split(/\s+/).find(part=>part.length>3)?.slice(0,14).toUpperCase() ?? 'ROCKY';
+        for(const dy of [-68,71]) {
+          g.fillRect(-167,dy,330,8);
+          g.fillRect(-201,dy+15,85,7);
+        }
+        g.strokeText(word,0,4,460);
+        g.fillText(word,0,4,460);
+        const m=new THREE.MeshStandardMaterial({map:useTexture(canvas),roughness:1,alphaTest:.5,side:THREE.FrontSide});
+        materials.set(Symbol(),m);
+        model(decoration,plane,m,[px,y,front],[Math.min(2.3,w*.41),1.24,1]).rotation.y=side<0 ? Math.PI : 0;
+      }
+    }
+    v2?.restyle(group);
+  }
+
+  function sailingShip(color) {
+    const group = new THREE.Group();
+    const hull=rowboat();
+    hull.oars.forEach(oar=>oar.visible=false);
+    hull.group.scale.set(1.8,1.5,1.72);
+    group.add(hull.group);
+    const rig = new THREE.Group();
+    group.add(rig);
+    for (const [z,height,width] of [[.33,2.9,2.22],[-.92,2.18,1.58]]) {
+      block(rig,'#80543f',0,height/2,z,.10,height,.10);
+      block(rig,'#80543f',0,height-.36,z,width+.22,.07,.08);
+      const cloth=new THREE.Shape();
+      cloth.moveTo(-width/2,height-.41); cloth.lineTo(width/2,height-.41);
+      cloth.quadraticCurveTo(width*.52,height-1.25,width*.38,height-1.45);
+      cloth.quadraticCurveTo(0,height-1.24,-width*.4,height-1.47); cloth.closePath();
+      const m=new THREE.MeshStandardMaterial({color,side:THREE.DoubleSide,roughness:.91});
+      materials.set(Symbol(),m);
+      model(rig,customGeo(new THREE.ShapeGeometry(cloth)),m,[0,0,z+.05]);
+    }
+    block(rig,color,.27,2.82,.33,.52,.20,.028);
+    return {group,rig,oars:[]};
+  }
+
   function city() {
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#202738');
@@ -1175,7 +1255,7 @@ export function makeArt({ storybook } = {}) {
     return sprite;
   }
   return {
-    city, growCity, room, character, dog, dogBowl, dogTreat, reactionSprite, rowboat, garden, storybook: v2,
+    city, growCity, room, character, dog, dogBowl, dogTreat, reactionSprite, rowboat, garden, decorateWard, sailingShip, storybook: v2,
     dispose() {
       v2?.dispose();
       for (const m of materials.values()) m.dispose();

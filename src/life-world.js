@@ -11,7 +11,7 @@ export const worldSeconds = (slot, now=Date.now()) =>
   Number.isFinite(slot) ? Math.max(0,(now-slot*WORLD_SLOT_MS)/1000) : 0;
 
 export const activityWindows = {
-  row: [45,270], feed: [52,58], pet: [52,58], treat: [52,58],
+  craftWard:[45,230], row: [45,270], feed: [52,58], pet: [52,58], treat: [52,58],
   talkDog: [55,140], walkDog: [52,215], garden: [50,180],
   make: [55,215], compose: [55,180], quiet: [40,175],
   beer: [48,77], coffee: [48,77], water: [48,77],

@@ -1,3 +1,4 @@
+import { finishWardCraft, wardCraftOptions } from './ward-craft.js';
 import { pressingNeeds } from '../src/status.js';
 import { landmarks, pet } from '../src/world-config.js';
 import { gardenPlots, dogStops, WORLD_SLOT_MS } from '../src/life-world.js';
@@ -61,7 +62,7 @@ export function lifeState(previous, slot) {
     mood: strength ? {...felt,strength} : {kind:'Settled',strength:0,reason:'Had a moment to settle.',at:slot},
     traits:{...traits,...memory?.traits}, habits:{...memory?.habits}, journal:memory?.journal ?? [],
     impulse:memory?.impulse ?? null, idea:memory?.idea ?? null, encounter:memory?.encounter ?? null,
-    free:memory?.free ?? [], favorite:memory?.favorite ?? null, garden:memory?.garden ?? [],
+    free:memory?.free ?? [], favorite:memory?.favorite ?? null, ward:memory?.ward ?? null, garden:memory?.garden ?? [],
     bond:memory?.bond ?? {talks:0}, thought:memory?.thought ?? null, exchange:memory?.exchange ?? null, dog:memory?.dog ?? null,
     asides:memory?.asides ?? [], recentAsides:memory?.recentAsides ?? memory?.asides?.map(aside=>aside.text) ?? [],
     turningPoints:memory?.turningPoints ?? [], pursuits:memory?.pursuits ?? [], lastDive:memory?.lastDive, lastVoice:memory?.lastVoice, lastDiary:memory?.lastDiary,
@@ -173,6 +174,7 @@ export function chooseFreeLife(state, profile) {
     [option('row','lake','nature','Rowing on Mercury Lake','Two strokes and the shore went quiet. I stayed out a bit.'), slot-(state.lastRow ?? 0)>12 && state.energy>45 ? (mood==='Happy' ? 3 : 1.2) : 0],
     [option('compose','pub','music','Working out a melody','A few notes came to me on the way here. I wanted to see if they went anywhere.'),
       mood==='Motivated' ? 1.5 : .5+life.traits.creativity/110],
+    ...wardCraftOptions(life,slot,roll),
     [bench, life.favorite ? (mood==='Motivated' ? 4.2 : 1.5+life.traits.creativity/70) : .45]
   ];
   for(const hobby of (profile?.hobbies ?? []).filter(item=>item.status==='active').slice(0,4)) {
@@ -515,12 +517,23 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue }={}) {
   }
   if(voice?.idea && voice?.title) life.idea={type:voice.idea,title:voice.title,design:voice.design,at:slot};
   if(voice?.impulse && lifeImpulses.includes(voice.impulse)) life.impulse={action:voice.impulse,at:slot};
+  if(action==='craftWard' && free?.craft) {
+    thought=finishWardCraft(life,free.craft,slot);
+    state.city={...state.city,log:[{slot,text:`${plan.activity}. ${thought}`},...(state.city?.log ?? [])].slice(0,12)};
+    state.experience.pursuit={title:plan.activity,reason:free.craft.reason,subject:free.craft.title,url:free.craft.url};
+  }
+  if(action==='row' && life.ward?.lake?.stage===3) {
+    state.experience.sailing=true;
+    state.experience.activity='Sailing on Mercury Lake';
+    plan.activity='Sailing on Mercury Lake';
+    thought='I took her past the old shoreline and back under sail.';
+  }
   if(free?.pursuit && action===free.action) {
     thought=free.thought;
     life.pursuits=[{...free.pursuit,result:thought,where,at:slot},...(life.pursuits ?? [])].slice(0,8);
     state.experience.pursuit=free.pursuit;
   }
-  if(voice?.thought && !free?.pursuit && !feel && !['garden','make','talkDog'].includes(action)) thought=voice.thought;
+  if(voice?.thought && !free?.pursuit && !free?.craft && !state.experience.sailing && !feel && !['garden','make','talkDog'].includes(action)) thought=voice.thought;
   if(visitor!=null && visitor!==life.encounter?.minute) {
     life.encounter={minute:visitor,at:slot,text:roll(slot,231)>.5
       ? 'I saw you around the ward earlier. Nice having someone else here.'
@@ -566,6 +579,6 @@ export function publicLife(life) {
     exchange:life.exchange ? {...life.exchange,at:stamp(life.exchange.at)} : null,
     habits:Object.entries(life.habits ?? {}).map(([id,habit])=>({id,...habit,at:stamp(habit.at)})).sort((a,b)=>b.at.localeCompare(a.at)),
     encounter:life.encounter ? {text:life.encounter.text,at:stamp(life.encounter.at)} : null,
-    garden:life.garden, dog:life.dog, asides:life.asides ?? [], favorite:life.favorite,
+    garden:life.garden, ward:life.ward, dog:life.dog, asides:life.asides ?? [], favorite:life.favorite,
     turningPoints:(life.turningPoints ?? []).slice(0,3), pursuits:(life.pursuits ?? []).slice(0,4), opinions:(life.opinions ?? []).slice(0,4)};
 }

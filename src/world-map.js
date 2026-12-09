@@ -46,6 +46,11 @@ const inBox = ([l, t, r, b], [x, z], pad = 0) => x >= l - pad && x <= r + pad &&
 export const waterLevel = -.32;
 // Mercury Lake: round, north-east of the centre, with the pier on its south shore.
 export const lake = { center: [22, -36], radius: 10 };
+export const lakeInlet = { center:[26,-43], radius:6.5 };
+let inletOpen = false;
+export function setLakeInlet(open) { inletOpen = !!open; }
+const lakeDistance = (x,z) => Math.min(Math.hypot(x-lake.center[0],z-lake.center[1])-lake.radius,
+  inletOpen ? Math.hypot(x-lakeInlet.center[0],z-lakeInlet.center[1])-lakeInlet.radius : Infinity);
 // The river leaves the lake on its south-east side and runs south past the east end of town.
 // The brook starts in a spring on the lookout hill and runs south through the suburb.
 const rivers = [
@@ -281,7 +286,7 @@ function waterCut(x, z) {
   let cut = Infinity;
   const p = [x, z];
   const bank = (sd, depth) => sd < 0 ? waterLevel - .12 - depth * smooth(-sd / 1.4) : waterLevel + .3 + sd * sd * .22;
-  const ld = Math.hypot(x - lake.center[0], z - lake.center[1]) - lake.radius;
+  const ld = lakeDistance(x,z);
   if (ld < 8) cut = Math.min(cut, bank(ld, .9));
   const pd = Math.hypot(x - pond.center[0], z - pond.center[1]) - pond.radius;
   if (pd < 6) cut = Math.min(cut, bank(pd, .4));
@@ -331,7 +336,7 @@ export function slopeAt(x, z, e = .35) {
 // ---- Water tests -------------------------------------------------------------------------------
 // Signed distance to the nearest open water (negative inside). Used for walking and for drawing the shoreline.
 export function waterDistance([x, z]) {
-  let d = Math.hypot(x - lake.center[0], z - lake.center[1]) - lake.radius;
+  let d = lakeDistance(x,z);
   d = Math.min(d, Math.hypot(x - pond.center[0], z - pond.center[1]) - pond.radius);
   for (const river of rivers) {
     if (!inBox(river.box, [x, z])) continue;

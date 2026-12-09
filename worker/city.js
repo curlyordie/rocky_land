@@ -182,7 +182,7 @@ export function publicCity(buildings, slot, resident) {
   const list = buildings.map(b => publicBuilding(b, slot ?? 0));
   const plan = resident?.city?.plan ?? null;
   return {
-    buildings: list, garden:resident?.life?.garden ?? [],
+    buildings: list, ward:resident?.life?.ward ?? null, garden:resident?.life?.garden ?? [],
     underConstruction: list.filter(b => b.stage < 4),
     plan: plan ? { name: plan.name, kind: plan.kind, kindLabel: kinds[plan.kind]?.label, interestLabel: plan.interestLabel, origin: plan.origin,
       reason: plan.reason, why: plan.why ?? null, plannedAt: iso(plan.plannedSlot), breaksGroundAfter: iso(plan.plannedSlot + growth.planTicks) } : null,

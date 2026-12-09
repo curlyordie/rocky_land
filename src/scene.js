@@ -9,7 +9,7 @@ import { createDog } from './dog.js';
 import { builtPlaces, cityLocation, district, homeInterior, kennel, landmarks, placeOf, wallLayout } from './world-config.js';
 import { DRAW_MS, DRAW_START_MS, drawingProgress, paintBoard, paintGallery, paintKennelWindow, paintPoster, revealStrokes } from './wall.js';
 import { cityLayout, footprint, pathBetween, setCityLayout, walkable } from './navigation.js';
-import { downtown as _downtown, lake as lakeShape, lookout as lookoutSpot, mapBounds, pier, roads, surfaceAt, waterDistance, waterLevel, waterways, bridges as bridgeList, pond } from './world-map.js';
+import { downtown as _downtown, lake as lakeShape, lakeInlet, setLakeInlet, lookout as lookoutSpot, mapBounds, pier, roads, surfaceAt, waterDistance, waterLevel, waterways, bridges as bridgeList, pond } from './world-map.js';
 const pierEnd=[pier.center[0]+pier.dir[0]*pier.length/2,pier.center[1]+pier.dir[1]*pier.length/2];
 import { createRockyRig, disposeRockyModel, loadRockyModel } from './rocky-model.js';
 
@@ -30,6 +30,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
   element.append(renderer.domElement);
   const canvas=renderer.domElement;
 
+  setLakeInlet(false);
   const art=makeArt({ storybook });
   const city=art.city();
   // Sun, moon, sky and weather on the Dubai clock. ?time=21:00&weather=rain forces a preview.
@@ -45,6 +46,11 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
   boat.group.position.copy(harbor);
   boat.group.rotation.y=Math.PI/2;
   city.add(boat.group);
+  const sailingCourse=new THREE.CatmullRomCurve3([harbor,
+    ...[[27,-32],[29,-38],[27,-46],[23,-44],[17,-39],[17,-34]].map(([x,z])=>new THREE.Vector3(x,boatY,z))
+  ],true,'centripetal');
+  let ship=null, inletOpen=false, worksKey='', decorations=null;
+  let cityPlan={};
   let rowTime=null;
   const lakeSeat=new THREE.Vector3(), heading=new THREE.Vector3();
   const rooms=new Map();
@@ -542,23 +548,28 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     rowTime=progress;
     resident.group.visible=true;
     const strokeTime=age();
-    course.getPointAt(progress,boat.group.position);
-    course.getTangentAt(progress,heading);
-    boat.group.rotation.y=Math.atan2(heading.x,heading.z);
-    boat.group.position.y+=reduced.matches ? 0 : Math.sin(elapsed*2.1)*.028;
-    const stroke=reduced.matches ? 0 : Math.sin(strokeTime*4.8);
-    boat.oars.forEach((oar,i)=>{
+    const sailing=residentState?.experience?.sailing && ship;
+    const vessel=sailing ? ship : boat;
+    const track=sailing ? sailingCourse : course;
+    track.getPointAt(progress,vessel.group.position);
+    track.getTangentAt(progress,heading);
+    vessel.group.rotation.y=Math.atan2(heading.x,heading.z);
+    vessel.group.position.y+=reduced.matches ? 0 : Math.sin(elapsed*2.1)*.028;
+    const stroke=sailing || reduced.matches ? 0 : Math.sin(strokeTime*4.8);
+    vessel.oars.forEach((oar,i)=>{
       oar.rotation.y=(i===0 ? -1 : 1)*stroke*.59;
       oar.rotation.z=(i===0 ? -1 : 1)*(reduced.matches ? 0 : Math.cos(strokeTime*4.8)*.13);
     });
-    boat.group.updateMatrixWorld();
-    resident.group.position.copy(boat.group.localToWorld(lakeSeat.set(0,.22,-.40)));
-    resident.group.rotation.y=boat.group.rotation.y+Math.PI;
+    vessel.group.updateMatrixWorld();
+    resident.group.position.copy(vessel.group.localToWorld(lakeSeat.set(0,.22,-.40)));
+    resident.group.rotation.y=vessel.group.rotation.y+Math.PI;
     pose(resident,false,0,dt);
     resident.body.position.y=-.17+stroke*.03;
     resident.body.rotation.x=stroke*.12;
     showActivity(resident,false);
-    if(resident.rig) {
+    if(sailing) {
+      resident.body.position.y=.06;
+    } else if(resident.rig) {
       resident.rig.arms.forEach((arm,i)=>{
         arm.rotation.set(-1.28+stroke*.38,(i===0 ? -1 : 1)*stroke*.42,0);
       });
@@ -572,7 +583,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     indoorRocky.group.visible=false;
     if(dogAgenda(residentState?.life?.dog,worldSlot)?.mode==='together') {
       dog.attach(city,resident);
-      dog.ride(boat.group.localToWorld(lakeSeat.set(0,.26,.52)),boat.group.rotation.y);
+      dog.ride(vessel.group.localToWorld(lakeSeat.set(0,.26,.52)),vessel.group.rotation.y);
     }
   }
   function endRow() {
@@ -583,6 +594,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     boat.group.position.copy(harbor);
     boat.group.rotation.y=Math.PI/2;
     for(const oar of boat.oars) oar.rotation.set(0,0,0);
+    if(ship?.rig.visible) { ship.group.position.copy(harbor); ship.group.rotation.y=Math.PI/2; }
   }
   // Preview only (?preview=lookout): Rocky stands at the lookout bench whatever the simulation is doing.
   const previewLookout=new URLSearchParams(window.location.search).get('preview')==='lookout';
@@ -608,7 +620,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     changing=traveling.moving;
     const taskEnd=kind==='study' ? STUDY_END : kind==='draw' ? (DRAW_START_MS+DRAW_MS)/1000 : activityWindows[kind]?.[1] ?? 65;
     const place=placeOf(location);
-    const visiting=place && place.enter!==false && city.userData.doorways.has(location) && !['sleep','feed','pet','treat'].includes(kind);
+    const visiting=place && place.enter!==false && city.userData.doorways.has(location) && !['sleep','feed','pet','treat','craftWard'].includes(kind);
     const doorway=visiting ? entryPhase(seconds,travel.duration,taskEnd) : null;
     const strollStart=Math.max(travel.duration+25,taskEnd+13);
     let ambient=reduced.matches || kind==='sleep' || seconds<strollStart || changing ? traveling : pathAt(stroll,seconds-strollStart);
@@ -759,6 +771,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
       const [left,right]=actor.rig.arms;
       if(actor.bag.visible) left.rotation.x=-.55;
       if(actor.chalk.visible) right.rotation.x=-1.58+Math.sin(elapsed*7)*.23;
+      else if(action==='craftWard' && occurring && !moving) right.rotation.x=-1.15+Math.sin(elapsed*4)*.19;
       else if(actor.drink.visible) right.rotation.x=-1.06-(actor.drink.position.y-.60)*2;
       else if(actor.food.visible) right.rotation.x=-1.02;
       else if(actor.guitar.visible && !moving) right.rotation.x=-1.27+Math.sin(elapsed*8)*.16;
@@ -839,6 +852,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
       g.fillStyle='#2b2f45'; g.fillRect(x(_downtown[0]+6.4),y(_downtown[1]+2.2),(_downtown[2]-_downtown[0]-9.6)*scale,(_downtown[3]-_downtown[1]-3.5)*scale);
       g.fillStyle='#2f6f8c';
       g.beginPath(); g.arc(x(lakeShape.center[0]),y(lakeShape.center[1]),lakeShape.radius*scale,0,Math.PI*2); g.fill();
+      if(inletOpen) { g.beginPath(); g.arc(x(lakeInlet.center[0]),y(lakeInlet.center[1]),lakeInlet.radius*scale,0,Math.PI*2); g.fill(); }
       g.beginPath(); g.arc(x(pond.center[0]),y(pond.center[1]),pond.radius*scale,0,Math.PI*2); g.fill();
       g.strokeStyle='#2f6f8c'; g.lineCap='round'; g.lineJoin='round';
       for(const river of waterways) {
@@ -947,7 +961,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     {
       const [vx,vz]=point(visitor.group);
       const [lx,lz]=lakeShape.center, [gx,gz]=landmarks.garden.center, [wx,wz]=landmarks.wall.center;
-      atLake=!activeRoom && Math.hypot(vx-lx,vz-lz)<lakeShape.radius+4.2;
+      atLake=!activeRoom && (Math.hypot(vx-lx,vz-lz)<lakeShape.radius+4.2 || inletOpen && Math.hypot(vx-lakeInlet.center[0],vz-lakeInlet.center[1])<lakeInlet.radius+3);
       atGarden=!activeRoom && Math.abs(vx-gx)<landmarks.garden.size[0]/2+1.2 && Math.abs(vz-gz)<landmarks.garden.size[1]/2+1.6;
       nearWall=!activeRoom && Math.abs(vx-wx)<6.2 && vz>wz-4.6 && vz<wz-.6;
     }
@@ -1129,6 +1143,46 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
   function syncWorld(world,state) {
     const firstState=!residentState && !!state;
     residentState=state;
+    const ward=state?.life?.ward;
+    const inlet=(ward?.lake?.stage ?? 0)>=2;
+    let resized=false;
+    if(inlet!==inletOpen) {
+      inletOpen=inlet;
+      setLakeInlet(inlet);
+      const terrain=city.userData.updateInlet(inlet);
+      if(terrain && lookV2) lookV2.shade(terrain);
+      setCityLayout(cityPlan);
+      mapBase=null;
+      resized=true;
+    }
+    const works=ward?.works ?? [];
+    const signature=works.map(item=>[item.target,item.kind,item.at].join(':')).join(';');
+    let sceneChanged=resized;
+    if(signature!==worksKey) {
+      worksKey=signature;
+      decorations?.removeFromParent();
+      decorations=new THREE.Group();
+      art.decorateWard(works,decorations);
+      city.add(decorations);
+      if(lookV2) lookV2.shade(decorations);
+      sceneChanged=true;
+    }
+    if(inlet && !ship) {
+      ship=art.sailingShip(ward.lake.color);
+      ship.group.position.copy(harbor).add(new THREE.Vector3(2.9,0,-.45));
+      ship.group.rotation.y=Math.PI/2;
+      ship.rig.visible=false;
+      city.add(ship.group);
+      if(lookV2) lookV2.shade(ship.group);
+      sceneChanged=true;
+    }
+    if(ship && ward?.lake?.stage===3 && !ship.rig.visible) {
+      ship.rig.visible=true;
+      ship.group.position.copy(harbor);
+      boat.group.visible=false;
+      sceneChanged=true;
+    }
+    if(sceneChanged) atmosphere.refresh();
     const changes=state?.life?.garden ?? [];
     const key=changes.map(item=>[item.plot,item.kind,(world?.slot ?? 0)-item.at>18].join(':')).join(';');
     if(key!==gardenKey) {
@@ -1140,7 +1194,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     if(!world) return;
     const next=cityLocation(world.location);
     if(!next) return;
-    if(worldSlot!==world.slot || !travel || firstState) {
+    if(worldSlot!==world.slot || !travel || firstState || resized) {
       worldSlot=world.slot;
       location=next;
       prepareRoutes();
@@ -1174,7 +1228,8 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     },
     // Rocky's own city: open districts and his buildings (already registered with setBuiltPlaces).
     setCity({ districts=[], places=[] }={}) {
-      setCityLayout({ districts, places });
+      cityPlan={ districts, places };
+      setCityLayout(cityPlan);
       const grownGroup=art.growCity(city,{ districts, places });
       if(lookV2) lookV2.shade(grownGroup);
       atmosphere.refresh();
@@ -1217,6 +1272,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
       lookV2?.dispose();
       atmosphere.dispose();
       art.dispose();
+      setLakeInlet(false);
       if(pin) pin.hidden=true;
       if(rickyPin) rickyPin.hidden=true;
     }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { bridges, cottages, downtown, heightAt, lake, lookout, mapBounds, pavedCore, pier, pond, riverLevel, roads, waterDistance, waterLevel, waterways } from './world-map.js';
+import { bridges, cottages, downtown, heightAt, lake, lakeInlet, lookout, mapBounds, pavedCore, pier, pond, riverLevel, roads, waterDistance, waterLevel, waterways } from './world-map.js';
 import { cityTrees } from './navigation.js';
 import { landmarks } from './world-config.js';
 import { gardenPlots } from './life-world.js';
@@ -126,7 +126,8 @@ export function drawLand(kit, set, scene) {
   const { model, props, material, customGeo, own } = kit;
   const ground = new THREE.Group();
   set.add(ground);
-  ground.add(terrainMesh(kit));
+  let terrain=terrainMesh(kit);
+  ground.add(terrain);
   // Everything planted on the ground goes in a group lifted to the ground height there.
   const at = (x, z, lift = 0, parent = set) => { const g = new THREE.Group(); g.position.set(x, heightAt(x, z) + lift, z); parent.add(g); return g; };
 
@@ -136,6 +137,20 @@ export function drawLand(kit, set, scene) {
   lakeMesh.rotation.x = -Math.PI / 2;
   lakeMesh.position.set(lake.center[0], waterLevel, lake.center[1]);
   scene.add(lakeMesh);
+  const inlet = new THREE.Mesh(customGeo(new THREE.CircleGeometry(lakeInlet.radius + .5, 48)), water.material);
+  inlet.rotation.x = -Math.PI / 2;
+  inlet.position.set(lakeInlet.center[0],waterLevel+.001,lakeInlet.center[1]);
+  inlet.visible=false;
+  scene.add(inlet);
+  scene.userData.updateInlet=open=>{
+    if (inlet.visible===open) return null;
+    inlet.visible=open;
+    terrain.removeFromParent();
+    kit.releaseTerrain(terrain);
+    terrain=terrainMesh(kit);
+    ground.add(terrain);
+    return terrain;
+  };
   const pondMesh = new THREE.Mesh(customGeo(new THREE.CircleGeometry(pond.radius + .5, 32)), water.material);
   pondMesh.rotation.x = -Math.PI / 2;
   pondMesh.position.set(pond.center[0], waterLevel, pond.center[1]);
