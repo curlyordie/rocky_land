@@ -159,7 +159,7 @@ test('Ricky resumes his own project after sleep and records his conclusion', () 
   for (let slot=9500; slot<9560; slot++) {
     state = { ...rested(slot), life: lifeState(state, slot) };
     const action = !restedMidProject && state.life.dog?.stops.some(stop => stop.projectId) ? 'sleep' : 'quiet';
-    liveVisit({ state, action, activity: action, location: action==='sleep' ? 'home' : 'garden' }, null);
+    liveVisit({ state, action, activity: action, location: 'home' }, null);
     if (action==='sleep') {
       restedMidProject = true;
       assert.ok(state.life.dog.project);

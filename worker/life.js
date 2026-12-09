@@ -319,7 +319,7 @@ function chooseDog({slot,action,location,dog,needs}) {
     project={id:definition.id,title:definition.title,stage:0};
   }
   const projectPlan=rickyProjects.find(item=>item.id===project?.id);
-  if (projectPlan && !joining) {
+  if (projectPlan && !joining && projectPlan.places[project.stage]!==location) {
     const stage=project.stage;
     return {slot,from,...history,project,stops:[{mode:projectPlan.modes[stage],location:projectPlan.places[stage],
       at:18,projectId:project.id,stage,activity:projectPlan.steps[stage]}]};
