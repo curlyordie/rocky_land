@@ -39,9 +39,10 @@ function item(title,observation,url,provider,seen) {
   return {title,observation,url,provider,source:title+' · '+provider,fixture:0,mode:'community',question:title};
 }
 
-async function reddit(interest, request, seen) {
+async function reddit(interest, request, seen, query) {
   const community=communities[interest] ?? 'AskHistorians';
-  const endpoint='https://www.reddit.com/r/'+community+'/top/.rss?t=week&limit=12';
+  const endpoint=query ? 'https://www.reddit.com/search.rss?'+new URLSearchParams({q:query,sort:'relevance',limit:'12'})
+    : 'https://www.reddit.com/r/'+community+'/top/.rss?t=week&limit=12';
   const response=await request(endpoint,{headers:{Accept:'application/atom+xml, application/rss+xml','User-Agent':ua},redirect:'manual',signal:AbortSignal.timeout(2600)});
   if(!response.ok || response.redirected || !/(?:xml|rss)/i.test(response.headers.get('content-type') ?? '')) {
     await response.body?.cancel();
@@ -53,18 +54,19 @@ async function reddit(interest, request, seen) {
     const link=/<link\s[^>]*href=["']([^"']+)["']/i.exec(entry)?.[1];
     if(!link) return [];
     const path=new URL(decode(link),endpoint);
-    const match=new RegExp('^/r/'+community+'/comments/([a-z0-9]+)(?:/|$)','i').exec(path.pathname);
+    const match=/^\/r\/([a-z0-9_]+)\/comments\/([a-z0-9]+)(?:\/|$)/i.exec(path.pathname);
+    if (!query && match?.[1].toLowerCase()!==community.toLowerCase()) return [];
     if(path.protocol!=='https:' || path.hostname!=='www.reddit.com' || !match) return [];
     const content=plain(extract(entry,'content')).replace(/^submitted by\s+\S+\s*/i,'').replace(/\[link\]\s*\[comments\].*$/i,'').trim();
     if(/^https?:\/\/\S+$/i.test(content)) return [];
-    const result=item(extract(entry,'title'),content,'https://www.reddit.com/r/'+community+'/comments/'+match[1]+'/', 'Reddit',seen);
+    const result=item(extract(entry,'title'),content,'https://www.reddit.com/r/'+match[1]+'/comments/'+match[2]+'/', 'Reddit',seen);
     return result ? [result] : [];
   });
 }
 
-async function hackerNews(interest, request, seen) {
+async function hackerNews(interest, request, seen, query) {
   const endpoint=new URL('https://hn.algolia.com/api/v1/search');
-  endpoint.search=new URLSearchParams({query:hnTopics[interest] ?? 'making things',tags:'ask_hn',hitsPerPage:'10',numericFilters:'points>5'});
+  endpoint.search=new URLSearchParams({query:query || hnTopics[interest] || 'making things',tags:'ask_hn',hitsPerPage:'10',numericFilters:'points>5'});
   const data=await fetchJson(request,endpoint.toString(),80*1024,2700);
   return (data.hits ?? []).flatMap(hit=>{
     if(!/^\d+$/.test(String(hit.objectID))) return [];
@@ -73,12 +75,12 @@ async function hackerNews(interest, request, seen) {
   });
 }
 
-export async function communityReading({interest,slot,request,seen,reserve}) {
+export async function communityReading({interest,slot,request,seen,reserve,query=null}) {
   const providers=slot%3===0 ? ['hn','reddit'] : ['reddit','hn'];
   for(const provider of providers) {
     if((cooldown.get(provider) ?? 0)>Date.now() || !await reserve(provider)) continue;
     try {
-      const options=await (provider==='reddit' ? reddit : hackerNews)(interest,request,seen);
+      const options=await (provider==='reddit' ? reddit : hackerNews)(interest,request,seen,query);
       if(options.length) return options[slot%Math.min(options.length,4)];
     } catch {
       // A missing feed doesn't cost him the visit.

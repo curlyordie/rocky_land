@@ -597,7 +597,7 @@ export function makeArt({ storybook } = {}) {
       block(group,'#55635e',x,.11,z,.87,.12,.54);
       block(group,'#494250',x,.175,z,.74,.051,.42);
     }
-    for(const {plot,kind,at} of items) {
+    for(const {plot,kind,at,design} of items) {
       if(!gardenPlots[plot]) continue;
       const [x,z]=gardenPlots[plot];
       if(kind==='tree') {
@@ -605,17 +605,23 @@ export function makeArt({ storybook } = {}) {
         block(group,'#725363',x,.35*size,z,.11,.62*size,.11);
         model(group,gardenLeaves,'#537f65',[x,.88*size,z],[.36*size,.46*size,.34*size]);
         model(group,gardenLeaves,'#769877',[x+.13*size,1.16*size,z],[.27*size,.34*size,.25*size]);
+        if (design==='shade') model(group,gardenLeaves,'#779751',[x-.12*size,1.04*size,z],[.56*size,.25*size,.43*size]);
       } else if(kind==='planter') {
         block(group,'#745866',x,.15,z,.56,.24,.40);
         block(group,'#454052',x,.274,z,.49,.03,.33);
         for(let i=0;i<5;i++) {
           const dx=(i-2)*.082;
-          model(group,gardenLeaves,i%2 ? '#d48ba7' : '#85a678',[x+dx,.39+(i%3)*.06,z+(i%2)*.11],[.068,.14,.069]);
+          model(group,gardenLeaves,design==='wildflowers' ? ['#efb24c','#a477c7','#cf755e'][i%3] : i%2 ? '#d48ba7' : '#85a678',[x+dx,.39+(i%3)*.06,z+(i%2)*.11],[.068,.14,.069]);
         }
       } else {
         block(group,'#575061',x,.37,z,.075,.70,.075);
-        block(group,'#ffd59c',x,.75,z,.16,.13,.16,true);
-        block(group,'#666079',x,.84,z,.19,.062,.19);
+        if (design==='shielded') {
+          block(group,'#ffc082',x,.72,z,.13,.045,.13,true);
+          block(group,'#4e6370',x,.78,z,.28,.09,.28);
+        } else {
+          block(group,'#ffd59c',x,.75,z,.16,.13,.16,true);
+          block(group,'#666079',x,.84,z,.19,.062,.19);
+        }
       }
     }
     return group;

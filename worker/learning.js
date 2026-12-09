@@ -1,10 +1,11 @@
+import { communityReading, readingKey } from './community-reading.js';
 // Rocky's learning loop: the parts that touch D1, Wikipedia and Workers AI. The pure logic lives in learning-core.js.
 // A session: pick a question himself, read a page about it, distill what he learned (AI when the learning share allows,
 // otherwise for free), save it to his knowledge store, then let it change him.
 import { landmarks, cityLocation } from '../src/world-config.js';
 import { STUDY_END, WORLD_SLOT_MS } from '../src/life-world.js';
 import { articleUrl, wikiJson } from './wiki.js';
-import { reserveLookup } from './research.js';
+import { reserveBudget, reserveLookup } from './research.js';
 import { availability, neuronsFor, paused, prepareChatLedger, runModel, structuredValue, totalUsed, validPolicy } from './ai.js';
 import { operator } from './operator.js';
 import { ensureKnowledge, researchStatements } from './memory.js';
@@ -174,6 +175,12 @@ export async function learningSession(env, { slot, plan, learning, life, request
   let source = null;
   const avoid = new Set(pick.kind === 'followup' ? ((await db.prepare('SELECT DISTINCT url FROM rocky_learnings WHERE topic = ? AND url IS NOT NULL').bind(slugify(pick.title)).all()).results ?? []).map(row => row.url) : []);
   try { source = await readSource(env, pick.title, request, pick.kind === 'followup' ? { query: questionQuery(pick.question, pick.title), avoid } : {}); } catch (error) { console.warn('Learning lookup failed', error?.message); }
+  // Revisit some questions through people's accounts as well as reference material.
+  if (env.RESEARCH_MODE === 'live' && (!source || (pick.kind === 'followup' && slot % 3 === 0))) {
+    const post = await communityReading({ interest:pick.area, slot, request, seen:new Set([...avoid].map(readingKey)),
+      query:questionQuery(pick.question,pick.title).slice(0,100), reserve:provider=>reserveBudget(db,'reading-'+provider,36) });
+    if (post) source = { title:post.title, url:post.url, source:post.source, extract:post.observation, related:source?.related ?? [] };
+  }
   source ??= offlineNote(pick);
   // Back on a page he has read before: he reads on past the part he already knows.
   if (source.url && avoid.has(source.url)) source = { ...source, extract: laterSentences(source.extract, 2) };

@@ -133,6 +133,23 @@ const pursuits = {
   science: ['row','lake','Comparing the ripples with and without the oars','I gave the water one stroke and waited. The ripples coming off the shore were still there when mine had gone.']
 };
 
+function gardenApplication(view) {
+  const text = view.title + ' ' + view.text;
+  if (/\b(pollinat\w*|wildflowers?|butterfl\w*|bees)\b/i.test(text)) return {
+    kind:'planter', design:'wildflowers', title:'Planting a patch for pollinators',
+    result:'I left a patch of flowers instead of filling the bed with stone. I want to see what turns up.'
+  };
+  if (/\b(light pollution|dark skies|nocturnal|night sky|astronom\w*)\b/i.test(text)) return {
+    kind:'lantern', design:'shielded', title:'Putting in a downlight at the lakeside',
+    result:'I pointed the light where I put my feet. The lake can have its dark back.'
+  };
+  if (/\b(tree canopy|urban heat|heat islands?|shade trees?|canopy cover)\b/i.test(text)) return {
+    kind:'tree', design:'shade', title:'Planting a shade tree by the lake',
+    result:'I picked a spot where there’s nowhere to sit out of the sun. It’ll take time, but we can come back.'
+  };
+  return null;
+}
+
 export function chooseFreeLife(state, profile) {
   const life=state.life, slot=state.slot;
   const mood=life.mood.kind;
@@ -140,6 +157,7 @@ export function chooseFreeLife(state, profile) {
   const key=item=>item?.learn ? 'learn' : item?.action ?? 'study';
   const weight=(action,value)=>value*(last[0]===action ? .16 : last.includes(action) ? .66 : 1)*
     (life.impulse?.action===action && slot-life.impulse.at<8 ? 1+life.traits.independence/55 : 1);
+  const stewardship=Math.min(1.2,(life.garden ?? []).filter(item=>item.source).length*.35);
   const candidates=[
     [null, last.slice(0,2).includes('study') ? 0 : 1.4+life.traits.curiosity/100],
     // Learning is the core of his day: several sessions, spaced at least half an hour apart.
@@ -149,7 +167,7 @@ export function chooseFreeLife(state, profile) {
     [draw, 1.1+life.traits.creativity/80],
     // The bench on the hill: best around sunset, and where he goes when something is weighing on him.
     [lookout, (mood==='Sad' || mood==='Uneasy' ? 2.6 : mood==='Settled' ? 1.2 : .7)*(sunsetHour(slot) ? 2.4 : 1)*(state.energy<30 ? .4 : 1)],
-    [gardening, mood==='Happy' || mood==='Motivated' ? 2.7 : 1.1+life.traits.outdoors/100],
+    [gardening, (mood==='Happy' || mood==='Motivated' ? 2.7 : 1.1+life.traits.outdoors/100)+stewardship],
     [option('walkDog','garden','nature',`Taking ${pet.name} out for a walk`,'We followed the long path past the water.'), 1+life.traits.outdoors/50],
     [journal, life.lastDiary==null ? 3.5 : slot-life.lastDiary>=18 ? 3 : .4],
     [option('row','lake','nature','Rowing on Mercury Lake','Two strokes and the shore went quiet. I stayed out a bit.'), slot-(state.lastRow ?? 0)>12 && state.energy>45 ? (mood==='Happy' ? 3 : 1.2) : 0],
@@ -173,8 +191,15 @@ export function chooseFreeLife(state, profile) {
       interest:lesson.area,title:lesson.topic,text:lesson.summary,url:lesson.url,at:lesson.at
     });
     for (const view of views) {
+      if (acted.has(view.at) || view.stance==='pass' || slot-view.at>=144) continue;
+      const application=gardenApplication(view);
+      if (application && life.garden.length<gardenPlots.length && !life.garden.some(item=>item.design===application.design)) {
+        const pursuit={title:application.title,subject:view.title,reason:view.text,url:view.url,opinionAt:view.at};
+        candidates.push([{...option('garden','garden','nature',application.title,application.result),pursuit,application},5]);
+        continue;
+      }
       const plan = pursuits[view.interest];
-      if (!plan || acted.has(view.at) || view.stance==='pass' || slot-view.at>=144) continue;
+      if (!plan) continue;
       const [action,location,activity,thought] = plan;
       if (life.pursuits?.some(item=>item.title===activity && slot-item.at<54)) continue;
       if (action==='row' && (state.energy<=45 || slot-(state.lastRow ?? 0)<=12)) continue;
@@ -465,8 +490,16 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue }={}) {
     let changed=null;
     const occupied=new Set(life.garden.map(item=>item.plot));
     const vacant=gardenPlots.map((_,i)=>i).filter(i=>!occupied.has(i));
-    if(life.garden.length>=2 && (vacant.length===0 || roll(slot,227)>.78)) {
-      const old=pick(life.garden,slot,228);
+    const removable=life.garden.filter(item=>!item.source);
+    if(free?.application && vacant.length) {
+      const {kind,design,result}=free.application;
+      const plot=pick(vacant,slot,230);
+      life.garden=[...life.garden,{kind,design,plot,at:slot,source:free.pursuit}];
+      changeTrait(life,'outdoors',2);
+      thought=result;
+      changed=`${free.application.title}. Inspired by ${free.pursuit.subject}.`;
+    } else if(removable.length && life.garden.length>=2 && (vacant.length===0 || roll(slot,227)>.78)) {
+      const old=pick(removable,slot,228);
       life.garden=life.garden.filter(item=>item.plot!==old.plot);
       thought=`I cleared the old ${old.kind} to give the rest more room.`;
       changed=`Cleared a ${old.kind} from the Lakeside Garden.`;

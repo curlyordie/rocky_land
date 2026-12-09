@@ -21,6 +21,21 @@ test('Rocky reads the text of a real community post and remembers its canonical 
   assert.equal(await communityReading({interest:'tech',slot:2,request,seen,reserve:async provider=>provider==='reddit'}),null);
 });
 
+test('a learning question can find a public post outside the default subject communities',async()=>{
+  const item=await communityReading({interest:'history',slot:2,query:'memorials after genocide',seen:new Set(),
+    reserve:async provider=>provider==='reddit',request:async url=>{
+      const endpoint=new URL(url);
+      assert.equal(endpoint.pathname,'/search.rss');
+      assert.equal(endpoint.searchParams.get('q'),'memorials after genocide');
+      return new Response(`<feed><entry><title>Memorials after genocide</title>
+        <link href="https://www.reddit.com/r/museology/comments/abc321/memorials/" />
+        <content>At our museum, the memorial makes room for families to add personal stories alongside the dates and archival documents.</content>
+      </entry></feed>`,{headers:{'content-type':'application/atom+xml'}});
+    }});
+  assert.equal(item.url,'https://www.reddit.com/r/museology/comments/abc321/');
+  assert.match(item.observation,/personal stories/);
+});
+
 test('a restricted Reddit feed can fall back to a full-text Hacker News post',async()=>{
   const domains=[];
   const request=async url=>{

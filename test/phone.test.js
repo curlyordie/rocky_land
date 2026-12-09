@@ -196,3 +196,22 @@ test('Ricky can challenge a specific opinion and Rocky carries the revision into
   assert.match(opinion.text,/listen to both/);
   assert.equal(lifeState(state,slot+1).turningPoints[0].text,opinion.text);
 });
+
+test('a lesson about pollinators can leave a real garden object and a recorded reason',()=>{
+  let chosen;
+  for (let slot=9901;slot<9940;slot++) {
+    const state=rested(slot);
+    state.life.lesson={area:'nature',topic:'Urban pollinators',summary:'Bees visit patches of native wildflowers.',
+      url:'https://en.wikipedia.org/wiki/Pollinator',at:9900};
+    const free=chooseFreeLife(state);
+    if (free?.application) { chosen={state,free}; break; }
+  }
+  assert.ok(chosen);
+  const {state,free}=chosen;
+  liveVisit({...free,state,free},null);
+  const next=lifeState(state,state.slot+1);
+  assert.equal(next.garden[0].design,'wildflowers');
+  assert.equal(next.garden[0].source.subject,'Urban pollinators');
+  assert.equal(next.pursuits[0].url,next.garden[0].source.url);
+  assert.ok(next.traits.outdoors>28);
+});
