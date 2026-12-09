@@ -557,13 +557,17 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue, cafeExchang
         : kind==='planter' ? 'I put in a planter for some color by the path.' : 'I set a lantern by the path for whoever walks through after dark.';
       changed=`Added a ${kind} to the Lakeside Garden.`;
     }
-    if(changed) state.city={...state.city,log:[{slot,text:changed},...(state.city?.log ?? [])].slice(0,12)};
+    if(changed) {
+      state.experience.gardenWork={title:changed,reason:free?.pursuit?.reason ?? thought,url:free?.pursuit?.url};
+      state.city={...state.city,log:[{slot,text:changed},...(state.city?.log ?? [])].slice(0,12)};
+    }
   }
   if(voice?.idea && voice?.title) life.idea={type:voice.idea,title:voice.title,design:voice.design,at:slot};
   if(voice?.impulse && lifeImpulses.includes(voice.impulse)) life.impulse={action:voice.impulse,at:slot};
   if(action==='craftWard' && free?.craft) {
     thought=finishWardCraft(life,free.craft,slot);
     state.city={...state.city,log:[{slot,text:`${plan.activity}. ${thought}`},...(state.city?.log ?? [])].slice(0,12)};
+    state.experience.wardTarget=free.craft.target;
     state.experience.pursuit={title:plan.activity,reason:free.craft.reason,subject:free.craft.title,url:free.craft.url};
   }
   if(action==='row' && life.ward?.lake?.stage===3) {

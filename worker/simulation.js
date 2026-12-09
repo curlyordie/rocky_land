@@ -281,7 +281,7 @@ export async function runTick(env, timestamp) {
     const lakeSketch=resident.lastRow && tick.slot-resident.lastRow<=16 && !drawn.some(item=>item.topic==='Mercury Lake');
     const selected=lakeSketch || (useStudy && !subject.interest && !subject.why)
       ? {topic:'Mercury Lake',interest:'nature',why:'A view from the pier.'} : subject;
-    drawing = makeDrawing(selected,tick.slot,useStudy ? {style,...study} : null);
+    drawing = {...makeDrawing(selected,tick.slot,useStudy ? {style,...study} : null),why:selected.why,url:selected.url};
     if (useStudy) {
       resident.art={...resident.art,[style]:{...study,practices:study.practices+1}};
       const gain=study.practices===0 ? 2 : 1;
@@ -291,7 +291,7 @@ export async function runTick(env, timestamp) {
   if(drawing) {
     resident.view=drawing.caption;
     plan.activity=artVisit ? `Painting “${drawing.topic}” at the Chalk Wall` : `Drawing ${drawing.topic} on the Chalk Wall`;
-    resident.experience={...resident.experience,activity:plan.activity,drawing:{topic:drawing.topic,motif:drawing.motif}};
+    resident.experience={...resident.experience,activity:plan.activity,drawing:{topic:drawing.topic,motif:drawing.motif,why:drawing.why,url:drawing.url}};
   }
   // Now and then, on an awake study or drawing visit, he writes a short tune about what he is into. Costs no neurons and is
   // limited to a few a day (worker/music.js). The score is stored here; a browser masters it to MP3 afterwards.
@@ -299,7 +299,7 @@ export async function runTick(env, timestamp) {
   if (autonomous ? plan.action==='compose' : ['study','draw'].includes(plan.action)) {
     tune = await planTune(db,{slot:tick.slot,now:tick.slot*SLOT_MS,profile,deliberate:autonomous}).catch(error=>{ console.warn('Tune skipped',error?.message); return null; });
     if(autonomous && !tune) resident.view='I knocked a few ideas together on the bench. I’m still finding the one worth keeping.';
-    if (tune) resident.experience = { ...resident.experience, composing:{ title:tune.title, interest:tune.interest, mood:tune.mood } };
+    if (tune) resident.experience = { ...resident.experience, composing:{ title:tune.title, interest:tune.interest, mood:tune.mood, why:tune.why } };
   }
   const voice=artVisit ? artVoice : autonomous && !onBreak && !lessonRun && !['talkDog','cafeChat'].includes(plan.action) ? await decide(env,tick,resident,session,true,visitor) : null;
   const decision=autonomous || onBreak ? null : await decide(env,tick,resident,session);
@@ -320,7 +320,7 @@ export async function runTick(env, timestamp) {
     : null;
   if(workshop) {
     resident.view=workshop.project.note;
-    resident.experience={...resident.experience,project:{title:workshop.project.title,slot:tick.slot}};
+    resident.experience={...resident.experience,project:{title:workshop.project.title,slot:tick.slot,why:workshop.project.note,topic:workshop.project.topic,url:workshop.project.source}};
     plan.activity='Made “'+workshop.project.title+'”';
   }
   const dialogue=autonomous && plan.action==='talkDog' ? await companionDialogue(env,resident,tick.slot,tick.location,{allowChange:true}) : null;

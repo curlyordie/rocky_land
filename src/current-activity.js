@@ -63,3 +63,48 @@ export function currentActivity({ resident, age, place, reading, liveDrawing, do
   if (dog?.activity && !resting) ricky.label = dog.activity;
   return { rocky, ricky };
 }
+
+export function inProgressProjects({ resident, city, age, liveDrawing, location, workshop=[] }) {
+  const experience = resident?.experience;
+  const action = experience?.action;
+  const items = [];
+  const end = activityWindows[action]?.[1];
+  if (experience && !resident.asleep && age < WORLD_SLOT_MS/1000 &&
+      (action==='draw' ? liveDrawing : end!=null && age<end)) {
+    const { drawing, composing, project, pursuit, wardTarget, gardenWork } = experience;
+    if (drawing && action==='draw') items.push({
+      title:drawing.topic, kind:'Painting', reason:drawing.why, url:drawing.url, destination:'Chalk Wall'
+    });
+    else if (composing && action==='compose') items.push({
+      title:composing.title, kind:'Music', reason:composing.why, destination:'Studio · Tunes'
+    });
+    else if (project && action==='make') {
+      const saved = workshop.find(item=>item.slot===project.slot);
+      const topic = project.topic ?? saved?.topic;
+      items.push({title:project.title,kind:saved?.format ?? 'Workshop project',
+        reason:project.why ?? saved?.note,inspiration:topic,url:project.url ?? saved?.source,destination:'Studio · Workshop'});
+    } else if (action==='craftWard' && pursuit) items.push({
+      title:pursuit.title, kind:'Ward work', reason:pursuit.reason,url:pursuit.url,
+      destination:placeOf(wardTarget ?? location)?.name ?? experience.place
+    });
+    else if (action==='garden' && gardenWork) items.push({
+      ...gardenWork,kind:'Garden work',destination:'Lakeside Garden'
+    });
+    else if (action==='make') items.push({title:'Workshop session',kind:'Workshop',destination:'Studio · Workshop'});
+  }
+
+  const ship = resident?.life?.ward?.lake;
+  if ((ship?.stage===1 || ship?.stage===2) && !(action==='craftWard' && experience.wardTarget==='lake' && items.length)) {
+    items.push({title:'Mercury Lake sailing ship',kind:ship.stage===1 ? 'Inlet surveyed' : 'Inlet open · rigging to do',
+      reason:ship.reason,url:ship.url,destination:'Mercury Lake'});
+  }
+  for (const building of city?.underConstruction ?? []) {
+    items.push({title:building.name,kind:building.stageName ?? 'Under construction',
+      reason:building.reason,destination:building.district});
+  }
+  if (city?.plan?.name) items.push({
+    title:city.plan.name,kind:'Planned',reason:city.plan.reason,inspiration:city.plan.why,
+    destination:city.plan.district ? `${city.plan.district} · proposed site` : null
+  });
+  return items;
+}

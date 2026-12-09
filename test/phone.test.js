@@ -6,7 +6,7 @@ import { beginning, remember, planResident } from '../worker/resident.js';
 import { chooseFreeLife, composeChat, lifeState, liveVisit } from '../worker/life.js';
 import { companionDialogue, recentRickyChats, rickyChatStep } from '../worker/ricky-chat.js';
 import { pressingNeeds, rickyStatus, rockyStatus } from '../src/status.js';
-import { currentActivity, makingReport } from '../src/current-activity.js';
+import { currentActivity, inProgressProjects, makingReport } from '../src/current-activity.js';
 import { answerChat } from '../worker/chat.js';
 
 const runtime = new Miniflare({
@@ -233,4 +233,30 @@ test('Right now names Rocky’s project and keeps it visible while he takes a br
   assert.deepEqual(makingReport(resident,{underConstruction:[{name:'Salt Observatory',stageName:'Framing',district:'Eastside'}]},250),
     [{title:'Mercury Signal Box',label:'Workshop this visit'},{title:'Salt Observatory',label:'Framing · Eastside'}]);
   assert.deepEqual(makingReport(resident,{},620),[]);
+});
+
+test('In Progress shows the current project rationale and destination alongside ongoing builds',()=>{
+  const resident=rested(10000);
+  resident.experience={action:'make',project:{title:'Mercury Signal Box',slot:10000}};
+  const city={underConstruction:[{name:'Salt Observatory',stageName:'Framing',district:'Eastside',reason:'I want somewhere quiet to look up.'}]};
+  const workshop=[{slot:10000,format:'Game',note:'I wanted to see how lights affect their neighbours.'}];
+  const [game,building]=inProgressProjects({resident,city,workshop,age:120});
+  assert.deepEqual([game.title,game.reason,game.destination],['Mercury Signal Box',workshop[0].note,'Studio · Workshop']);
+  assert.deepEqual([building.title,building.reason,building.destination],['Salt Observatory',city.underConstruction[0].reason,'Eastside']);
+  assert.deepEqual(inProgressProjects({resident,city,workshop,age:250}),[building]);
+});
+
+test('In Progress uses Rocky’s artwork intent and the actual ward work site',()=>{
+  const resident=rested(10000);
+  resident.experience={action:'draw',drawing:{topic:'Drowned Light',why:'I wanted to leave the reflection unfinished.'}};
+  const [art]=inProgressProjects({resident,age:120,liveDrawing:true});
+  assert.equal(art.reason,resident.experience.drawing.why);
+  assert.equal(art.destination,'Chalk Wall');
+  assert.deepEqual(inProgressProjects({resident,age:280,liveDrawing:false}),[]);
+  resident.experience={action:'craftWard',wardTarget:'lake',pursuit:{title:'Rigging the sailing ship',reason:'I want a boat I can turn under sail.'}};
+  resident.life={ward:{lake:{stage:2}}};
+  const current=inProgressProjects({resident,age:120});
+  assert.equal(current.length,1);
+  assert.equal(current[0].destination,'Mercury Lake');
+  assert.equal(inProgressProjects({resident,age:590})[0].title,'Mercury Lake sailing ship');
 });

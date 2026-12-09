@@ -3,7 +3,7 @@ import { wishbookNote } from './wishbook-note.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpRight, BatteryMedium, Bone, BookOpen, Brain, Building2, ChevronLeft, Droplet, Frown, Heart, Lightbulb, Meh, MessageSquare, MessagesSquare,
-  GraduationCap, Moon, PawPrint, Palette, Smile, Sparkles, Utensils, X, Zap
+  GraduationCap, Moon, PawPrint, Palette, Smile, Sparkles, Hammer, Utensils, X, Zap
 } from 'lucide-react';
 import { InterestsView } from './interests-view.jsx';
 import { StudioView } from './studio-view.jsx';
@@ -25,13 +25,14 @@ export const apps = [
   { id: 'hobbies', label: 'Hobbies', icon: Sparkles, tint: '#7fe0c4' },
   { id: 'ricky', label: 'Ricky', icon: PawPrint, tint: '#e0ab79' },
   { id: 'talk', label: 'Talk', icon: MessageSquare, tint: '#80d9f2' },
+  { id: 'in-progress', label: 'In Progress', icon: Hammer, tint: '#ffbf85' },
   { id: 'studio', label: 'Studio', icon: Palette, tint: '#ff9bd2' },
   { id: 'city', label: 'City', icon: Building2, tint: '#9ec3ff' },
   { id: 'journal', label: 'Journal', icon: BookOpen, tint: '#c8e48a' },
   { id: 'wishlist', label: 'Wishlist', icon: Heart, tint: '#f4b8a6' },
   { id: 'after-hours', label: 'After Hours', icon: MessagesSquare, tint: '#a5edd3' }
 ];
-const titles = { mood: 'Mood', thoughts: 'Thoughts', learning: 'Learning', interests: 'Interests', hobbies: 'Hobbies', ricky: pet.name, talk: 'Talk', studio: 'Studio', city: 'City', journal: 'Journal', 'after-hours': 'After Hours', wishlist: 'Wishlist' };
+const titles = { 'in-progress': 'In Progress', mood: 'Mood', thoughts: 'Thoughts', learning: 'Learning', interests: 'Interests', hobbies: 'Hobbies', ricky: pet.name, talk: 'Talk', studio: 'Studio', city: 'City', journal: 'Journal', 'after-hours': 'After Hours', wishlist: 'Wishlist' };
 // Old page addresses still open the right page of the phone.
 export const pageFromPath = pathname => {
   const key = pathname.replace(/\/$/, '').slice(1);
@@ -288,6 +289,20 @@ function RickyPage({ chats, fallback, dog, status }) {
   </div>;
 }
 
+function InProgressPage({ projects }) {
+  if (!projects.length) return <p className="phone-empty">Rocky has no projects in progress right now.</p>;
+  return <div className="phone-page thoughts-page">
+    {projects.map(({kind,title,reason,inspiration,url,destination}) => <article className="thought-card" key={kind+title}>
+      <span className="thought-where">{kind}</span>
+      <h3>{title}</h3>
+      <p><strong>Why</strong> · {reason || 'Rocky hasn’t recorded a reason yet.'}</p>
+      {inspiration && <p><strong>Inspiration</strong> · {inspiration}</p>}
+      <p><strong>Where it’s going</strong> · {destination || 'Rocky hasn’t picked a site yet.'}</p>
+      {url && <a href={url} target="_blank" rel="noopener noreferrer">Source <ArrowUpRight size={12}/></a>}
+    </article>)}
+  </div>;
+}
+
 function Home({ state, rockyNow, rickyNow, open, activity }) {
   return <div className="phone-home">
     <section className="home-widget" aria-label="Right now">
@@ -303,7 +318,7 @@ function Home({ state, rockyNow, rickyNow, open, activity }) {
 }
 
 // The phone: a popup over the game. page is null when closed, 'home' for the app grid, otherwise an app id.
-export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rickyNow, activity, reading, thought }) {
+export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rickyNow, activity, reading, thought, projects=[] }) {
   const ref = useRef(null);
   const state = snapshot?.resident;
   const [talked, setTalked] = useState(false);
@@ -335,12 +350,13 @@ export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rick
       case 'wishlist': return <WishlistPage list={state?.life?.wishlist}/>;
       case 'after-hours': return <CafeChatsPage room={state?.life?.cafeChat}/>;
       case 'ricky': return <RickyPage chats={snapshot?.rickyChats} fallback={state?.life?.exchange} dog={state?.life?.dog} status={rickyNow}/>;
+      case 'in-progress': return <InProgressPage projects={projects}/>;
       case 'studio': return <StudioView projects={snapshot?.workshop}/>;
       case 'city': return <CityPlanView/>;
       case 'journal': return <JournalView snapshot={snapshot} status={status}/>;
       default: return null;
     }
-  }, [page, state, snapshot, status, rockyNow, rickyNow, activity, reading, thought]);
+  }, [page, state, snapshot, status, rockyNow, rickyNow, activity, reading, thought, projects]);
 
   return <dialog ref={ref} className="phone-dialog" aria-label="Rocky’s phone"
     onCancel={event => { event.preventDefault(); onClose(); }}

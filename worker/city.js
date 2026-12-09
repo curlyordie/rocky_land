@@ -181,11 +181,12 @@ export function publicBuilding(b, slot) {
 export function publicCity(buildings, slot, resident) {
   const list = buildings.map(b => publicBuilding(b, slot ?? 0));
   const plan = resident?.city?.plan ?? null;
+  const plannedPlot = plan ? nextPlot(buildings) : null;
   return {
     buildings: list, ward:resident?.life?.ward ?? null, garden:resident?.life?.garden ?? [],
     underConstruction: list.filter(b => b.stage < 4),
     plan: plan ? { name: plan.name, kind: plan.kind, kindLabel: kinds[plan.kind]?.label, interestLabel: plan.interestLabel, origin: plan.origin,
-      reason: plan.reason, why: plan.why ?? null, plannedAt: iso(plan.plannedSlot), breaksGroundAfter: iso(plan.plannedSlot + growth.planTicks) } : null,
+      reason: plan.reason, why: plan.why ?? null, district:plannedPlot==null ? null : districtInfo(Math.floor(plannedPlot / growth.plotsPerDistrict)).name, plannedAt: iso(plan.plannedSlot), breaksGroundAfter: iso(plan.plannedSlot + growth.planTicks) } : null,
     districts: openDistricts(buildings).map(d => ({ name: d.name, arm: d.arm, ring: d.ring })),
     log: (resident?.city?.log ?? []).map(item => ({ at: iso(item.slot), text: item.text })),
     rules: { perDay: growth.perDay, maxBuildings: Math.min(growth.maxBuildings, maxPlots), plotsPerDistrict: growth.plotsPerDistrict,

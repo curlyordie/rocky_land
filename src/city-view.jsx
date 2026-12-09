@@ -12,7 +12,7 @@ import { rickyStatus, rockyStatus } from './status.js';
 import { strokesToSvg } from './drawings.js';
 import { look } from './look.js';
 import { drawingProgress } from './wall.js';
-import { currentActivity, makingReport } from './current-activity.js';
+import { currentActivity, inProgressProjects, makingReport } from './current-activity.js';
 
 const placeIcons = { garden: Sprout, lake: Waves, relay: Monitor, university: GraduationCap, kitchen: Utensils, pub: Music2, diner: Coffee, market: ShoppingCart, home: House, wall: Palette, lookout: Compass, playpark: PawPrint };
 const placeClass = id => `place-${id}`;
@@ -390,6 +390,8 @@ export function CityView({ snapshot, status, initialPage=null }) {
     {!ready && !unavailable && <p className="loading-city" role="status">Loading…</p>}
     <Phone page={phonePage} setPage={openPhone} onClose={closePhone} snapshot={snapshot} status={status}
       rockyNow={rockyNow} rickyNow={rickyNow} activity={activity} reading={!walking && !sleepLine && research ? reading : null}
+      projects={phonePage==='in-progress' ? inProgressProjects({resident:residentState,city:snapshot?.city,age,
+        liveDrawing,location:world?.location,workshop:snapshot?.workshop}) : undefined}
       thought={currentThought} dogNow={dogNow} slot={world?.slot} now={now}/>
     {ready && <>
       {dogNote && <p className="dog-note" key={dogNote.key} role="status">{dogNote.text}</p>}
