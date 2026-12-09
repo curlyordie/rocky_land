@@ -933,7 +933,13 @@ export function makeArt({ storybook } = {}) {
     const pane = model(set,plane,window.material,[3.7,1.4,-.15],[1.2,1.05,1]);
     pane.rotation.y = -Math.PI/2;
     bake(set);
-    scene.userData = { posters, window };
+    const wishlist=new THREE.Group();
+    block(wishlist,'#d2af80',2.26,.785,-1.76,.44,.021,.30);
+    block(wishlist,'#e4cfab',2.26,.799,-1.76,.39,.014,.26);
+    block(wishlist,'#654654',2.24,.812,-1.73,.25,.011,.018).rotation.y=.3;
+    wishlist.visible=false;
+    scene.add(wishlist);
+    scene.userData = { posters, window, wishlist };
     return scene;
   }
   function displayObject(set,place,x,y,z,width,depth) {

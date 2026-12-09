@@ -1,0 +1,127 @@
+import { landmarks } from '../src/world-config.js';
+
+const ideas = {
+  ship:['A boat with sails','Sailing','How much room do I need to turn under sail?',/tack|turn|wind|manoeuv|maneuv/i,
+    'The old shore closes in beside the pier. I’d leave the main lake alone and make turning room on the far side.'],
+  banner:['Something that catches the wind','Bunting','What makes fabric readable when it moves?',/fabric|cloth|wind|flag/i,
+    'There’s a gap above the windows where cloth could hang clear. I’d use one large mark. Anything fiddly would get lost.'],
+  architecture:['A different roofline','Gable','What makes a roof’s shape readable from the street?',/roof|silhouette|gable|slope/i,
+    'At pavement height the roof is mostly a silhouette. I’d change one section and keep the walking space below clear.'],
+  paint:['A new coat of paint','Color contrast','Which colours can I still pick out in shade?',/contrast|light|colour|color/i,
+    'The glass is already doing plenty. I’d use the colour on one solid panel where it can actually be seen.'],
+  graffiti:['A piece out in the street','Street art','How can lettering stay readable from across the street?',/letter|stencil|wall|readab/i,
+    'People see the wall on the move. I’d start with one short mark on the part that faces the street.']
+};
+const fulfilled = (life, craft) => craft.kind==='ship'
+  ? !!life.ward?.lake : life.ward?.works?.some(work=>work.kind===craft.kind && work.target===craft.target && work.origin===craft.origin);
+
+export function wishOptions(life, slot, roll, crafts) {
+  const list=life.wishlist;
+  const active=list?.active;
+  const options=[];
+  const add=(action,location,activity,thought,wish,weight,extra={})=>{
+    options.push([{action,location,interest:'places',activity,thought,wish,...extra},weight]);
+  };
+  if (!list || slot-(list.lastNote ?? -Infinity)<9) return options;
+  const visible = crafts.map(([plan])=>plan.craft).filter(craft=>craft.stage!==2 && craft.stage!==3);
+  const used = new Set([active,...list.sketches,...list.archive].filter(Boolean).map(item=>item.craft.origin));
+  const idea=visible.find(craft=>!used.has(craft.origin));
+  if (idea && list.sketches.length<4) add('wishDesk','home','Jotting down an idea for the ward','I can put this down without deciding anything today.',
+    {kind:'sketch',craft:idea},active ? 1.2 : 3);
+  if (!active && list.sketches.length) add('wishDesk','home','Picking up an old sketch','That one’s been sitting here a while.',
+    {kind:'open',id:list.sketches[Math.floor(roll(slot,714)*list.sketches.length)].id},2.8);
+  if (active?.status==='exploring' && slot-active.touched>=6) {
+    if (slot-active.touched>=36) add('wishDesk','home','Putting a wish aside','I can come back to it if it still matters.',
+      {kind:'park'},1.55);
+    const [,topic,question]=ideas[active.craft.kind];
+    add('study','relay','Looking into a wish',active.question,{kind:'read'},
+      ['Sad','Uneasy'].includes(life.mood.kind) ? 2 : 4.8,{learn:true,wishPick:{title:topic,label:topic,area:'places',kind:'followup',
+        question,reason:active.question}});
+    if (life.cafeChat) add('cafeChat','relay','Talking through a wish',active.question,{kind:'ask'},1.6);
+    add('wishInspect',active.craft.target,'Looking at the proposed spot',active.question,
+      {kind:'inspect'},2.3);
+  }
+  if (active?.status==='ready' && slot-active.touched>=72) add('wishDesk','home','Putting an old proposal aside',
+    'I’ve sat with it long enough. I can pick it back up if it still matters.',{kind:'park'},1);
+  if (active?.status==='accepted' && !fulfilled(life,active.craft)) {
+    const craft={...active.craft,wishId:active.id};
+    add('craftWard',craft.target,'Starting '+active.title.toLowerCase(),active.change,{kind:'build'},3.7,{craft});
+  }
+  return options;
+}
+
+export function updateWish(life, plan, slot, lesson, roll, cafeExchange) {
+  if (!life.wishlist) {
+    if (plan.location!=='home' || !['diary','make','quiet'].includes(plan.action) || roll(slot,711)>=.55) return null;
+    life.wishlist={discovered:slot,lastNote:null,active:null,sketches:[],archive:[]};
+    return 'I found enough room on the desk for a page of things I might want around here.';
+  }
+  const list=life.wishlist;
+  const active=list.active;
+  const step=plan.free?.wish;
+  if (active?.status==='building' && life.ward?.lake?.wishId===active.id && life.ward.lake.stage===3) {
+    list.archive=[{...active,status:'added',touched:slot},...list.archive].slice(0,8);
+    list.active=null;
+  }
+  if (!step) return null;
+  if (step.kind==='sketch') {
+    const craft=step.craft;
+    const [title,,question]=ideas[craft.kind];
+    const note={id:slot,craft,title,question,status:'exploring',touched:slot};
+    if (list.active) list.sketches=[...list.sketches,note];
+    else list.active=note;
+  } else if (step.kind==='open') {
+    const sketch=list.sketches.find(item=>item.id===step.id);
+    if (!sketch || active) return null;
+    list.sketches=list.sketches.filter(item=>item.id!==step.id);
+    list.active={...sketch,status:sketch.change ? 'ready' : 'exploring',touched:slot};
+  } else if (step.kind==='park' && active) {
+    list.active=null;
+    if (list.sketches.length<4) list.sketches=[...list.sketches,active];
+    else list.archive=[{...active,status:'parked'},...list.archive].slice(0,8);
+  } else if (['inspect','read','ask'].includes(step.kind)) {
+    if (active?.status!=='exploring') return null;
+    const [,,,criterion,change]=ideas[active.craft.kind];
+    const fromReading=step.kind==='read';
+    if (fromReading && (!lesson?.url || !criterion.test(lesson.summary))) return null;
+    const reply=step.kind==='ask' ? cafeExchange?.lines?.[2]?.text : null;
+    if (step.kind==='ask' && (!cafeExchange?.discussedWish || !reply || !criterion.test(reply))) return null;
+    const evidence=fromReading ? {text:lesson.summary,url:lesson.url} :
+      {text:reply ?? change,place:reply ? `${cafeExchange.handle} at Relay Net Café` : landmarks[plan.location]?.name};
+    list.active={...active,evidence,change,status:'ready',touched:slot};
+    list.lastNote=slot;
+    return change;
+  } else if (step.kind==='build' && active?.status==='accepted') {
+    if (active.craft.kind==='ship') list.active={...active,status:'building',touched:slot};
+    else {
+      list.archive=[{...active,status:'added',touched:slot},...list.archive].slice(0,8);
+      list.active=null;
+    }
+    return null;
+  }
+  list.lastNote=slot;
+  return plan.free.thought;
+}
+
+const schema=`CREATE TABLE IF NOT EXISTS wish_decisions (id INTEGER PRIMARY KEY, choice TEXT NOT NULL CHECK(choice IN ('approve','decline')))`;
+
+export async function wishDecision(db,id) {
+  try { return await db.prepare('SELECT choice FROM wish_decisions WHERE id=?').bind(id).first('choice'); }
+  catch (error) { if (!/no such table: (?:main\\.)?wish_decisions/i.test(error?.message ?? '')) throw error; return null; }
+}
+
+export function applyWishDecision(list,choice) {
+  if (list?.active?.status!=='ready' || !choice) return list;
+  const item={...list.active,status:choice==='approve' ? 'accepted' : 'declined'};
+  return choice==='approve' ? {...list,active:item} : {...list,active:null,archive:[item,...list.archive].slice(0,8)};
+}
+
+export async function saveWishDecision(db,id,choice) {
+  await db.prepare(schema).run();
+  // Authorize the transition against the most recent fully committed world state.
+  const saved=await db.prepare(`INSERT OR IGNORE INTO wish_decisions(id,choice) SELECT ?,?
+    WHERE EXISTS(SELECT 1 FROM (SELECT state FROM resident_memory ORDER BY slot DESC LIMIT 1)
+      WHERE json_extract(state,'$.life.wishlist.active.id')=?
+        AND json_extract(state,'$.life.wishlist.active.status')='ready') RETURNING id`).bind(id,choice,id).first();
+  return !!saved || await wishDecision(db,id)===choice;
+}

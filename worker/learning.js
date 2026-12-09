@@ -70,15 +70,15 @@ async function curiosityInputs(db, slot) {
 }
 
 // Pick what he learns and where, before the tick is claimed, so the world knows where to send him.
-export async function planLearning(db, { slot, previous, profile, life }) {
+export async function planLearning(db, { slot, previous, profile, life, question }) {
   if (!await ensureLearning(db)) return null;
   const inputs = await curiosityInputs(db, slot);
-  const pick = chooseCuriosity({
+  const pick = question ?? chooseCuriosity({
     slot, ...inputs, lastAction: previous?.experience?.action ?? null, traits: life?.traits,
     hobbies: (profile?.hobbies ?? []).filter(item => item.status === 'active').map(item => item.id),
     interests: (profile?.interests ?? []).map(item => ({ id: item.id, label: item.label, score: item.score }))
   });
-  const location = learnSpot(pick, slot);
+  const location = question ? 'relay' : learnSpot(pick, slot);
   return { pick, location, activity: activityFor(pick), inputs };
 }
 

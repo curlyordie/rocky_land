@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Miniflare } from 'miniflare';
+import worker from '../worker/index.js';
+import { applyWishDecision, updateWish, wishOptions, wishDecision } from '../worker/wishlist.js';
+import { finishWardCraft } from '../worker/ward-craft.js';
+
+const craft={kind:'ship',target:'lake',style:'gable',color:'#e17763',title:'Sea shanties',
+  reason:'I keep thinking about the work songs.',url:'https://en.wikipedia.org/wiki/Sea_shanty',origin:90,stage:1};
+const roll=()=>.1;
+const ready=()=>{
+  const life={mood:{kind:'Settled'}};
+  updateWish(life,{location:'home',action:'diary'},99,null,roll);
+  updateWish(life,{free:{wish:{kind:'sketch',craft}}},100,null,roll);
+  updateWish(life,{free:{wish:{kind:'read'}}},109,{url:craft.url,summary:'Sailing upwind uses a series of turns called tacking.'},roll);
+  return life;
+};
+
+test('a wish needs an insight and approval, and the ship is only counted as added once rigged',()=>{
+  const life={mood:{kind:'Uneasy'}};
+  assert.deepEqual(wishOptions(life,100,roll,[[{craft},3]]),[]);
+  updateWish(life,{location:'home',action:'diary'},100,null,roll);
+  updateWish(life,{free:{wish:{kind:'sketch',craft}}},101,null,roll);
+  const [research]=wishOptions(life,110,roll,[]).find(([option])=>option.wish.kind==='read');
+  assert.match(research.wishPick.question,/turn under sail/);
+  updateWish(life,{free:{wish:{kind:'read'}}},110,{summary:'Nothing came up.'},roll);
+  assert.equal(life.wishlist.active.status,'exploring');
+  updateWish(life,{location:'lake',free:{wish:{kind:'inspect'}}},111,null,roll);
+  assert.equal(life.wishlist.active.status,'ready');
+  assert.ok(wishOptions(life,121,roll,[]).every(([plan])=>plan.action!=='craftWard'));
+  life.wishlist=applyWishDecision(life.wishlist,'approve');
+  const [plan]=wishOptions(life,121,roll,[]).find(([option])=>option.action==='craftWard');
+  finishWardCraft(life,plan.craft,121);
+  updateWish(life,{free:plan},121,null,roll);
+  assert.equal(life.wishlist.active.status,'building');
+  finishWardCraft(life,{...life.ward.lake,stage:3},130);
+  updateWish(life,{action:'craftWard'},130,null,roll);
+  assert.equal(life.wishlist.active,null);
+  assert.equal(life.wishlist.archive[0].status,'added');
+});
+
+test('only the owner can decide a ready proposal and retries cannot reverse it',async()=>{
+  const runtime=new Miniflare({cf:false,enableDevRegistry:false,telemetry:{enabled:false},
+    workers:[{config:{name:'wish-test',compatibilityDate:'2025-11-01',
+      manifest:{mainModule:'index.js',modules:{'index.js':{type:'esm',contents:'export default {}'}}},
+      env:{DB:{type:'d1',id:'WISH-TEST'}}}}]});
+  try {
+    const DB=await runtime.getD1Database('DB');
+    await DB.prepare('CREATE TABLE resident_memory (slot INTEGER PRIMARY KEY,state TEXT NOT NULL)').run();
+    await DB.prepare('INSERT INTO resident_memory VALUES (?,?)').bind(109,JSON.stringify({life:ready()})).run();
+    const decide=(key,choice,id=100)=>worker.fetch(new Request('https://local.test/api/rocky/wishlist/decision',
+      {method:'POST',headers:{authorization:'Bearer '+key},body:JSON.stringify({id,choice})}),{DB,WISH_APPROVAL_KEY:'fixture-key'});
+    assert.equal((await decide('wrong','approve')).status,401);
+    assert.equal((await decide('fixture-key','approve',99)).status,409);
+    assert.equal((await decide('fixture-key','approve')).status,200);
+    assert.equal((await decide('fixture-key','approve')).status,200);
+    assert.equal((await decide('fixture-key','decline')).status,409);
+    assert.equal(await wishDecision(DB,100),'approve');
+  } finally {await runtime.dispose();}
+});

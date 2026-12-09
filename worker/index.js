@@ -1,3 +1,4 @@
+import { saveWishDecision } from './wishlist.js';
 import { usesAutonomy } from './life.js';
 import { noticeVisitor } from './presence.js';
 import { projectHtml, publicProject, workshopRows } from './workshop.js';
@@ -126,6 +127,27 @@ export default {
       } catch (error) {
         console.error('Drawings read failed', error?.name);
         return json({ error: 'Drawings temporarily unavailable' }, 503);
+      }
+    }
+    if (pathname === '/api/rocky/wishlist/decision') {
+      if (request.method !== 'POST') return json({error:'Method not allowed'},405,{Allow:'POST'});
+      const origin=request.headers.get('origin');
+      if (origin && origin!==new URL(request.url).origin) return json({error:'Cross-origin request'},403);
+      if (!env.WISH_APPROVAL_KEY) return json({error:'Set WISH_APPROVAL_KEY in the Worker to review proposals.'},503);
+      const key=request.headers.get('authorization')?.replace(/^Bearer /,'') ?? '';
+      if (!key || key.length>256) return json({error:'Owner key required'},401);
+      const digest=async value=>new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)));
+      const [actual,expected]=await Promise.all([digest(key),digest(env.WISH_APPROVAL_KEY)]);
+      if (actual.reduce((diff,byte,i)=>diff | (byte ^ expected[i]),0)) return json({error:'Owner key did not match'},401);
+      try {
+        const input=JSON.parse(await readLimited(request.body,256));
+        if (!Number.isSafeInteger(input?.id) || !['approve','decline'].includes(input?.choice)) return json({error:'Invalid decision'},400);
+        if (!await saveWishDecision(env.DB,input.id,input.choice)) return json({error:'This proposal is no longer open for review.'},409);
+        return json({saved:true});
+      } catch (error) {
+        if (error instanceof SyntaxError) return json({error:'Invalid decision'},400);
+        console.error('Wish decision failed',error?.name);
+        return json({error:'The decision could not be saved.'},503);
       }
     }
     if (pathname === '/api/rocky/city') {

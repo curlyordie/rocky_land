@@ -1,3 +1,4 @@
+import { applyWishDecision, wishDecision } from './wishlist.js';
 import { cafeConversation } from './cafe-chat.js';
 import { lifeImpulses, liveVisit, usesAutonomy } from './life.js';
 import { makeProject, formats as workshopFormats } from './workshop.js';
@@ -167,11 +168,16 @@ export async function runTick(env, timestamp) {
   if (!Number.isFinite(timestamp) || timestamp < 0) throw new Error('Invalid scheduled time');
   const tick = routine(timestamp);
   const db = env.DB;
-  const previous = await residentMemory(db,tick.slot,{initialize:true});
+  let previous = await residentMemory(db,tick.slot,{initialize:true});
   const feeds = await pendingFeeds(db,{create:true});
   const profile=await cachedProfile(db);
   const autonomous=usesAutonomy(env);
   const visitor=autonomous ? await presenceSince(db,timestamp) : null;
+  const wish=previous?.life?.wishlist?.active;
+  if (autonomous && wish?.status==='ready') {
+    const choice=await wishDecision(db,wish.id);
+    if (choice) previous={...previous,life:{...previous.life,wishlist:applyWishDecision(previous.life.wishlist,choice)}};
+  }
   // His own buildings: he studies in the ones that match what he is reading about.
   const buildings = await loadBuildings(db,{create:true});
   const plan = planResident(previous,tick.slot,{night:isNight(tick.slot*SLOT_MS),feeds,autonomous,profile,affinity:affinity(autonomous && profile ? {...profile,guidance:null} : profile),built:visitable(buildings,tick.slot)});
@@ -180,7 +186,7 @@ export async function runTick(env, timestamp) {
   // A learning session: he picks the question from his own notebook and life, and the place to think it through.
   let learning = null;
   if (autonomous && plan.free?.learn) {
-    learning = await planLearning(db,{slot:tick.slot,previous,profile,life:plan.state.life}).catch(error=>{ console.warn('Learning plan skipped',error?.message); return null; });
+    learning = await planLearning(db,{slot:tick.slot,previous,profile,life:plan.state.life,question:plan.free.wishPick}).catch(error=>{ console.warn('Learning plan skipped',error?.message); return null; });
     if (learning) {
       const area = selectable.includes(learning.pick.area) ? learning.pick.area : plan.interest;
       plan.free = {...plan.free,location:learning.location,interest:area,activity:learning.activity,thought:learning.pick.reason};
@@ -316,7 +322,7 @@ export async function runTick(env, timestamp) {
     plan.activity='Made “'+workshop.project.title+'”';
   }
   const dialogue=autonomous && plan.action==='talkDog' ? await companionDialogue(env,resident,tick.slot,tick.location,{allowChange:true}) : null;
-  const cafeExchange=autonomous && plan.action==='cafeChat' ? await cafeConversation(env,resident,tick.slot) : null;
+  const cafeExchange=autonomous && plan.action==='cafeChat' ? await cafeConversation(env,resident,tick.slot,plan.free?.wish?.kind==='ask' ? resident.life.wishlist.active : null) : null;
   const diary=autonomous ? liveVisit(plan,evidence,{voice,visitor,dialogue,cafeExchange}) : null;
   if(workshop) resident.life.idea=null;
   if(autonomous && resident.life.thought) resident.view=resident.life.thought.text;

@@ -187,3 +187,9 @@
 }
 
 .cafe-chat-lines { display:grid; gap:8px; margin-top:10px }
+
+.wish-review { display:grid; gap:10px; margin-top:14px }
+.wish-review label { display:grid; gap:5px; font-size:13px }
+.wish-review input,.wish-review button { background:#352942; color:inherit; padding:8px 12px; border:1px solid #766784; border-radius:9px; font:inherit }
+.wish-review div { display:flex; gap:8px }
+.wish-review button:disabled { opacity:.45 }

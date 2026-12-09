@@ -433,7 +433,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     }
     stroll=timedPath(target,[nearbyPoint(target,worldSlot,layout)],1.63);
     const room=venueLayout(place);
-    indoorWalk=timedPath(room.door,[room.station],1.72,room);
+    indoorWalk=timedPath(room.door,[action()==='wishDesk' ? [2.2,-.92] : room.station],1.72,room);
   }
   function lightsOut(on, instant) {
     resident.group.visible=!on;
@@ -620,7 +620,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     changing=traveling.moving;
     const taskEnd=kind==='study' ? STUDY_END : kind==='draw' ? (DRAW_START_MS+DRAW_MS)/1000 : activityWindows[kind]?.[1] ?? 65;
     const place=placeOf(location);
-    const visiting=place && place.enter!==false && city.userData.doorways.has(location) && !['sleep','feed','pet','treat','craftWard'].includes(kind);
+    const visiting=place && place.enter!==false && city.userData.doorways.has(location) && !['sleep','feed','pet','treat','craftWard','wishInspect'].includes(kind);
     const doorway=visiting ? entryPhase(seconds,travel.duration,taskEnd) : null;
     const strollStart=Math.max(travel.duration+25,taskEnd+13);
     let ambient=reduced.matches || kind==='sleep' || seconds<strollStart || changing ? traveling : pathAt(stroll,seconds-strollStart);
@@ -1062,6 +1062,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     if(!rooms.has(id)) rooms.set(id,art.room(placeOf(id)));
     scene=rooms.get(id);
     if(scene.userData.cafeChannel) scene.userData.cafeChannel.visible=!!residentState?.life?.cafeChat;
+    if(scene.userData.wishlist) scene.userData.wishlist.visible=!!residentState?.life?.wishlist;
     scene.add(indoorRocky.group);
     const hut=placeOf(id)?.theme==='home';
     const spawn=interior().spawn;
@@ -1146,6 +1147,8 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     residentState=state;
     const cafeChannel=rooms.get('relay')?.userData.cafeChannel;
     if(cafeChannel) cafeChannel.visible=!!state?.life?.cafeChat;
+    const wishDesk=rooms.get('home')?.userData.wishlist;
+    if(wishDesk) wishDesk.visible=!!state?.life?.wishlist;
     const ward=state?.life?.ward;
     const inlet=(ward?.lake?.stage ?? 0)>=2;
     let resized=false;

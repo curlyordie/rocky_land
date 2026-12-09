@@ -26,9 +26,10 @@ export const apps = [
   { id: 'studio', label: 'Studio', icon: Palette, tint: '#ff9bd2' },
   { id: 'city', label: 'City', icon: Building2, tint: '#9ec3ff' },
   { id: 'journal', label: 'Journal', icon: BookOpen, tint: '#c8e48a' },
+  { id: 'wishlist', label: 'Wishlist', icon: Heart, tint: '#f4b8a6' },
   { id: 'after-hours', label: 'After Hours', icon: MessagesSquare, tint: '#a5edd3' }
 ];
-const titles = { mood: 'Mood', thoughts: 'Thoughts', learning: 'Learning', interests: 'Interests', hobbies: 'Hobbies', ricky: pet.name, talk: 'Talk', studio: 'Studio', city: 'City', journal: 'Journal', 'after-hours': 'After Hours' };
+const titles = { mood: 'Mood', thoughts: 'Thoughts', learning: 'Learning', interests: 'Interests', hobbies: 'Hobbies', ricky: pet.name, talk: 'Talk', studio: 'Studio', city: 'City', journal: 'Journal', 'after-hours': 'After Hours', wishlist: 'Wishlist' };
 // Old page addresses still open the right page of the phone.
 export const pageFromPath = pathname => {
   const key = pathname.replace(/\/$/, '').slice(1);
@@ -160,6 +161,60 @@ function ThoughtsPage({ state, reading, thought }) {
   </div>;
 }
 
+function WishReview({ wish }) {
+  const [key,setKey]=useState('');
+  const [notice,setNotice]=useState('');
+  const [pending,setPending]=useState(false);
+  const [saved,setSaved]=useState(false);
+  async function review(choice) {
+    setPending(true);
+    setNotice('');
+    try {
+      const response=await fetch('/api/rocky/wishlist/decision',{method:'POST',
+        headers:{'Content-Type':'application/json',Authorization:'Bearer '+key.trim()},
+        body:JSON.stringify({id:wish.id,choice})});
+      const data=await response.json();
+      setNotice(response.ok ? 'Decision saved. Rocky will see it on his next visit.' : data.error);
+      if (response.ok) { setKey(''); setSaved(true); }
+    } catch {
+      setNotice('The decision could not be saved. Try again.');
+    } finally { setPending(false); }
+  }
+  return <section className="wish-review">
+    {!saved && <>
+      <label>Owner key<input type="password" value={key} onChange={event=>setKey(event.target.value)} autoComplete="off"/></label>
+      <div><button type="button" disabled={pending || !key.trim()} onClick={()=>review('approve')}>Approve</button>
+        <button type="button" disabled={pending || !key.trim()} onClick={()=>review('decline')}>Decline</button></div>
+    </>}
+    {notice && <p role="status">{notice}</p>}
+  </section>;
+}
+const wishStatuses={exploring:'Thinking it through',ready:'Ready for your decision',accepted:'Approved',building:'Building',added:'Added to the ward',declined:'Declined',parked:'Set aside'};
+function WishlistPage({ list }) {
+  if (!list) return <p className="phone-empty">Nothing to show yet.</p>;
+  const wish=list.active;
+  return <div className="phone-page thoughts-page">
+    {wish ? <section className="thought-card">
+      <span className="thought-where">{wishStatuses[wish.status]}</span>
+      <h3>{wish.title}</h3>
+      <p>{wish.craft.reason}</p>
+      <blockquote>{wish.question}</blockquote>
+      {wish.evidence && <p>{wish.evidence.text}{wish.evidence.place && <> · {wish.evidence.place}</>}</p>}
+      {wish.evidence?.url && <a href={wish.evidence.url} target="_blank" rel="noopener noreferrer">What he read <ArrowUpRight size={12}/></a>}
+      {wish.change && wish.evidence?.text!==wish.change && <p>{wish.change}</p>}
+      {wish.status==='ready' && <WishReview key={wish.id} wish={wish}/>}
+    </section> : <p className="phone-empty">Rocky has room on his desk for his next idea.</p>}
+    {list.sketches.length>0 && <section className="thought-card soft">
+      <span className="thought-where">Sketches he’s set aside</span>
+      <ul>{list.sketches.map(item=><li key={item.id}>{item.title}</li>)}</ul>
+    </section>}
+    {list.archive.length>0 && <section className="thought-card soft">
+      <span className="thought-where">Past wishes</span>
+      <ul>{list.archive.map(item=><li key={item.id}>{item.title} · {wishStatuses[item.status]}</li>)}</ul>
+    </section>}
+  </div>;
+}
+
 function CafeChatsPage({ room }) {
   if (!room) return <p className="phone-empty">Nothing to show yet.</p>;
   const exchanges=room.exchanges ?? [];
@@ -226,7 +281,8 @@ function Home({ state, rockyNow, rickyNow, open, activity }) {
       <div className="home-row"><StatusBubble status={rickyNow} who="ricky"/><div><b>{pet.name}</b><span>{rickyNow?.label ?? 'Getting started'}</span></div></div>
       <p>{feeling(state)}</p>
     </section>
-    <ul className="app-grid">{apps.filter(app=>app.id!=='after-hours' || state?.life?.cafeChat).map(({ id, label, icon: Icon, tint }) => <li key={id}>
+    <ul className="app-grid">{apps.filter(app=>(app.id!=='after-hours' || state?.life?.cafeChat) &&
+      (app.id!=='wishlist' || state?.life?.wishlist)).map(({ id, label, icon: Icon, tint }) => <li key={id}>
       <button type="button" onClick={() => open(id)} style={{ '--tint': tint }}><span><Icon size={26} strokeWidth={2}/></span>{label}</button>
     </li>)}</ul>
   </div>;
@@ -262,6 +318,7 @@ export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rick
       case 'learning': return <LearningView/>;
       case 'interests': return <InterestsView section="interests" habits={state?.life?.habits}/>;
       case 'hobbies': return <InterestsView section="hobbies" habits={state?.life?.habits}/>;
+      case 'wishlist': return <WishlistPage list={state?.life?.wishlist}/>;
       case 'after-hours': return <CafeChatsPage room={state?.life?.cafeChat}/>;
       case 'ricky': return <RickyPage chats={snapshot?.rickyChats} fallback={state?.life?.exchange} dog={state?.life?.dog} status={rickyNow}/>;
       case 'studio': return <StudioView projects={snapshot?.workshop}/>;
