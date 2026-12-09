@@ -46,6 +46,8 @@ export const seeds = {
 
 // Things that happen to him in the world, and what they make him wonder about.
 const experiences = {
+  watchFetch: [['Fetch (game)','fetch','nature','Why did Ricky chase the ball without anyone showing him how?'],
+    ['Play behaviour','play behaviour','nature','What makes an animal play again when no one asks it to?']],
   row: [['Buoyancy', 'buoyancy', 'science', 'I was out on the lake earlier. What actually keeps a boat up?'], ['Surface tension', 'surface tension', 'science', 'The water beaded on the oar. Why does it do that?']],
   quiet: [['Lake', 'lakes', 'nature', 'I sat by Mercury Lake for ages. How does a lake even form?'], ['Ripple (water)', 'ripples', 'science', 'Why do ripples spread out in rings?']],
   garden: [['Companion planting', 'companion planting', 'nature', 'Some of my plants do better side by side. Is that a real thing?'], ['Compost', 'compost', 'nature', 'What is actually happening in a compost heap?'], ['Photosynthesis', 'photosynthesis', 'nature', 'How does a tree turn light into more tree?']],
@@ -124,7 +126,7 @@ export function chooseCuriosity({ slot, open = [], topics = [], recent = [], las
   const lived = (experiences[lastAction] ?? []).filter(fresh);
   if (lived.length) add(lastAction === 'talkDog' || lastAction === 'walkDog' || lastAction === 'pet' ? 1.2 : 1.9, () => {
     const [title, label, area, asked] = pickFrom(lived, slot, 405);
-    const ricky = ['talkDog', 'walkDog', 'pet', 'treat'].includes(lastAction);
+    const ricky = ['talkDog', 'walkDog', 'pet', 'treat', 'watchFetch'].includes(lastAction);
     return { kind: ricky ? 'ricky' : 'experience', title, label, area, question: asked, reason: ricky ? 'Something Ricky did got me wondering.' : 'Something from earlier stuck with me.' };
   });
 

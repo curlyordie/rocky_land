@@ -64,7 +64,7 @@ export function lifeState(previous, slot) {
     mood: strength ? {...felt,strength} : {kind:'Settled',strength:0,reason:'Had a moment to settle.',at:slot},
     traits:{...traits,...memory?.traits}, habits:{...memory?.habits}, journal:memory?.journal ?? [],
     impulse:memory?.impulse ?? null, idea:memory?.idea ?? null, encounter:memory?.encounter ?? null,
-    free:memory?.free ?? [], favorite:memory?.favorite ?? null, ward:memory?.ward ?? null, wishlist:memory?.wishlist ? {...memory.wishlist} : null, cafeChat:memory?.cafeChat ?? null, rockBookSeenAt:memory?.rockBookSeenAt, garden:memory?.garden ?? [],
+    free:memory?.free ?? [], favorite:memory?.favorite ?? null, ward:memory?.ward ?? null, wishlist:memory?.wishlist ? {...memory.wishlist} : null, cafeChat:memory?.cafeChat ?? null, rockBookSeenAt:memory?.rockBookSeenAt, fetchObservedAt:memory?.fetchObservedAt, garden:memory?.garden ?? [],
     bond:memory?.bond ?? {talks:0}, thought:memory?.thought ?? null, exchange:memory?.exchange ?? null, dog:memory?.dog ?? null,
     asides:memory?.asides ?? [], recentAsides:memory?.recentAsides ?? memory?.asides?.map(aside=>aside.text) ?? [],
     turningPoints:memory?.turningPoints ?? [], pursuits:memory?.pursuits ?? [], lastDive:memory?.lastDive, lastVoice:memory?.lastVoice, lastDiary:memory?.lastDiary,
@@ -169,6 +169,8 @@ export function chooseFreeLife(state, profile) {
     [null, last.slice(0,2).includes('study') ? 0 : 1.4+life.traits.curiosity/100],
     // Learning is the core of his day: several sessions, spaced at least half an hour apart.
     [learn, learnWeight(life,slot)],
+    [option('watchFetch','playpark','nature','Stopping by the play park','I wanted to sit by the play park for a minute.'),
+      life.dog?.familiarity?.playpark ? .7 : 0],
     [cafeChatVisit,cafeChatWeight(life,slot)],
     [cafeFlyerVisit,cafeFlyerWeight(life,slot)],
     [quiet, mood==='Sad' ? 5 : mood==='Uneasy' ? 4 : 1.1],
@@ -302,6 +304,7 @@ function changeTrait(life, trait, amount) {
 }
 
 const dogFinds={
+  playpark:['explore','There’s a box with a round mouth by the rails. I want to see what falls out.'],
   wall:['watch','The wall stays quiet between drawings. Ricky has started looking for a warm patch below it.'],
   garden:['sniff','The planted beds smell different after they’ve been watered. Ricky keeps checking the nearest one.'],
   home:['nap','Ricky found the sheltered side of the house and comes back when the ward gets loud.'],
@@ -339,6 +342,12 @@ function chooseDog({slot,action,location,dog,needs}) {
     familiarity[stop.location]=count;
     if(count===1) learned.push({location:stop.location,mode:stop.mode,text:stop.discovery,slot:dog.slot});
   }
+  const lastFetch=slot>dog?.slot ? dog.stops?.find(stop=>stop.mode==='fetch') : null;
+  const fetchAttempts=(dog?.fetchAttempts ?? 0)+Number(!!lastFetch);
+  const fetched=dog?.fetched || !!lastFetch?.returns;
+  if (lastFetch?.returns && !dog.fetched) learned.push({
+    location:'playpark',mode:'fetch',slot:dog.slot,text:'I chased it first. Turns out I can carry it back instead of leaving it in the grass.'
+  });
   let project=dog?.project ?? null;
   const completed=[...(dog?.completed ?? [])];
   if (project && slot>dog.slot && dog.stops?.some(stop=>stop.projectId===project.id && stop.stage===project.stage)) {
@@ -349,13 +358,20 @@ function chooseDog({slot,action,location,dog,needs}) {
       project=null;
     } else project={...project,stage:project.stage+1};
   }
-  const history={familiarity,learned:learned.slice(-5),project,completed:completed.slice(0,6)};
+  const history={fetchAttempts,fetched,familiarity,learned:learned.slice(-5),project,completed:completed.slice(0,6)};
   const places=Object.keys(dogStops);
   if(action==='sleep') return {slot,from,...history,stops:[{mode:'sleep',location:'home',at:0}]};
   const waterFamiliarity=(familiarity.lake ?? 0)+(familiarity.garden ?? 0);
   const boatCompanion=action==='row' && roll(slot,210)<.2+Math.min(.45,waterFamiliarity*.04);
   const lookoutCompanion=action==='lookout' && roll(slot,211)<.65;
   const joining=boatCompanion || lookoutCompanion || ['feed','talkDog','walkDog','pet','treat'].includes(action);
+  if (!joining && (familiarity.playpark ?? 0)>0 && (needs?.fullness ?? 100)>45 &&
+      (needs?.water ?? 100)>35 && roll(slot,741)<(action==='watchFetch' ? .52 : .13)) {
+    const target=Math.floor(roll(slot,742)*3);
+    const returns=roll(slot,743)<Math.min(.78,.36+fetchAttempts*.13);
+    return {slot,from,...history,stops:[{mode:'fetch',location:'playpark',at:20,target,returns,
+      activity:returns ? 'Chasing and bringing back a ball' : 'Trying the ball launcher'}]};
+  }
   if (!project && slot-(completed[0]?.at ?? -Infinity)>=5 && roll(slot,329)<.55) {
     const candidates=rickyProjects.filter(item=>item.id!==completed[0]?.id);
     const score=item=>roll(slot,330+rickyProjects.indexOf(item))+
@@ -558,6 +574,10 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue, cafeExchang
     changeTrait(life,'empathy',1);
   }
   life.dog=chooseDog({slot,action,location,dog:life.dog,needs:state.ricky});
+  if(action==='watchFetch' && life.dog.stops.some(stop=>stop.mode==='fetch')) {
+    life.fetchObservedAt=slot;
+    thought='Ricky chased the ball as soon as it moved. I wonder how he decides whether to bring it back.';
+  }
   if(voice) life.lastVoice=slot;
   life.asides=makeAsides(plan,thought,where,voice);
   life.recentAsides=[...life.recentAsides,...life.asides.map(aside=>aside.text)].slice(-18);

@@ -1,4 +1,5 @@
-import { gardenPlots } from './life-world.js';
+import { surfaceAt } from './world-map.js';
+import { fetchPark, gardenPlots } from './life-world.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { drawDistrict, rockyBuilding } from './city-growth-art.js';
@@ -660,6 +661,32 @@ export function makeArt({ storybook } = {}) {
     return group;
   }
 
+  function playPark(scene) {
+    const group=new THREE.Group();
+    const [x,z]=fetchPark.launcher;
+    const y=surfaceAt(x,z);
+    const gear=new THREE.Group();
+    gear.position.set(x,y,z);
+    group.add(gear);
+    block(gear,'#343a4a',0,.14,0,.65,.28,.58);
+    block(gear,'#73b9a3',0,.36,0,.53,.35,.46);
+    const tube=model(gear,customGeo(new THREE.CylinderGeometry(.16,.16,.60,12)),'#596878',[.19,.53,0]);
+    tube.rotation.z=-1.28;
+    const mouth=model(gear,circle,'#1e2831',[.476,.615,0],[.105,.105,1]);
+    mouth.rotation.set(0,Math.PI/2,.29);
+    for (const side of [-1,1]) {
+      for(let i=0;i<4;i++) {
+        const px=x+1+i*1.65, pz=z+side*2.42;
+        block(group,'#705653',px,surfaceAt(px,pz)+.27,pz,.09,.54,.09);
+        if(i<3) block(group,'#b69a79',px+.82,surfaceAt(px,pz)+.41,pz,1.66,.075,.09);
+      }
+    }
+    const ball=model(group,customGeo(new THREE.SphereGeometry(.095,12,8)),'#ffb451',[x+.46,y+.61,z]);
+    group.name='Ricky’s Play Park';
+    scene.add(group);
+    return ball;
+  }
+
   function rowboat() {
     const group=new THREE.Group();
     const outline=new THREE.Shape();
@@ -1299,7 +1326,7 @@ export function makeArt({ storybook } = {}) {
     return sprite;
   }
   return {
-    city, growCity, room, character, dog, dogBowl, dogTreat, reactionSprite, rowboat, garden, decorateWard, sailingShip, storybook: v2,
+    city, growCity, room, character, dog, dogBowl, dogTreat, reactionSprite, rowboat, playPark, garden, decorateWard, sailingShip, storybook: v2,
     dispose() {
       v2?.dispose();
       for (const m of materials.values()) m.dispose();

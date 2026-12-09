@@ -116,6 +116,12 @@ export const landmarks = {
       ['Picking out a fresh stick of chalk', 'Blackboard chalk is usually gypsum these days, which makes less dust than limestone.']
     ]
   },
+  playpark: {
+    name:'Ricky’s Play Park', short:'Play Park', theme:'playpark', everyday:true, enter:false, outdoor:true,
+    center:[14.6,22.5], size:[8,5,0], stop:[12.1,20.5], front:[0,-1],
+    color:'#9ee4c4', subject:'An open lawn with a ball launcher',
+    description:'A quiet patch in the park. There is a ball launcher beside the low rails.'
+  },
   // A bench on top of the hill north-west of town, looking out over the rooftops and the lake.
   lookout: {
     name: 'Hilltop Lookout', short: 'Lookout', theme: 'lookout', everyday: true, enter: false, outdoor: true,

@@ -30,7 +30,7 @@ const relief = {
 const doing = {
   sleep: ['sleep', 'Sleeping'], study: ['read', 'Reading'], quiet: ['rest', 'Taking a breather'], talkDog: ['chat', 'Chatting with Ricky'],
   draw: ['draw', 'Drawing'], garden: ['garden', 'Gardening'], walkDog: ['walkdog', 'Walking Ricky'], diary: ['diary', 'Writing in his diary'],
-  cafeFlyer:['rest','Taking a breather outside the café'], wishDesk:['diary','Writing at his desk'], wishInspect:['lookout','Looking over a possible change'], cafeChat:['chat','Talking on the café terminal'], craftWard:['make','Working on the ward'], row: ['row', 'Rowing'], make: ['make', 'Making something'], practice: ['practice', 'Practising a hobby'], compose: ['music', 'Making music'],
+  watchFetch:['watch','Watching the play park'], cafeFlyer:['rest','Taking a breather outside the café'], wishDesk:['diary','Writing at his desk'], wishInspect:['lookout','Looking over a possible change'], cafeChat:['chat','Talking on the café terminal'], craftWard:['make','Working on the ward'], row: ['row', 'Rowing'], make: ['make', 'Making something'], practice: ['practice', 'Practising a hobby'], compose: ['music', 'Making music'],
   water: ['water', 'Getting water'], shop: ['shop', 'Shopping'], feed: ['dogfood', 'Feeding Ricky'], soup: ['food', 'Eating'],
   burger: ['food', 'Eating'], beer: ['beer', 'Having a beer'], coffee: ['coffee', 'Having a coffee'], pet: ['pet', 'Petting Ricky'], lookout: ['lookout', 'Sitting at the lookout'], treat: ['pet', 'Giving Ricky a treat']
 };
@@ -68,6 +68,7 @@ export function rickyStatus(resident, { bedtime = 'awake', rowing = false, dogMo
   if (need && !relief[need.kind]?.includes(action)) return { icon: need.kind, label: need.label, kind: 'need' };
   if (mode === 'sleep' || mode === 'nap') return { icon: 'sleep', label: 'Having a nap', kind: 'activity' };
   if (mode === 'sniff') return { icon: 'sniff', label: 'Following a scent', kind: 'activity' };
+  if (mode === 'fetch') return { icon:'treat', label:'Playing with the ball launcher', kind:'activity' };
   if (mode === 'play') return { icon: 'treat', label: 'Playing', kind: 'activity' };
   if (mode === 'watch') return { icon: 'watch', label: 'Watching the street', kind: 'activity' };
   if (mode === 'explore') return { icon: 'walk', label: 'Exploring', kind: 'activity' };
