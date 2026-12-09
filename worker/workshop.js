@@ -1,13 +1,20 @@
+import { builtInRules, customRules, designGame, gameButtons, validGame } from './workshop-games.js';
 import { roll } from './life.js';
 
 const schema=`CREATE TABLE IF NOT EXISTS rocky_workshop (
   slot INTEGER PRIMARY KEY REFERENCES ticks(slot), type TEXT NOT NULL,
   topic TEXT NOT NULL, title TEXT NOT NULL, note TEXT NOT NULL, source TEXT, created_at TEXT NOT NULL
 )`;
+const designSchema=`CREATE TABLE IF NOT EXISTS rocky_workshop_designs (
+  slot INTEGER PRIMARY KEY REFERENCES rocky_workshop(slot), game TEXT NOT NULL
+)`;
 const missing=error=>/no such table.*rocky_workshop/i.test(error?.message ?? '');
-export const formats=['trail','memory','zine'];
-const names={trail:'Trail game',memory:'Memory game',zine:'Zine'};
-const suffix={trail:['An Evening Trail','Lantern Route','After the Last Light'],memory:['Fragments','A Bit of a Memory','Pocket Archive'],zine:['Field Notes','Things I Kept','Notes at Closing Time']};
+export const formats=['custom','circuit','supply','rhythm','zine'];
+const names={trail:'Trail game',memory:'Memory game',zine:'Zine',custom:'Original game',circuit:'Circuit puzzle',supply:'Supply strategy',rhythm:'Sequence game'};
+const suffix={circuit:'Switchboard',supply:'Last Delivery',rhythm:'Borrowed Phrase',zine:'Field Notes',custom:'A Small Game'};
+const instructions={circuit:'Match the target lights. Each switch flips itself and its immediate neighbours.',
+  supply:'Deliver enough cargo before dark. Long runs use two supplies.',
+  rhythm:'Play the phrase in order. A wrong note takes you back to the start.'};
 const clean=(value,max)=>String(value ?? '').replace(/[\s\u0000-\u001f]+/g,' ').trim().slice(0,max);
 const wiki=value=>{
   try { const url=new URL(value); return url.origin==='https://en.wikipedia.org' && url.pathname.startsWith('/wiki/') ? url.href : null; }
@@ -16,16 +23,32 @@ const wiki=value=>{
 const escape=value=>String(value ?? '').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 
 export async function workshopRows(db, slot=null) {
-  try {
-    if(slot!==null) return await db.prepare('SELECT * FROM rocky_workshop WHERE slot=?').bind(slot).first();
-    return (await db.prepare('SELECT * FROM rocky_workshop ORDER BY slot DESC LIMIT 30').all()).results ?? [];
-  } catch(error) {
+  const read=async (joined)=>{
+    const table=joined ? 'rocky_workshop w LEFT JOIN rocky_workshop_designs d USING(slot)' : 'rocky_workshop w';
+    const fields=joined ? 'w.*, d.game' : 'w.*';
+    const stmt=db.prepare(`SELECT ${fields} FROM ${table} ${slot!==null ? 'WHERE w.slot=?' : 'ORDER BY w.slot DESC LIMIT 30'}`);
+    const rows=slot!==null ? [await stmt.bind(slot).first()].filter(Boolean) : (await stmt.all()).results ?? [];
+    for(const row of rows) if(row.game) {
+      try {
+        const game=JSON.parse(row.game);
+        row.game=validGame(game) ? game : null;
+      } catch {row.game=null;}
+    }
+    return slot!==null ? rows[0] ?? null : rows;
+  };
+  try {return await read(true);}
+  catch(error) {
     if(!missing(error)) throw error;
-    return slot===null ? [] : null;
+    try {return await read(false);}
+    catch(second) {
+      if(!missing(second)) throw second;
+      return slot===null ? [] : null;
+    }
   }
 }
 
-export async function makeProject(db, state, profile, free, date, voice) {
+export async function makeProject(env, state, profile, free, date, voice) {
+  const db=env.DB;
   await db.prepare(schema).run();
   const recent=await workshopRows(db);
   if(recent[0] && state.slot-recent[0].slot<8) return null;
@@ -44,24 +67,33 @@ export async function makeProject(db, state, profile, free, date, voice) {
   const idea=voice?.idea ? {type:voice.idea,title:voice.title,design:voice.design} :
     oldIdea && state.slot-oldIdea.at<14 ? oldIdea : null;
   const proposed=formats.includes(idea?.type) ? idea.type : null;
-  const options=[proposed,...formats.filter(type=>type!==proposed)].filter(Boolean);
-  const next=options.filter(type=>!recent.slice(0,3).some(item=>item.type===type && item.topic===topic));
-  const type=next.includes(proposed) ? proposed : (next.length ? next : formats)[Math.floor(roll(state.slot,245)*(next.length||formats.length))];
-  const proposal=type===proposed ? clean(idea.title,85) : '';
-  const previous=recent.filter(item=>item.topic===topic && item.type===type).length;
+  const game=(!proposed || proposed==='custom') ? await designGame(env,{slot:state.slot,idea,memory:activity,topic,recent,date}) : null;
+  const available=formats.filter(type=>type!=='custom');
+  const fresh=available.filter(type=>!recent.slice(0,2).some(item=>item.type===type));
+  const options=fresh.length ? fresh : available;
+  const type=game ? 'custom' : options.includes(proposed) ? proposed : options[Math.floor(roll(state.slot,245)*options.length)];
+  const proposal=type===proposed || game ? clean(idea?.title,85) : '';
+  const sequence=recent.filter(item=>item.topic===topic && item.type===type).length;
   const title=proposal && !recent.some(item=>item.title===proposal) ? proposal :
-    topic+' · '+suffix[type][previous%3]+(previous>2 ? ' '+(previous+1) : '');
-  const detail=type==='trail' ? 'I wanted to make a place you could get lost in for a minute. I left lights where I’d want to find my way back.'
-    : type==='memory' ? 'I tried making a game about noticing the little things before they disappear.'
-    : 'I wanted to keep a bit of what caught my attention, right next to the things I’m still wondering about.';
-  const project={slot:state.slot,type,title,topic,note:clean(type===proposed ? idea?.design : null,240) || detail,source:wiki(subject?.url),created_at:date};
-  const statement=db.prepare('INSERT INTO rocky_workshop VALUES (?,?,?,?,?,?,?)').bind(project.slot,type,topic,title,project.note,project.source,date);
-  return {project,statement};
+    topic+' · '+suffix[type]+(sequence ? ' '+(sequence+1) : '');
+  const detail={circuit:'I made a board where changing one light changes the ones next to it.',
+    supply:'I wanted the long trip to be tempting right up until it costs you the last of your supplies.',
+    rhythm:'I made a short phrase you can try to play back in order.',
+    zine:'I wanted to keep a bit of what caught my attention, right next to the things I’m still wondering about.',
+    custom:game?.scenes[0].text}[type];
+  const project={slot:state.slot,type,title,topic,note:clean(type===proposed || game ? idea?.design : null,240) || detail,
+    source:wiki(subject?.url),created_at:date,game};
+  const statements=[db.prepare('INSERT INTO rocky_workshop VALUES (?,?,?,?,?,?,?)').bind(project.slot,type,topic,title,project.note,project.source,date)];
+  if(game) {
+    await db.prepare(designSchema).run();
+    statements.push(db.prepare('INSERT INTO rocky_workshop_designs (slot,game) VALUES (?,?)').bind(project.slot,JSON.stringify(game)));
+  }
+  return {project,statements};
 }
 
 export function publicProject(row) {
   const file='/media/workshop/'+row.slot+'.html';
-  return {slot:row.slot,type:row.type,format:names[row.type],title:row.title,topic:row.topic,note:row.note,source:row.source,date:row.created_at,
+  return {slot:row.slot,type:row.type,format:names[row.type] ?? 'Workshop project',title:row.title,topic:row.topic,note:row.note,source:row.source,date:row.created_at,
     play:file,download:file+'?download=1',path:'projects/'+row.slot+'.html'};
 }
 
@@ -139,10 +171,20 @@ export function projectHtml(item) {
     <path fill="hsl(${hue} 33% 14%)" d="M0 182l114-82 82 45 110-58 111 68 80-34 103 48v101H0z"/>
     ${Array.from({length:16},(_,i)=>`<path d="M${Math.floor(roll(slot,290+i)*510)} ${180+i*5}h${30+i*2}" stroke="#8bc6c8" opacity="${.12+(i%5)*.11}"/>`).join('')}
     </svg></figure><h2>In the margins</h2><p>I wonder which part of this I’d remember if I came back to it a year from now.</p>`;
+  const safeType=Object.hasOwn(names,type) ? type : 'zine';
+  // Authored content is data. Escaping '<' also keeps the JSON inside its inert script element.
+  const custom=safeType==='custom' && validGame(item.game);
+  const authored=custom ? `<script type="application/json" id="game-data">${JSON.stringify(item.game).replace(/</g,'\\u003c')}</script>
+    <p id="scene-text"></p><div id="board"></div><p id="status" aria-live="polite"></p><script>${gameButtons}${customRules}</script>` : '';
+  const classic=safeType==='trail' || safeType==='memory';
+  const description=instructions[safeType] ?? (safeType==='memory' ? 'Turn over the cards and match them in pairs.' : 'Move one square at a time. Find the three lanterns in order.');
+  const playable=classic || Object.hasOwn(builtInRules,safeType);
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${escape(title)}</title><style>${css}</style>
-    <main data-type="${type}" data-seed="${Number(slot)}"><small>ROCKY’S WORKSHOP · ${names[type].toUpperCase()}</small>
+    <main data-type="${safeType}" data-seed="${Number(slot)}"><small>ROCKY’S WORKSHOP · ${names[safeType].toUpperCase()}</small>
     <h1>${escape(title)}</h1><p>${escape(note)}</p><p>Inspired by ${escape(topic)}.${source ? ' <a href="'+escape(source)+'" target="_blank" rel="noopener noreferrer">What I read</a>' : ''}</p>
-    ${type==='zine' ? zine : `<p>${type==='memory'?'Turn over the cards and match them in pairs.':'Move one square at a time. Find the three lanterns in order.'}</p><div id="board"></div><p id="status" aria-live="polite"></p><script>${program}</script>`}
+    ${safeType==='zine' ? zine : custom ? authored : playable ?
+      `<p>${description}</p><div id="board"></div><p id="status" aria-live="polite"></p><script>${classic ? program : gameButtons+builtInRules[safeType]}</script>` :
+      '<p>This game’s rules could not be loaded.</p>'}
     </main></html>`;
 }
