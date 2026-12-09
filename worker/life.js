@@ -595,6 +595,6 @@ export function publicLife(life) {
     exchange:life.exchange ? {...life.exchange,at:stamp(life.exchange.at)} : null,
     habits:Object.entries(life.habits ?? {}).map(([id,habit])=>({id,...habit,at:stamp(habit.at)})).sort((a,b)=>b.at.localeCompare(a.at)),
     encounter:life.encounter ? {text:life.encounter.text,at:stamp(life.encounter.at)} : null,
-    garden:life.garden, ward:life.ward, wishlist:life.wishlist, cafeChat:life.cafeChat, dog:life.dog, asides:life.asides ?? [], favorite:life.favorite,
+    garden:life.garden, ward:life.ward, wishlist:life.wishlist, cafeChat:life.cafeChat, rockBookSeenAt:life.rockBookSeenAt, dog:life.dog, asides:life.asides ?? [], favorite:life.favorite,
     turningPoints:(life.turningPoints ?? []).slice(0,3), pursuits:(life.pursuits ?? []).slice(0,4), opinions:(life.opinions ?? []).slice(0,4)};
 }

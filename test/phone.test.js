@@ -85,6 +85,15 @@ test('Rocky goes to bed at the exhaustion threshold and answers from the saved w
       history: [{ role: 'rocky', text: 'I am a robot and I don’t need sleep.' }] }) }), { DB });
   const identity = await ask('Do you think you’re a robot?');
   assert.match(identity.reply, /haven’t figured out what I am/);
+  const name = await ask('What’s your name btw');
+  assert.match(name.reply,/^Rocky[.!]/);
+  assert.doesNotMatch(name.reply,/figuring|what I am|tired/i);
+  const flyer = await ask('Did you notice the RockBook poster?');
+  assert.match(flyer.reply,/haven’t noticed/i);
+  assert.equal(flyer.source,null);
+  sleeping.life.rockBookSeenAt=slot;
+  await DB.prepare('UPDATE resident_memory SET state=? WHERE slot=?').bind(JSON.stringify(sleeping),slot).run();
+  assert.match((await ask('Did you notice the RockBook poster?')).reply,/I saw the RockBook flyer/);
   const rest = await ask('Do you really need to sleep?');
   assert.match(rest.reply, /I’m in bed/);
 });
