@@ -185,3 +185,5 @@
   .app-grid button { font-size:10.5px }
   .app-grid button span { width:46px; height:46px }
 }
+
+.cafe-chat-lines { display:grid; gap:8px; margin-top:10px }

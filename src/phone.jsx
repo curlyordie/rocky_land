@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUpRight, BatteryMedium, Bone, BookOpen, Brain, Building2, ChevronLeft, Droplet, Frown, Heart, Lightbulb, Meh, MessageSquare,
+  ArrowUpRight, BatteryMedium, Bone, BookOpen, Brain, Building2, ChevronLeft, Droplet, Frown, Heart, Lightbulb, Meh, MessageSquare, MessagesSquare,
   GraduationCap, Moon, PawPrint, Palette, Smile, Sparkles, Utensils, X, Zap
 } from 'lucide-react';
 import { InterestsView } from './interests-view.jsx';
@@ -25,13 +25,14 @@ export const apps = [
   { id: 'talk', label: 'Talk', icon: MessageSquare, tint: '#80d9f2' },
   { id: 'studio', label: 'Studio', icon: Palette, tint: '#ff9bd2' },
   { id: 'city', label: 'City', icon: Building2, tint: '#9ec3ff' },
-  { id: 'journal', label: 'Journal', icon: BookOpen, tint: '#c8e48a' }
+  { id: 'journal', label: 'Journal', icon: BookOpen, tint: '#c8e48a' },
+  { id: 'after-hours', label: 'After Hours', icon: MessagesSquare, tint: '#a5edd3' }
 ];
-const titles = { mood: 'Mood', thoughts: 'Thoughts', learning: 'Learning', interests: 'Interests', hobbies: 'Hobbies', ricky: pet.name, talk: 'Talk', studio: 'Studio', city: 'City', journal: 'Journal' };
+const titles = { mood: 'Mood', thoughts: 'Thoughts', learning: 'Learning', interests: 'Interests', hobbies: 'Hobbies', ricky: pet.name, talk: 'Talk', studio: 'Studio', city: 'City', journal: 'Journal', 'after-hours': 'After Hours' };
 // Old page addresses still open the right page of the phone.
 export const pageFromPath = pathname => {
   const key = pathname.replace(/\/$/, '').slice(1);
-  if (['mood', 'thoughts', 'learning', 'interests', 'hobbies', 'ricky', 'talk', 'studio', 'city', 'journal'].includes(key)) return key;
+  if (Object.hasOwn(titles,key)) return key;
   if (['activity', 'diary', 'research', 'gallery'].includes(key)) return 'journal';
   return null;
 };
@@ -150,23 +151,31 @@ function ThoughtsPage({ state, reading, thought }) {
       <p>{item.reason}</p>
       {item.url && <a href={item.url} target="_blank" rel="noopener noreferrer">{item.subject} <ArrowUpRight size={12}/></a>}
     </section>)}
-    {life?.cafeChat && <section className="thought-card soft" aria-label="Café chat room">
-      <span className="thought-where">Relay Net Café</span>
-      <h3>After Hours</h3>
-      <p>Rocky found a chat room on one of the café terminals.</p>
-      {life.cafeChat.exchanges?.slice(0,3).map(chat => <details key={chat.slot} className="duo-chat">
-        <summary>{chat.handle} · {agoText(new Date(chat.slot * 600000).toISOString())}</summary>
-        {chat.lines.map((line,index) => <p className={'duo-line '+(line.who==='Rocky' ? 'rocky' : 'ricky')} key={index}>
-          <strong>{line.who}</strong> {line.text}
-        </p>)}
-      </details>)}
-    </section>}
     {life?.encounter && <section className="thought-card soft"><span className="thought-where">A familiar face</span><p>{life.encounter.text}</p></section>}
     {life?.favorite && <section className="thought-card soft"><span className="thought-where">Can’t stop thinking about</span><p>{life.favorite.title}</p></section>}
     {life?.traits && <section className="thought-card soft">
       <span className="thought-where">Personality</span>
       <dl className="life-traits">{Object.entries(life.traits).map(([trait, score]) => <div key={trait}><dt>{trait}</dt><dd><meter min={0} max={100} value={score} aria-label={trait}/></dd></div>)}</dl>
     </section>}
+  </div>;
+}
+
+function CafeChatsPage({ room }) {
+  if (!room) return <p className="phone-empty">Nothing to show yet.</p>;
+  const exchanges=room.exchanges ?? [];
+  return <div className="phone-page ricky-page">
+    <section className="thought-card soft">
+      <span className="thought-where">Relay Net Café</span>
+      <p>{exchanges.length ? 'Rocky’s conversations at the café.' : 'Rocky found the room. His first conversation will appear here.'}</p>
+    </section>
+    {exchanges.map((chat,index) => <details key={chat.slot} className="duo-chat" open={index===0}>
+      <summary>{chat.handle} · {agoText(new Date(chat.slot * 600000).toISOString())}</summary>
+      <div className="cafe-chat-lines">
+        {chat.lines.map((line,i) => <p className={'duo-line '+(line.who==='Rocky' ? 'rocky' : 'ricky')} key={i}>
+          <strong>{line.who}</strong> {line.text}
+        </p>)}
+      </div>
+    </details>)}
   </div>;
 }
 
@@ -217,7 +226,7 @@ function Home({ state, rockyNow, rickyNow, open, activity }) {
       <div className="home-row"><StatusBubble status={rickyNow} who="ricky"/><div><b>{pet.name}</b><span>{rickyNow?.label ?? 'Getting started'}</span></div></div>
       <p>{feeling(state)}</p>
     </section>
-    <ul className="app-grid">{apps.map(({ id, label, icon: Icon, tint }) => <li key={id}>
+    <ul className="app-grid">{apps.filter(app=>app.id!=='after-hours' || state?.life?.cafeChat).map(({ id, label, icon: Icon, tint }) => <li key={id}>
       <button type="button" onClick={() => open(id)} style={{ '--tint': tint }}><span><Icon size={26} strokeWidth={2}/></span>{label}</button>
     </li>)}</ul>
   </div>;
@@ -253,6 +262,7 @@ export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rick
       case 'learning': return <LearningView/>;
       case 'interests': return <InterestsView section="interests" habits={state?.life?.habits}/>;
       case 'hobbies': return <InterestsView section="hobbies" habits={state?.life?.habits}/>;
+      case 'after-hours': return <CafeChatsPage room={state?.life?.cafeChat}/>;
       case 'ricky': return <RickyPage chats={snapshot?.rickyChats} fallback={state?.life?.exchange} dog={state?.life?.dog} status={rickyNow}/>;
       case 'studio': return <StudioView projects={snapshot?.workshop}/>;
       case 'city': return <CityPlanView/>;
