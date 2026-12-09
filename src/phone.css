@@ -193,3 +193,8 @@
 .wish-review input,.wish-review button { background:#352942; color:inherit; padding:8px 12px; border:1px solid #766784; border-radius:9px; font:inherit }
 .wish-review div { display:flex; gap:8px }
 .wish-review button:disabled { opacity:.45 }
+
+.activity-making { margin-top:10px; padding-top:8px; border-top:1px solid #5b506b }
+.activity-making h3 { margin:0 0 6px; font-size:12px }
+.activity-making div { display:grid; gap:2px; margin:5px 0; font-size:13px }
+.activity-making small { opacity:.8 }

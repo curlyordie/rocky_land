@@ -6,7 +6,7 @@ import { beginning, remember, planResident } from '../worker/resident.js';
 import { chooseFreeLife, composeChat, lifeState, liveVisit } from '../worker/life.js';
 import { companionDialogue, recentRickyChats, rickyChatStep } from '../worker/ricky-chat.js';
 import { pressingNeeds, rickyStatus, rockyStatus } from '../src/status.js';
-import { currentActivity } from '../src/current-activity.js';
+import { currentActivity, makingReport } from '../src/current-activity.js';
 import { answerChat } from '../worker/chat.js';
 
 const runtime = new Miniflare({
@@ -214,4 +214,14 @@ test('a lesson about pollinators can leave a real garden object and a recorded r
   assert.equal(next.garden[0].source.subject,'Urban pollinators');
   assert.equal(next.pursuits[0].url,next.garden[0].source.url);
   assert.ok(next.traits.outdoors>28);
+});
+
+test('Right now names Rocky’s project and keeps it visible while he takes a break',()=>{
+  const resident=rested(10000);
+  resident.experience={action:'make',project:{title:'Mercury Signal Box'}};
+  const activities=currentActivity({resident,age:100,place:'Workshop',dog:{mode:'watch',location:'pub'}});
+  assert.equal(activities.rocky.label,'Making “Mercury Signal Box”');
+  assert.deepEqual(makingReport(resident,{underConstruction:[{name:'Salt Observatory',stageName:'Framing',district:'Eastside'}]},250),
+    [{title:'Mercury Signal Box',label:'Workshop this visit'},{title:'Salt Observatory',label:'Framing · Eastside'}]);
+  assert.deepEqual(makingReport(resident,{},620),[]);
 });

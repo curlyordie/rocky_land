@@ -2,6 +2,27 @@ import { activityPhase, activityWindows, STUDY_END, WORLD_SLOT_MS } from './life
 import { rockyStatus, rickyStatus } from './status.js';
 import { placeOf } from './world-config.js';
 
+export function makingReport(resident, city, age) {
+  const experience=resident?.experience;
+  const details=[];
+  if (age < WORLD_SLOT_MS / 1000 && experience && !resident.asleep) {
+    const title=experience.project?.title ?? experience.drawing?.topic ?? experience.composing?.title;
+    if (title) details.push({title,label:experience.project ? 'Workshop this visit' : experience.drawing ? 'Artwork this visit' : 'Music this visit'});
+    else if (experience.action==='craftWard' && experience.pursuit?.title) {
+      details.push({title:experience.pursuit.title,label:'Ward work this visit'});
+    } else if (experience.action==='make') details.push({title:'Rocky hasn’t recorded a finished piece for this visit.',label:'Workshop this visit'});
+  }
+  const ship=resident?.life?.ward?.lake;
+  if (ship?.stage===1 || ship?.stage===2) {
+    details.push({title:'Mercury Lake sailing ship',label:ship.stage===1 ? 'Surveyed the inlet' : 'Inlet open · rigging still to do'});
+  }
+  for (const building of city?.underConstruction ?? []) {
+    details.push({title:building.name,label:[building.stageName,building.district].filter(Boolean).join(' · ')});
+  }
+  if(city?.plan?.name) details.push({title:city.plan.name,label:'Planned'});
+  return details;
+}
+
 export function currentActivity({ resident, age, place, reading, liveDrawing, dog, walking, bedtime, rowing }) {
   if (!resident || age >= WORLD_SLOT_MS / 1000) return null;
 
@@ -31,7 +52,8 @@ export function currentActivity({ resident, age, place, reading, liveDrawing, do
         rocky.detail = experience.pursuit.reason;
         rocky.source = experience.pursuit.url;
         rocky.sourceName = experience.pursuit.subject;
-      } else rocky.detail = title ?? (experience?.activity !== rocky.label ? experience?.activity : null);
+      } else if (title) rocky.label = action==='make' ? `Making “${title}”` : action==='draw' ? `Drawing “${title}”` : `Composing “${title}”`;
+      else rocky.detail = experience?.activity !== rocky.label ? experience?.activity : null;
     }
   }
 

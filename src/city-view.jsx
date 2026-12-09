@@ -12,7 +12,7 @@ import { rickyStatus, rockyStatus } from './status.js';
 import { strokesToSvg } from './drawings.js';
 import { look } from './look.js';
 import { drawingProgress } from './wall.js';
-import { currentActivity } from './current-activity.js';
+import { currentActivity, makingReport } from './current-activity.js';
 
 const placeIcons = { garden: Sprout, lake: Waves, relay: Monitor, university: GraduationCap, kitchen: Utensils, pub: Music2, diner: Coffee, market: ShoppingCart, home: House, wall: Palette };
 const placeClass = id => `place-${id}`;
@@ -154,7 +154,7 @@ function readingAt(research,age) {
   return {item:findings[index],index,total:findings.length};
 }
 
-function ActivityPanel({ activities, onClose }) {
+function ActivityPanel({ activities, making, onClose }) {
   return <section className="activity-panel" id="current-activity" aria-labelledby="activity-title">
     <header><h2 id="activity-title">Right now</h2>
       <button type="button" className="icon-button" aria-label="Close activity" onClick={onClose}><X size={16}/></button>
@@ -171,6 +171,10 @@ function ActivityPanel({ activities, onClose }) {
         </div>
       </article>) : <p>Waiting for the next world update.</p>}
     </div>
+    {making.length>0 && <section className="activity-making" aria-label="What Rocky is making">
+      <h3>Making &amp; building</h3>
+      {making.map(({title,label},index)=><div key={title+index}><strong>{title}</strong><small>{label}</small></div>)}
+    </section>}
   </section>;
 }
 
@@ -374,7 +378,7 @@ export function CityView({ snapshot, status, initialPage=null }) {
       </button>
       {room && <button className="hud-button hud-text" type="button" onClick={()=>scene.current?.exit()}><ArrowLeft size={16}/> Outside</button>}
     </div>
-    {activityOpen && <ActivityPanel onClose={closeActivity} activities={currentActivity({ resident:residentState, age,
+    {activityOpen && <ActivityPanel onClose={closeActivity} making={makingReport(residentState,snapshot?.city,age)} activities={currentActivity({ resident:residentState, age,
       place:place?.name, reading, liveDrawing, dog:dogNow, walking, bedtime, rowing })}/>}
     <button className="mini-map" type="button" aria-label="Open map" onClick={()=>setMapOpen(true)} hidden={!!room}>
       <canvas ref={minimap} width={192} height={118} aria-hidden="true"/>
