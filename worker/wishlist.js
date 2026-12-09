@@ -23,7 +23,7 @@ export function wishOptions(life, slot, roll, crafts) {
     options.push([{action,location,interest:'places',activity,thought,wish,...extra},weight]);
   };
   if (!list || slot-(list.lastNote ?? -Infinity)<9) return options;
-  const visible = crafts.map(([plan])=>plan.craft).filter(craft=>craft.stage!==2 && craft.stage!==3);
+  const visible = crafts.map(([plan])=>plan.craft).filter(craft=>!craft.edit && craft.stage!==2 && craft.stage!==3);
   const used = new Set([active,...list.sketches,...list.archive].filter(Boolean).map(item=>item.craft.origin));
   const idea=visible.find(craft=>!used.has(craft.origin));
   if (idea && list.sketches.length<4) add('wishDesk','home','Jotting down an idea for the ward','I can put this down without deciding anything today.',

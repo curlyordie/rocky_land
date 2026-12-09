@@ -126,7 +126,7 @@ export function chooseCuriosity({ slot, open = [], topics = [], recent = [], las
   const timely=seasonal.filter(event=>fresh([event.topic,event.topic]));
   if(timely.length) add(1.6,()=>{
     const event=pickFrom(timely,slot,465);
-    return {kind:'experience',title:event.topic,label:topicLabel(event.topic),area:'history',
+    return {kind:'experience',title:event.topic,label:topicLabel(event.topic),area:event.area ?? 'history',
       question:event.question,reason:event.observation};
   });
   const lived = (experiences[lastAction] ?? []).filter(fresh);

@@ -820,6 +820,14 @@ export function makeArt({ storybook } = {}) {
             item.color,[x,h+.45,z-d*.38]);
         } else if (item.style==='tower') block(decoration,item.color,x+w*.26,h+1,z,w*.26,1.5,d*.43);
         else for (let i=0;i<3;i++) block(decoration,item.color,x,h+.52+i*.27,z,w*(.73-i*.16),.28,d*.6);
+      } else if (item.kind==='awning') {
+        const canopy=new THREE.Group();
+        canopy.position.set(x,0,front);
+        canopy.rotation.y=side<0 ? Math.PI : 0;
+        decoration.add(canopy);
+        const width=Math.min(3.2,w-.6);
+        block(canopy,item.color,0,2.45,.55,width,.13,1.35).rotation.x=.12;
+        for(const sign of [-1,1]) props.tube(canopy,'#818393',[sign*width*.45,2.08,.03],[sign*width*.45,2.4,1.08],.045);
       } else if (item.kind==='paint') {
         const px=x+w*.37;
         block(decoration,item.color,px,h*.48,front,w*.17,h*.60,.06);

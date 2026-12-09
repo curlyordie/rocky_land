@@ -76,7 +76,8 @@ export async function planLearning(db, { slot, previous, profile, life, question
   const inputs = await curiosityInputs(db, slot);
   const pick = question ?? chooseCuriosity({
     slot, ...inputs, lastAction: slot-(life?.fetchObservedAt ?? -Infinity)<18 ? 'watchFetch' : previous?.experience?.action ?? null, traits: life?.traits,
-    seasonal:(life?.seasonNotices ?? []).filter(notice=>slot-notice.at<432).map(notice=>celebrations[notice.id]).filter(Boolean),
+    seasonal:[...(life?.seasonNotices ?? []).filter(notice=>slot-notice.at<432).map(notice=>celebrations[notice.id]).filter(Boolean),
+      ...(life?.weather?.notices ?? []).filter(notice=>slot-notice.at<288)],
     hobbies: (profile?.hobbies ?? []).filter(item => item.status === 'active').map(item => item.id),
     interests: (profile?.interests ?? []).map(item => ({ id: item.id, label: item.label, score: item.score }))
   });

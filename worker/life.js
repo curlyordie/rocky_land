@@ -1,7 +1,8 @@
 import { celebrations, seasonAt } from '../src/seasons.js';
 import { updateWish, wishOptions } from './wishlist.js';
 import { cafeChatVisit, cafeChatWeight, cafeFlyerVisit, cafeFlyerWeight, discoverCafeChat, noticeCafeFlyer, recordCafeChat } from './cafe-chat.js';
-import { finishWardCraft, wardCraftOptions } from './ward-craft.js';
+import { noticeWeather } from './weather-memory.js';
+import { discoverWardEditing, finishWardCraft, wardCraftOptions } from './ward-craft.js';
 import { pressingNeeds } from '../src/status.js';
 import { cottagePlaces, landmarks, pet, placeOf } from '../src/world-config.js';
 import { gardenPlots, dogStops, WORLD_SLOT_MS } from '../src/life-world.js';
@@ -70,7 +71,7 @@ export function lifeState(previous, slot) {
     asides:memory?.asides ?? [], recentAsides:memory?.recentAsides ?? memory?.asides?.map(aside=>aside.text) ?? [],
     turningPoints:memory?.turningPoints ?? [], pursuits:memory?.pursuits ?? [], lastDive:memory?.lastDive, lastVoice:memory?.lastVoice, lastDiary:memory?.lastDiary,
     paintings:memory?.paintings ?? [], artMemories:memory?.artMemories ?? [], opinions:memory?.opinions ?? [],
-    seasonNotices:memory?.seasonNotices ?? [], lastLearn:memory?.lastLearn, lesson:memory?.lesson ?? null, learnNudges:memory?.learnNudges ?? null
+    seasonNotices:memory?.seasonNotices ?? [], weather:memory?.weather ?? null, lastLearn:memory?.lastLearn, lesson:memory?.lesson ?? null, learnNudges:memory?.learnNudges ?? null
   };
 }
 
@@ -592,6 +593,13 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue, cafeExchang
       if(!feel && !foundCafe && !noticedFlyer && ['quiet','lookout','walkDog','row'].includes(action)) thought=event.observation;
     }
   }
+  const outside=action!=='sleep' && (placeOf(location)?.outdoor || ['cafeFlyer','craftWard','wishInspect'].includes(action));
+  if(outside) {
+    const sky=noticeWeather(life,slot);
+    if(sky && ['quiet','lookout','walkDog','row'].includes(action)) thought=sky.observation;
+  }
+  const editDiscovery=discoverWardEditing(life,action,slot,roll);
+  if(editDiscovery && !feel) thought=editDiscovery;
   const wishThought=updateWish(life,plan,slot,life.lesson?.at===slot ? life.lesson : null,roll,cafeExchange);
   if(wishThought) thought=wishThought;
   if(visitor!=null && visitor!==life.encounter?.minute) {
@@ -644,5 +652,5 @@ export function publicLife(life) {
     habits:Object.entries(life.habits ?? {}).map(([id,habit])=>({id,...habit,at:stamp(habit.at)})).sort((a,b)=>b.at.localeCompare(a.at)),
     encounter:life.encounter ? {text:life.encounter.text,at:stamp(life.encounter.at)} : null,
     garden:life.garden, ward:life.ward, wishlist:life.wishlist, cafeChat:life.cafeChat, rockBookSeenAt:life.rockBookSeenAt, dog:life.dog, asides:life.asides ?? [], favorite:life.favorite,
-    seasonNotices:(life.seasonNotices ?? []).slice(0,4), turningPoints:(life.turningPoints ?? []).slice(0,3), pursuits:(life.pursuits ?? []).slice(0,4), opinions:(life.opinions ?? []).slice(0,4)};
+    seasonNotices:(life.seasonNotices ?? []).slice(0,4), weatherNotices:(life.weather?.notices ?? []).slice(0,3), turningPoints:(life.turningPoints ?? []).slice(0,3), pursuits:(life.pursuits ?? []).slice(0,4), opinions:(life.opinions ?? []).slice(0,4)};
 }
