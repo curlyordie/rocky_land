@@ -345,6 +345,9 @@ export function createDog(art, reduced, { onReaction } = {}) {
         wagSize = .03;
       }
       if (action.time >= action.length) stop();
+    } else if (ownActivity==='fetch') {
+      target={...target,headX:moving ? .08 : .16,ears:.15};
+      wagSize=.55;
     } else if (ownActivity==='play') {
       target={...target,lift:still ? 0 : Math.max(0,Math.sin(elapsed*6.9))*.068,ears:.2};
       wagSize=.51;
@@ -424,6 +427,10 @@ export function createDog(art, reduced, { onReaction } = {}) {
 
   return {
     group: dog.group, movers: [dog.group, bowl.group, treat, ...sprites, ...zzz], ride, pickables: dog.pickables, attach, react, update, sleep, wake, fed, refuse,
+    mouthPoint(target) {
+      if (dog.ricky?.mouthPoint(target)) return target;
+      return dog.head.localToWorld(target.set(0,-.04,.22));
+    },
     point: () => [dog.group.position.x, dog.group.position.z],
     get busy() { return !!action; },
     get asleep() { return !!bed; },

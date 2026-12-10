@@ -72,6 +72,10 @@ export function addDetails(root) {
   if (!head) return {};
   root.updateMatrixWorld(true);
   const headFrame = frameFor(head, root);
+  const mouth=new THREE.Object3D();
+  mouth.name='fetchMouth';
+  mouth.position.set(3.74,3.24,-.335);
+  headFrame.add(mouth);
   const coatMat = new THREE.MeshPhysicalMaterial({ color: '#0d0f1c', roughness: .38, clearcoat: .6, clearcoatRoughness: .3 });
   const eyeMat = new THREE.MeshStandardMaterial({ color: '#392c24', roughness: .38 });
   const pupilMat = new THREE.MeshStandardMaterial({ color: '#120f12', roughness: .32 });
@@ -193,5 +197,5 @@ export function createRicky(rig) {
       orient.userData.grounded = true;
     }
   }
-  return { ready, update };
+  return { ready, update, mouthPoint:target=>model?.getObjectByName('fetchMouth')?.getWorldPosition(target) };
 }

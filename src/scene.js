@@ -1,3 +1,4 @@
+import { fetchFlightSeconds, fetchReturns, fetchRound, fetchStage } from './fetch-round.js';
 import { venueResources } from './venue-resources.js';
 import { treeStage, wardWear } from './ward-life.js';
 import { seasonAt } from './seasons.js';
@@ -741,30 +742,46 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     if(activeRoom==='home' && elapsed-windowClock>.16) { windowClock=elapsed; paintHouseWindow(); }
   }
   // Ricky has his own plans and only joins Rocky during a shared activity.
-  let fetchChase=null, fetchReturn=null;
+  let fetchPaths=[];
+  let ballGrip=0;
+  const mouthPosition=new THREE.Vector3();
   function playFetch(chosen) {
-    const time=chosen.seconds-dogTrip.duration-3;
-    if(time<0) return pathAt(dogTrip,chosen.seconds);
-    const target=fetchPark.targets[chosen.target] ?? fetchPark.targets[0];
-    const flight=Math.min(1,time/1.05);
-    const ground=surfaceAt(...target);
+    const round=fetchRound(chosen.seconds,dogTrip.duration,chosen.target ?? 0,fetchPark.targets.length);
+    if(!round) return pathAt(dogTrip,chosen.seconds);
+    const target=fetchPark.targets[round.target];
+    const {chase,returning}=fetchPaths[round.target];
+    const {time}=round;
+    const stage=fetchStage(time,chase.duration,returning.duration);
+    const flight=Math.min(1,time/fetchFlightSeconds);
+    const ground=surfaceAt(...target)+.125;
+    const bounce=Math.max(0,1-(time-fetchFlightSeconds)/.38);
+    const hop=flight===1 ? Math.sin(Math.PI*bounce)*.19 : Math.sin(Math.PI*flight)*.97;
     fetchBall.position.set(THREE.MathUtils.lerp(launchBall.x,target[0],flight),
-      THREE.MathUtils.lerp(launchBall.y,ground+.10,flight)+Math.sin(flight*Math.PI)*(reduced.matches ? 0 : .85),
+      THREE.MathUtils.lerp(launchBall.y,ground,flight)+(reduced.matches ? 0 : hop),
       THREE.MathUtils.lerp(launchBall.z,target[1],flight));
-    if(time<.4) return pathAt(fetchChase,0);
-    const chaseAt=time-.4;
-    if(chaseAt<fetchChase.duration+1.1) return pathAt(fetchChase,chaseAt);
-    const frame=pathAt(fetchReturn,chaseAt-fetchChase.duration-1.1);
-    if(chosen.returns) {
-      const [x,z]=frame.point;
-      fetchBall.position.set(x+Math.sin(frame.heading ?? 0)*.22,surfaceAt(x,z)+.22,z+Math.cos(frame.heading ?? 0)*.22);
-      if(!frame.moving) fetchBall.position.copy(launchBall);
+    fetchBall.userData.launchLamp.visible=time<.36;
+    const caught=fetchReturns(chosen.returns,round.round);
+    if(stage.mode==='chase') return pathAt(chase,stage.seconds);
+    if(stage.mode==='pickup') {
+      ballGrip=caught ? stage.seconds : 0;
+      return pathAt(chase,chase.duration);
     }
-    return frame;
+    if(stage.mode==='return') {
+      ballGrip=caught ? 1 : 0;
+      return pathAt(returning,stage.seconds);
+    }
+    if(caught) {
+      const x=fetchPark.start[0]-.43, z=fetchPark.start[1];
+      fetchBall.position.set(x,surfaceAt(x,z)+.125,z);
+      ballGrip=1-stage.seconds;
+    }
+    return pathAt(returning,returning.duration);
   }
 
   function updateDog(dt) {
     fetchBall.position.copy(launchBall);
+    fetchBall.userData.launchLamp.visible=false;
+    ballGrip=0;
     dogRoom=null; dogDoor=null; dogDoorOpen=0; dog.group.visible=true;
     const chosen=dogAgenda(residentState?.life?.dog,worldSlot);
     if(rowTime!==null && chosen?.mode==='together') { nearDog=false; return; }
@@ -779,9 +796,11 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
         const start=dogStops[chosen.from] ?? placeOf(chosen.from)?.stop ?? target;
         dogTrip=timedPath(start,[target],2.05);
         if(chosen.mode==='fetch') {
-          const catchAt=fetchPark.targets[chosen.target] ?? fetchPark.targets[0];
-          fetchChase=timedPath(target,[catchAt],3.7);
-          fetchReturn=timedPath(catchAt,[target],chosen.returns ? 2.2 : 1.35);
+          fetchPaths=fetchPark.targets.map(ballSpot=>{
+            const distance=Math.hypot(ballSpot[0]-target[0],ballSpot[1]-target[1]);
+            const catchAt=ballSpot.map((value,i)=>value+(target[i]-value)*.43/distance);
+            return {chase:timedPath(target,[catchAt],3),returning:timedPath(catchAt,[target],1.8)};
+          });
         }
         if(roomPlace) {
           const room=venueLayout(roomPlace);
@@ -823,6 +842,11 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
         } else fetchBall.position.set(9.9,.13,-16.5);
       }
       dog.update(dt,elapsed,frame.moving,activeRoom && !inside ? null : point(visitor.group),frame,inside && roomPlace ? 'watch' : chosen.mode);
+      if(ballGrip>0) {
+        dog.mouthPoint(mouthPosition);
+        mouthPosition.y+=surfaceAt(dog.group.position.x,dog.group.position.z);
+        fetchBall.position.lerp(mouthPosition,ballGrip);
+      }
     } else {
       dogKey=null;
       if(chosen?.mode==='together' && rockyInside) {

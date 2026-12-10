@@ -686,7 +686,12 @@ export function makeArt({ storybook } = {}) {
         if(i<3) block(group,'#b69a79',px+.82,surfaceAt(px,pz)+.41,pz,1.66,.075,.09);
       }
     }
-    const ball=model(group,customGeo(new THREE.SphereGeometry(.095,12,8)),'#ffb451',[x+.46,y+.61,z]);
+    const ball=model(group,customGeo(new THREE.SphereGeometry(.125,16,10)),'#ffb451',[x+.49,y+.62,z]);
+    const stripe=model(ball,customGeo(new THREE.TorusGeometry(.123,.015,6,22)),'#fff1cc',[0,0,0]);
+    stripe.rotation.x=.68;
+    const lamp=block(gear,'#fce095',.06,.555,-.22,.15,.055,.075,true);
+    lamp.visible=false;
+    ball.userData.launchLamp=lamp;
     group.name='Ricky’s Play Park';
     scene.add(group);
     return ball;

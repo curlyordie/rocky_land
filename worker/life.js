@@ -381,8 +381,10 @@ function chooseDog({slot,action,location,dog,needs,built=[]}) {
   }
   const lastFetch=slot>dog?.slot ? dog.stops?.find(stop=>stop.mode==='fetch') : null;
   const fetchAttempts=(dog?.fetchAttempts ?? 0)+Number(!!lastFetch);
-  const fetched=dog?.fetched || !!lastFetch?.returns;
-  if (lastFetch?.returns && !dog.fetched) learned.push({
+  // A fetch stop includes several throws and at least one return.
+  const broughtBack=!!lastFetch;
+  const fetched=dog?.fetched || broughtBack;
+  if (broughtBack && !dog.fetched) learned.push({
     location:'playpark',mode:'fetch',slot:dog.slot,text:'I chased it first. Turns out I can carry it back instead of leaving it in the grass.'
   });
   let project=dog?.project ?? null;
@@ -405,7 +407,7 @@ function chooseDog({slot,action,location,dog,needs,built=[]}) {
   const boatCompanion=action==='row' && roll(slot,210)<.2+Math.min(.45,waterFamiliarity*.04);
   const lookoutCompanion=action==='lookout' && roll(slot,211)<.65;
   const joining=boatCompanion || lookoutCompanion || ['feed','talkDog','walkDog','pet','treat'].includes(action);
-  if (!joining && lastFetch?.returns && slot-(cache?.at ?? -Infinity)>72 && roll(slot,831)<.65) {
+  if (!joining && broughtBack && slot-(cache?.at ?? -Infinity)>72 && roll(slot,831)<.65) {
     return {slot,from,...history,stops:[{mode:'stash',location:'garden',at:20,activity:'Carrying a ball to the garden'}]};
   }
   if (!joining && (familiarity.playpark ?? 0)>0 && (needs?.fullness ?? 100)>45 &&
@@ -413,7 +415,7 @@ function chooseDog({slot,action,location,dog,needs,built=[]}) {
     const target=Math.floor(roll(slot,742)*3);
     const returns=roll(slot,743)<Math.min(.78,.36+fetchAttempts*.13);
     return {slot,from,...history,stops:[{mode:'fetch',location:'playpark',at:20,target,returns,
-      activity:returns ? 'Chasing and bringing back a ball' : 'Trying the ball launcher'}]};
+      activity:'Playing fetch with the ball launcher'}]};
   }
   if (!joining && roll(slot,752)<.10) {
     const open=[...Object.entries(landmarks).filter(([,place])=>!place.outdoor && place.enter!==false).map(([id,place])=>({...place,id})),
