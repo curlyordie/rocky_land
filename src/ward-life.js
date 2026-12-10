@@ -1,9 +1,11 @@
 import { WORLD_SLOT_MS } from './life-world.js';
-import { weatherAt } from './sky-clock.js';
+import { WEATHER_BLOCK_HOURS, weatherAt } from './sky-clock.js';
 
 export const currentWardSlot = () => Math.floor(Date.now()/WORLD_SLOT_MS);
 const halfDay=72;
 const dubaiOffset=24;
+const weatherBlock=WEATHER_BLOCK_HOURS*6;
+const weatherBoundary=slot=>Math.floor((slot+dubaiOffset)/weatherBlock)*weatherBlock-dubaiOffset;
 export const galleryRotation = slot => Math.floor((slot+dubaiOffset)/halfDay);
 export const galleryChangedAt = slot => galleryRotation(slot)*halfDay-dubaiOffset;
 
@@ -24,10 +26,10 @@ export function wardWear(item,slot) {
   if(item.kind==='banner') return Math.min(3,Math.floor(age/288));
   if (!['graffiti','stencil'].includes(item.kind)) return 0;
   let rain=0;
-  for(let at=Math.ceil(Math.max(item.at,slot-1008)/18)*18;at<=slot;at+=18) {
+  for(let at=weatherBoundary(item.at)+weatherBlock;at<=Math.min(slot,item.at+1008);at+=weatherBlock) {
     if(weatherAt(at*WORLD_SLOT_MS).kind==='rain') rain++;
   }
-  return Math.min(3,Math.floor(rain/2)+(age>=1008 ? 1 : 0));
+  return Math.min(3,Math.floor(rain/2)+Math.floor(age/1008));
 }
 
 export const treeStage=(at,slot)=>slot-at>=432 ? 2 : slot-at>=18 ? 1 : 0;
@@ -43,8 +45,8 @@ export function wardRecap({snapshot, since, slot, featured}) {
     ...(featured ? [{at:galleryChangedAt(slot),text:`Afterimage Gallery put “${featured.title}” in the front display.`}] : []),
     ...(life?.cafeChat ? [{at:mothPrint(slot).at,text:`Moth posted “${mothPrint(slot).title}” in After Hours.`}] : [])
   ];
-  for(let at=slot-slot%18;at>Math.max(since,slot-144);at-=18) {
-    const previous=weatherAt((at-18)*WORLD_SLOT_MS).kind;
+  for(let at=weatherBoundary(slot);at>Math.max(since,slot-144);at-=weatherBlock) {
+    const previous=weatherAt((at-weatherBlock)*WORLD_SLOT_MS).kind;
     const current=weatherAt(at*WORLD_SLOT_MS).kind;
     if (['fog','haze','rain'].includes(previous) && current==='clear') {
       items.push({at,text:'The sky cleared over Mercury Lake. The far bank came back into view.'});
