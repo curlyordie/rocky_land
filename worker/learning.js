@@ -11,7 +11,7 @@ import { reserveBudget, reserveLookup } from './research.js';
 import { availability, neuronsFor, paused, prepareChatLedger, runModel, structuredValue, totalUsed, validPolicy } from './ai.js';
 import { operator } from './operator.js';
 import { ensureKnowledge, researchStatements } from './memory.js';
-import { interestLabels, noteLearning, hobbies as hobbyDefs } from './interests.js';
+import { classifyArea, interestLabels, noteLearning, hobbies as hobbyDefs } from './interests.js';
 import { recentSessions } from './resident.js';
 import {
   activityFor, chooseCuriosity, decayed, questionQuery, topicLabel, laterSentences, extractLesson, fadedTopics, growFromLesson, kindNames, learnSpot, learningPolicy,
@@ -19,7 +19,7 @@ import {
 } from './learning-core.js';
 
 const SLOT_MS = WORLD_SLOT_MS;
-const RECENT_LIMIT = 16;
+const RECENT_LIMIT = 60;
 const stamp = slot => new Date(slot * SLOT_MS).toISOString();
 const schema = [
   `CREATE TABLE IF NOT EXISTS rocky_topics (slug TEXT PRIMARY KEY, name TEXT NOT NULL, label TEXT, area TEXT, depth INTEGER NOT NULL DEFAULT 0,
@@ -270,7 +270,7 @@ export async function afterLearning(db, session, slot, now) {
 
 async function learningNotebook(db, slotNow) {
   const [recent, topics, questions, growth, links, counts, spend] = await Promise.all([
-    db.prepare(`SELECT l.*, t.name, t.label, t.depth FROM rocky_learnings l LEFT JOIN rocky_topics t ON t.slug = l.topic ORDER BY l.slot DESC, l.id DESC LIMIT ?`).bind(RECENT_LIMIT).all(),
+    db.prepare(`SELECT l.*, t.name, t.label, t.depth, t.area FROM rocky_learnings l LEFT JOIN rocky_topics t ON t.slug = l.topic ORDER BY l.slot DESC, l.id DESC LIMIT ?`).bind(RECENT_LIMIT).all(),
     db.prepare('SELECT * FROM rocky_topics ORDER BY last_slot DESC LIMIT 120').all(),
     db.prepare(`SELECT q.question, q.asked_slot, t.label, t.name FROM rocky_questions q LEFT JOIN rocky_topics t ON t.slug = q.topic WHERE q.status = 'open' ORDER BY q.id DESC LIMIT 6`).all(),
     db.prepare('SELECT slot, kind, text FROM rocky_growth ORDER BY slot DESC, id DESC LIMIT 14').all(),
@@ -287,7 +287,7 @@ async function learningNotebook(db, slotNow) {
     parent: topic.parent, links: (linked.get(topic.slug) ?? []).length, lastAt: stamp(topic.last_slot) }));
   const byStrength = (a, b) => b.strength - a.strength || b.depth - a.depth;
   const names = new Map(all.map(topic => [topic.slug, topic.label]));
-  const shape = row => ({ id: row.id, slot: row.slot, at: stamp(row.slot), topic: row.label ?? row.name ?? row.topic, depth: row.depth ?? 1, kind: row.kind, kindLabel: kindNames[row.kind] ?? row.kind,
+  const shape = row => ({ id: row.id, slot: row.slot, at: stamp(row.slot), topic: row.label ?? row.name ?? row.topic, area:row.area, depth: row.depth ?? 1, kind: row.kind, kindLabel: kindNames[row.kind] ?? row.kind,
     question: row.question, summary: row.summary, reaction: row.reaction, reason: row.reason, source: row.source, url: row.url, confidence: row.confidence,
     place: row.place, ai: !!row.ai, parent: row.parent && row.parent !== row.topic ? names.get(row.parent) ?? row.parent.replace(/_/g, ' ') : null });
   return {
@@ -308,8 +308,11 @@ async function researchHistory(db) {
   const sessions = await recentSessions(db, results.map(row => row.slot));
   return results.map(row => {
     const session = sessions.get(row.slot);
+    const finding=session?.findings?.[0];
+    const topic=finding?.title ?? row.source.split(' · ')[0];
     return { id: 'research-' + row.slot, slot: row.slot, at: stamp(row.slot), kind: 'reading',
-      kindLabel: row.fixture ? 'Library note' : 'Research', topic: session?.findings?.[0]?.title ?? row.source.split(' · ')[0],
+      kindLabel: row.fixture ? 'Library note' : 'Research', topic, area:session?.interest ?? classifyArea({title:topic,observation:row.observation}),
+      question:finding?.question,reason:finding?.why,
       summary: row.observation, source: row.source, url: row.url,
       place: landmarks[cityLocation(row.location)]?.name };
   });
@@ -324,7 +327,7 @@ async function lessonsFromSavedVisits(db) {
     return results.map(row => {
       const lesson = JSON.parse(row.lesson);
       return { id: 'visit-' + row.slot, slot: row.slot, at: stamp(row.slot), topic: lesson.topic,
-        kind: lesson.kind, kindLabel: kindNames[lesson.kind] ?? 'Lesson', question: lesson.question,
+        area:lesson.area, reason:lesson.reason, kind: lesson.kind, kindLabel: kindNames[lesson.kind] ?? 'Lesson', question: lesson.question,
         summary: lesson.summary, url: lesson.url, source: lesson.title, place: landmarks[cityLocation(row.location)]?.name };
     });
   } catch (error) {
@@ -345,7 +348,8 @@ export async function learningProfile(db, now = Date.now()) {
   const recovered = visits.filter(item => !recorded.has(item.slot));
   const supplemented = new Set([...recorded, ...recovered.map(item => item.slot)]);
   const recent = [...notebook.recent, ...recovered, ...research.filter(item => !supplemented.has(item.slot))]
-    .sort((a, b) => b.slot - a.slot || Number(a.kind === 'skim') - Number(b.kind === 'skim')).slice(0, RECENT_LIMIT);
+    .sort((a, b) => b.slot - a.slot || Number(a.kind === 'skim') - Number(b.kind === 'skim')).slice(0, RECENT_LIMIT)
+    .map(item=>({...item,areaLabel:interestLabels[item.area] ?? null}));
   const age = now - latest?.slot * SLOT_MS;
   const active = latest?.kind === 'learn' && age >= 0 && age < STUDY_END * 1000;
   return { ...notebook, updatedAt: new Date(now).toISOString(), recent,

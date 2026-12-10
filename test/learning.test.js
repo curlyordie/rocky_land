@@ -216,6 +216,7 @@ test('a day of world ticks fills his notebook: lessons, deeper topics, branches,
   assert.deepEqual(Object.keys(body).sort(), ['faded', 'growth', 'now', 'questions', 'recent', 'stats', 'topics', 'updatedAt']);
   assert.ok(body.recent.every(item => item.summary));
   assert.ok(body.recent.some(item => item.question));
+  assert.ok(body.recent.some(item => item.area && item.areaLabel && item.reason), 'subject tabs can show the recorded reason');
   assert.ok(body.topics.length && body.topics.every(topic => topic.depth >= 1));
   assert.ok(body.stats.lessons >= sessions);
   assert.equal(body.stats.share, learningPolicy.shareNeurons);

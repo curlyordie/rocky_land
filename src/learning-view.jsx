@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowUpRight, CircleHelp, GitBranch, GraduationCap, Sprout, TrendingUp } from 'lucide-react';
+import { ArrowUpRight, CircleHelp, GitBranch, Sprout, TrendingUp } from 'lucide-react';
 import './learning.css';
 
 // The Learning app: what Rocky is learning now, what he found out, the topics he knows (and how deep), and how it changed him.
@@ -44,8 +44,11 @@ function Lesson({ item, now = false }) {
   return <article className={'learn-card' + (now ? ' now' : '') + (item.kind === 'skim' ? ' skim' : '')}>
     <header><span>{now ? 'Learning now' : item.kindLabel}{item.place && ` · ${item.place}`}</span><time>{ago(item.at)}</time></header>
     <h3>{item.topic}</h3>
-    {item.question && <p className="learn-q">“{item.question}”</p>}
-    <p>{item.summary}</p>
+    <dl className="learn-details">
+      {item.question && <div><dt>His question</dt><dd>{item.question}</dd></div>}
+      <div><dt>Why he looked into it</dt><dd>{item.reason || (item.parent ? `It came up while he was reading about ${item.parent}.` : 'He didn’t record a reason for this entry.')}</dd></div>
+      <div><dt>His takeaway</dt><dd>{item.summary}</dd></div>
+    </dl>
     {item.reaction && item.kind !== 'skim' && <p className="learn-reaction">{item.reaction}</p>}
     <footer>
       {item.parent && <span><GitBranch size={11}/> from {item.parent}</span>}
@@ -57,16 +60,38 @@ function Lesson({ item, now = false }) {
 
 export function LearningView() {
   const { data, error } = useLearning();
+  const [subject,setSubject]=useState('all');
   if (!data) return <p className="phone-empty">{error ? 'His notebook is out of reach right now.' : 'Opening his notebook…'}</p>;
   const { now, recent, topics, faded, questions, growth, stats } = data;
-  const past = recent.filter(item => item.id !== now?.id);
+  const groups=new Map();
+  for(const item of recent) groups.set(item.area ?? 'other',item.areaLabel ?? 'Other');
+  const tabs=[['all','All subjects'],...[...groups].sort((a,b)=>a[1].localeCompare(b[1]))];
+  const selected=tabs.some(([id])=>id===subject) ? subject : 'all';
+  const shown=recent.filter(item=>selected==='all' || (item.area ?? 'other')===selected);
+  const current=shown.find(item=>item.id===now?.id);
+  const past=shown.filter(item=>item.id!==current?.id);
   if (!recent.length) return <p className="phone-empty">There are no saved learning notes yet.</p>;
   return <div className="phone-page learning-page">
-    {now ? <Lesson item={now} now/> : <section className="learn-idle">
-      <GraduationCap size={16}/><p>Last entry · {recent[0].topic}, {ago(recent[0].at)}</p>
-    </section>}
-
-    {stats.lessons > 0 && <p className="learn-stats">{stats.today} lesson{stats.today === 1 ? '' : 's'} today · {stats.topics} topics · deepest {stats.deepest}</p>}
+    <div className="learn-subjects" role="tablist" aria-label="Subjects" onKeyDown={event=>{
+      const step=event.key==='ArrowRight' ? 1 : event.key==='ArrowLeft' ? -1 : 0;
+      if (!step && !['Home','End'].includes(event.key)) return;
+      event.preventDefault();
+      const index=tabs.findIndex(([id])=>id===selected);
+      const next=event.key==='Home' ? 0 : event.key==='End' ? tabs.length-1 : (index+step+tabs.length)%tabs.length;
+      setSubject(tabs[next][0]);
+      event.currentTarget.querySelectorAll('button')[next]?.focus();
+    }}>
+      {tabs.map(([id,label])=><button key={id} type="button" id={'learn-tab-'+id} role="tab"
+        aria-controls="learn-subject-results" aria-selected={selected===id} tabIndex={selected===id ? 0 : -1}
+        onClick={()=>setSubject(id)}>{label}</button>)}
+    </div>
+    <div id="learn-subject-results" role="tabpanel" aria-labelledby={'learn-tab-'+selected} className="learn-list">
+      {current && <Lesson item={current} now/>}
+      {past.map(item=><Lesson key={item.id} item={item}/>)}
+    </div>
+    <details className="learn-overview">
+      <summary>Topics, open questions and progress</summary>
+      {stats.lessons > 0 && <p className="learn-stats">{stats.today} lesson{stats.today === 1 ? '' : 's'} today · {stats.topics} topics</p>}
 
     {growth.length > 0 && <section aria-label="How learning changed him">
       <h3 className="learn-h">How it’s changing him</h3>
@@ -74,11 +99,6 @@ export function LearningView() {
         const Icon = growthIcons[item.kind] ?? TrendingUp;
         return <li key={item.at + item.text} className={item.kind}><Icon size={13}/><span>{item.text}</span><time>{ago(item.at)}</time></li>;
       })}</ul>
-    </section>}
-
-    {past.length > 0 && <section aria-label="Recent discoveries">
-      <h3 className="learn-h">Recent discoveries</h3>
-      <div className="learn-list">{past.slice(0, 6).map(item => <Lesson key={item.id} item={item}/>)}</div>
     </section>}
 
     {(topics.length > 0 || faded.length > 0) && <section aria-label="What he knows">
@@ -94,5 +114,6 @@ export function LearningView() {
       <h3 className="learn-h">Still wondering</h3>
       <ul className="learn-questions">{questions.slice(0, 4).map(item => <li key={item.question}><CircleHelp size={13}/><span>{item.question}</span></li>)}</ul>
     </section>}
+    </details>
   </div>;
 }
