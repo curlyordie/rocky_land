@@ -810,6 +810,65 @@ export function makeArt({ storybook } = {}) {
   }, model, block, sign, glow, glowBatch, material, customGeo, useTexture, gable, props,
     own: m => { materials.set(Symbol(), m); return m; },
     surfaceTexture: kind => kind === 'asphalt' ? (roadTexture ??= groundTexture('asphalt')) : (tileTexture ??= groundTexture('paving')) };
+  function fieldDisplay(builds,digs) {
+    const group=new THREE.Group();
+    for(const {point,relic} of digs) {
+      const [x,z]=point;
+      const y=surfaceAt(x,z+.78);
+      block(group,'#77553b',x,y+.31,z+.78,.06,.62,.08);
+      sign(group,relic?.title ?? 'Empty dig',relic ? 'RICKY FOUND THIS HERE' : 'ONLY LOOSE SOIL','#efd1a4',x,y+.64,z+.82,1.31,.38);
+      if(relic) {
+        const y=surfaceAt(x-.56,z+.78);
+        block(group,'#796259',x-.56,y+.12,z+.78,.37,.24,.33);
+        if(relic.skill==='evidence') {
+          const idol=model(group,gardenLeaves,'#548a87',[x-.56,y+.44,z+.78],[.17,.28,.15]);
+          idol.rotation.z=.13;
+          for(const line of [-1,0,1]) block(group,'#c9b98e',x-.56,y+.44+line*.07,z+.895,.105,.025,.035);
+        } else {
+          block(group,relic.skill==='phrasing' ? '#b7765c' : '#d7b98a',x-.56,y+.28,z+.78,.28,.09,.21).rotation.z=.11;
+        }
+      }
+      for(let i=0;i<5;i++) {
+        const angle=i*.71;
+        const px=x+Math.cos(angle)*.75, pz=z-Math.sin(angle)*.7;
+        model(group,gardenLeaves,'#806047',[px,surfaceAt(px,pz)+.09,pz],[.22,.12,.18]);
+      }
+    }
+    for(const item of builds) {
+      const [x,z]=item.point;
+      const g=new THREE.Group();
+      group.add(g);
+      g.position.set(x,surfaceAt(x,z),z);
+      g.rotation.y=item.rotation;
+      const color=item.color ?? '#90baa4';
+      if(item.kind==='tree') {
+        block(g,'#765945',0,.65,0,.17,1.3,.17);
+        model(g,gardenLeaves,'#6fa75e',[0,1.5,0],[.73,.75,.67]);
+      } else if(item.kind==='bench') {
+        block(g,'#a7816b',0,.44,0,1.5,.14,.5);
+        block(g,color,0,.68,-.23,1.5,.36,.09);
+        for(const side of [-1,1]) block(g,'#454451',side*.59,.22,0,.13,.44,.38);
+      } else if(item.kind==='lantern') {
+        block(g,'#586068',0,.67,0,.10,1.34,.10);
+        block(g,'#ffbd75',0,1.34,0,.29,.22,.29,true);
+        block(g,color,0,1.48,0,.42,.08,.42);
+      } else if(item.kind==='shelter') {
+        for(const sx of [-1,1]) for(const sz of [-1,1]) block(g,'#776672',sx*.78,.96,sz*.56,.12,1.92,.12);
+        block(g,color,0,1.99,0,1.95,.19,1.55);
+        block(g,'#a38572',0,.44,-.43,1.37,.16,.45);
+      } else if(item.kind==='planter') {
+        block(g,'#7d6557',0,.17,0,.9,.34,.71);
+        for(let i=0;i<4;i++) model(g,gardenLeaves,i%2 ? color : '#8fad67',[0,.45+i*.06,0],[.42-i*.075,.14,.33-i*.05]);
+      } else {
+        block(g,'#58535f',0,.2,0,.68,.4,.68);
+        model(g,gardenLeaves,color,[0,.88,0],[.6,.84,.39]).rotation.z=.36;
+        model(g,gardenLeaves,'#e6ba85',[.22,1.31,0],[.24,.33,.21]).rotation.z=-.44;
+      }
+    }
+    v2?.restyle(group);
+    return group;
+  }
+
   function decorateWard(works, group, slot=0, cache=null) {
     if(cache) {
       model(group,customGeo(new THREE.SphereGeometry(.115,10,8)),'#f2ad51',[9.9,.13,-16.5]);
@@ -1505,7 +1564,7 @@ export function makeArt({ storybook } = {}) {
     return sprite;
   }
   return {
-    city, growCity, room, character, dog, dogBowl, dogTreat, reactionSprite, rowboat, playPark, garden, decorateWard, sailingShip, decorateSeason, storybook: v2,
+    city, growCity, room, character, dog, dogBowl, dogTreat, reactionSprite, rowboat, playPark, garden, decorateWard, fieldDisplay, sailingShip, decorateSeason, storybook: v2,
     dispose() {
       v2?.dispose();
       for (const m of materials.values()) m.dispose();

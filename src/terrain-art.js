@@ -24,15 +24,16 @@ function edgeHaze(x, z) {
   return f * f * (3 - 2 * f);
 }
 
-function terrainMesh(kit, snow=false) {
+function terrainMesh(kit, snow=false, digs=[]) {
   const step = 1;
   const cols = Math.round((extent[2] - extent[0]) / step), rows = Math.round((extent[3] - extent[1]) / step);
   const positions = [], colors = [];
   const tmp = new THREE.Color();
   const heights = [];
+  const holes=new Set(digs.map(({point})=>point.join(',')));
   for (let r = 0; r <= rows; r++) for (let q = 0; q <= cols; q++) {
     const x = extent[0] + q * step, z = extent[1] + r * step;
-    heights.push(heightAt(x, z));
+    heights.push(heightAt(x,z)-(holes.has(x+','+z) ? .38 : 0));
   }
   const H = (q, r) => heights[r * (cols + 1) + q];
   const colorAt = (x, z, y) => {
@@ -58,7 +59,8 @@ function terrainMesh(kit, snow=false) {
     const tris = flip ? [[0, 1, 2], [0, 2, 3]] : [[0, 1, 3], [1, 2, 3]];
     for (const tri of tris) {
       const cx = tri.reduce((s, i) => s + quad[i][0], 0) / 3, cz = tri.reduce((s, i) => s + quad[i][2], 0) / 3, cy = tri.reduce((s, i) => s + quad[i][1], 0) / 3;
-      const col = colorAt(cx, cz, cy);
+      const dirt=tri.some(i=>holes.has(quad[i][0]+','+quad[i][2]));
+      const col = dirt ? c('#624835') : colorAt(cx,cz,cy);
       for (const i of tri) { positions.push(...quad[i]); colors.push(col.r, col.g, col.b); }
     }
   }
@@ -127,7 +129,7 @@ export function drawLand(kit, set, scene) {
   const { model, props, material, customGeo, own } = kit;
   const ground = new THREE.Group();
   set.add(ground);
-  let snow=false;
+  let snow=false, digs=[];
   let terrain=terrainMesh(kit);
   ground.add(terrain);
   // Everything planted on the ground goes in a group lifted to the ground height there.
@@ -147,10 +149,14 @@ export function drawLand(kit, set, scene) {
   function rebuildGround() {
     terrain.removeFromParent();
     kit.releaseTerrain(terrain);
-    terrain=terrainMesh(kit,snow);
+    terrain=terrainMesh(kit,snow,digs);
     ground.add(terrain);
     return terrain;
   }
+  scene.userData.updateDigs=items=>{
+    digs=items;
+    return rebuildGround();
+  };
   scene.userData.updateInlet=open=>{
     if (inlet.visible===open) return null;
     inlet.visible=open;

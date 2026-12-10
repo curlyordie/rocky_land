@@ -70,12 +70,12 @@ export function chooseTuneSubject({ slot, reading = [], profile = null, recent =
 }
 
 // A statement for the tick batch, or null when he isn't composing this visit. Pure apart from the budget lookups.
-export async function planTune(db, { slot, now, reading, profile, force = false, deliberate=false }) {
+export async function planTune(db, { slot, now, reading, profile, force = false, deliberate=false, phrasing=null }) {
   if (!force && !deliberate && mix(slot, 171) >= CHANCE) return null;
   if (!await ensureMedia(db)) return null;
   if (!force && !await tuneAllowed(db, slot, now)) return null;
   const subject = chooseTuneSubject({ slot, reading: reading ?? await recentReading(db, 6), profile, recent: await recentTuneTopics(db).catch(() => []) });
-  const tune = composeTune({ ...subject, seed: slot });
+  const tune = composeTune({ ...subject, seed: slot, phraseRest:!!phrasing });
   if (!validScore(tune.score)) return null;
   return {
     ...tune,

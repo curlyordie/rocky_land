@@ -1,3 +1,4 @@
+import { rememberArtefact } from './artefacts.js';
 import { rememberCompanionChat } from './companion-threads.js';
 import { landmarks } from '../src/world-config.js';
 import { pressingNeeds } from '../src/status.js';
@@ -41,7 +42,7 @@ async function previousDialogue(db, slot) {
 export async function companionDialogue(env, resident, slot, location, { allowChange = false } = {}) {
   if (allowChange) {
     const grounded=composeChat(resident,slot,location);
-    if(grounded.thread) return grounded;
+    if(grounded.thread || grounded.artefact) return grounded;
   }
   if (availability(env) !== 'ready') return null;
   const day = new Date().toISOString().slice(0, 10);
@@ -142,12 +143,14 @@ export async function prepareRickyChat(db, { slot, resident, action, location, e
       const chance = gap < MIN_GAP ? 0 : last == null ? .6 : needs.rocky || needs.ricky ? .55 : .22;
       if (roll(slot, 301) < chance) {
         chat = composeChat(resident, slot, location);
-        const dialogue = !chat.thread && env && await companionDialogue(env, resident, slot, location);
+
+        const dialogue = !chat.thread && !chat.artefact && env && await companionDialogue(env, resident, slot, location);
         if (dialogue) chat.lines = [{ who: 'rocky', text: dialogue.rocky }, { who: 'ricky', text: dialogue.ricky }, { who: 'rocky', text: dialogue.after }];
       }
     }
     if (!chat) return false;
     rememberCompanionChat(resident.life,chat,slot);
+    rememberArtefact(resident.life,chat,slot);
     return insert(db,slot,chat);
   } catch (error) {
     console.warn('Ricky chat skipped', error?.message);

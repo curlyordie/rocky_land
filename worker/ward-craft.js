@@ -38,6 +38,13 @@ export function wardCraftOptions(life, slot, roll) {
       craft:{...lake,stage:lake.stage+1}}, 4.2]);
   }
   if (slot-(ward.last ?? -Infinity)<9) return options;
+  const learned=Object.values(life.artefacts ?? {}).find(item=>item.skill==='composition' && item.understoodAt && !item.applied);
+  if(learned) {
+    const target=roll(slot,853)<.5 ? 'relay' : 'gallery';
+    const reason='I want to try what the test print showed me: one light shape, a clear gap around it, and a dark backing.';
+    options.push([{action:'craftWard',location:target,interest:'art',activity:'Trying a high-contrast stencil near '+landmarks[target].name,
+      thought:reason,craft:{kind:'stencil',target,edit:'add',artefact:learned.id,color:'#f0cc90',title:learned.title,reason,origin:learned.understoodAt}},2.6]);
+  }
   const print=(life.cafeChat?.exchanges ?? []).find(chat=>chat.print && slot-chat.slot<216)?.print;
   if (print && ward.lastPrint!==print.at && !works.some(item=>item.kind==='stencil' && slot-item.at<144)) {
     const reason=`Moth showed me “${print.title}”. I want to see whether that trick still works on a wall outside. ${print.detail}`;
@@ -110,7 +117,7 @@ export function finishWardCraft(life, craft, slot) {
     const works = (ward.works ?? []).filter(item=>item.target!==craft.target || item.kind!==craft.kind);
     life.ward = {...ward,last:slot,works:craft.edit==='remove' ? works : [{...craft,at:slot,result},...works]};
     if(craft.edit==='remove') life.ward.retiredOrigins=[craft.origin,...(ward.retiredOrigins ?? [])].slice(0,24);
-    if(craft.kind==='stencil' && craft.edit==='add') life.ward.lastPrint=craft.origin;
+    if(craft.kind==='stencil' && craft.edit==='add' && !craft.artefact) life.ward.lastPrint=craft.origin;
     if(craft.kind==='awning' && craft.edit==='add') life.ward.lastShelterRain=craft.origin;
   }
   return result;

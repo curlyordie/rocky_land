@@ -105,6 +105,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const dog=createDog(art,reduced,{onReaction:text=>onDog?.(text)});
   const dogView=new THREE.Vector3();
+  let fieldGroup, fieldKey, digKey;
   let dogKey, dogTrip=null, dogWander=null, garden=null, gardenKey=null;
   let travel=null, kennelApproach=null, homeEntry=null, stroll=null, indoorWalk=null;
   let rockyInside=false, rockyDoor=0;
@@ -462,12 +463,12 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
   }
   function prepareRoutes() {
     const place=placeOf(location) ?? landmarks.relay;
-    const target=place.stop;
+    const target=residentState?.experience?.site ?? place.stop;
     const journey=residentState?.journey;
     const previous=placeOf(journey?.from);
     const layout=cityLayout();
-    const routeStart=previous && Number.isFinite(journey?.fromSlot) && journey.fromAction!=='sleep' && !reduced.matches
-      ? nearbyPoint(previous.stop,journey.fromSlot,layout) : previous?.stop ?? target;
+    const routeStart=journey?.fromSite ?? (previous && Number.isFinite(journey?.fromSlot) && journey.fromAction!=='sleep' && !reduced.matches
+      ? nearbyPoint(previous.stop,journey.fromSlot,layout) : previous?.stop ?? target);
     travel=timedPath(routeStart,[target],2.4);
     if(action()==='sleep') {
       kennelApproach=timedPath(routeStart,[kennel.visit],2.4);
@@ -792,7 +793,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
       const key=[worldSlot,chosen.at,chosen.location,chosen.from].join(':');
       if(key!==dogKey) {
         dogKey=key;
-        const target=roomPlace?.stop ?? dogStops[chosen.location] ?? placeOf(chosen.location)?.stop ?? dogStops.relay;
+        const target=chosen.point ?? roomPlace?.stop ?? dogStops[chosen.location] ?? placeOf(chosen.location)?.stop ?? dogStops.relay;
         const start=dogStops[chosen.from] ?? placeOf(chosen.from)?.stop ?? target;
         dogTrip=timedPath(start,[target],2.05);
         if(chosen.mode==='fetch') {
@@ -841,7 +842,13 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
           fetchBall.position.set(x+Math.sin(frame.heading ?? 0)*.23,surfaceAt(x,z)+.23,z+Math.cos(frame.heading ?? 0)*.23);
         } else fetchBall.position.set(9.9,.13,-16.5);
       }
-      dog.update(dt,elapsed,frame.moving,activeRoom && !inside ? null : point(visitor.group),frame,inside && roomPlace ? 'watch' : chosen.mode);
+      const digging=chosen.mode==='dig' && chosen.seconds>=dogTrip.duration && chosen.seconds<dogTrip.duration+6;
+      if(chosen.mode==='dig' && chosen.seconds>=dogTrip.duration+6 && displayedDig!==worldSlot) {
+        displayedDig=worldSlot;
+        if(syncFieldDisplay(residentState,true)) atmosphere.refresh();
+      }
+      const pose=chosen.mode==='dig' && !digging ? 'watch' : chosen.mode;
+      dog.update(dt,elapsed,frame.moving,activeRoom && !inside ? null : point(visitor.group),frame,inside && roomPlace ? 'watch' : pose);
       if(ballGrip>0) {
         dog.mouthPoint(mouthPosition);
         mouthPosition.y+=surfaceAt(dog.group.position.x,dog.group.position.z);
@@ -1304,6 +1311,33 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
   window.addEventListener('keyup',keyup);
   window.addEventListener('blur',clear);
   document.addEventListener('visibilitychange',clear);
+  let displayedDig=null;
+  function syncFieldDisplay(state,includePending=false) {
+    const builds=state?.life?.fieldBuilds ?? [];
+    const archaeology=state?.life?.dog?.archaeology;
+    const digs=includePending && archaeology?.pending
+      ? [...archaeology.digs,archaeology.pending] : archaeology?.digs ?? [];
+    let changed=false;
+    const nextDigs=digs.map(item=>item.at).join(':');
+    if(nextDigs!==digKey) {
+      if(digKey!==undefined || digs.length) {
+        const terrain=city.userData.updateDigs(digs);
+        if(terrain && lookV2) lookV2.shade(terrain);
+        changed=true;
+      }
+      digKey=nextDigs;
+    }
+    const nextFields=builds.map(item=>item.id+':'+item.at).join(';')+'|'+nextDigs;
+    if(nextFields!==fieldKey) {
+      fieldKey=nextFields;
+      fieldGroup?.removeFromParent();
+      fieldGroup=art.fieldDisplay(builds,digs);
+      city.add(fieldGroup);
+      if(lookV2) lookV2.shade(fieldGroup);
+      changed=true;
+    }
+    return changed;
+  }
   function syncWorld(world,state) {
     if(activeRoom && scene.userData.updateExhibits) scene.userData.updateExhibits(venueResources(placeOf(activeRoom),world?.slot).items);
     const firstState=!residentState && !!state;
@@ -1324,6 +1358,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
       mapBase=null;
       resized=true;
     }
+    resized=syncFieldDisplay(state,displayedDig===world?.slot) || resized;
     const works=ward?.works ?? [];
     const ageSlot=world?.slot ?? 0;
     const cache=state?.life?.dog?.cache;

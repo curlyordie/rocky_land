@@ -58,19 +58,35 @@ function Lesson({ item, now = false }) {
   </article>;
 }
 
-export function LearningView() {
+const artefactSubjects={art:'Art',history:'History',science:'Science',music:'Music'};
+
+function ArtefactLesson({ item }) {
+  return <article className="learn-card">
+    <header><span>{item.understoodAt ? 'Artefact lesson' : 'Found by Ricky'}</span></header>
+    <h3>{item.title}</h3>
+    <dl className="learn-details">
+      <div><dt>{item.understoodAt ? 'What he understood' : 'What Ricky brought him'}</dt>
+        <dd>{item.understoodAt ? item.lesson : item.clue}</dd></div>
+      {item.applied && <div><dt>How he used it</dt><dd>{item.applied.text}</dd></div>}
+      {item.understoodAt && !item.applied && <div><dt>Next</dt><dd>He hasn’t used the idea yet.</dd></div>}
+    </dl>
+  </article>;
+}
+
+export function LearningView({ artefacts=[] }) {
   const { data, error } = useLearning();
   const [subject,setSubject]=useState('all');
-  if (!data) return <p className="phone-empty">{error ? 'His notebook is out of reach right now.' : 'Opening his notebook…'}</p>;
-  const { now, recent, topics, faded, questions, growth, stats } = data;
+  if (!data && !artefacts.length) return <p className="phone-empty">{error ? 'His notebook is out of reach right now.' : 'Opening his notebook…'}</p>;
+  const {now,recent=[],topics=[],faded=[],questions=[],growth=[],stats={}}=data ?? {};
   const groups=new Map();
   for(const item of recent) groups.set(item.area ?? 'other',item.areaLabel ?? 'Other');
+  for(const item of artefacts) if(!groups.has(item.area)) groups.set(item.area,artefactSubjects[item.area]);
   const tabs=[['all','All subjects'],...[...groups].sort((a,b)=>a[1].localeCompare(b[1]))];
   const selected=tabs.some(([id])=>id===subject) ? subject : 'all';
   const shown=recent.filter(item=>selected==='all' || (item.area ?? 'other')===selected);
   const current=shown.find(item=>item.id===now?.id);
   const past=shown.filter(item=>item.id!==current?.id);
-  if (!recent.length) return <p className="phone-empty">There are no saved learning notes yet.</p>;
+  if (!recent.length && !artefacts.length) return <p className="phone-empty">There are no saved learning notes yet.</p>;
   return <div className="phone-page learning-page">
     <div className="learn-subjects" role="tablist" aria-label="Subjects" onKeyDown={event=>{
       const step=event.key==='ArrowRight' ? 1 : event.key==='ArrowLeft' ? -1 : 0;
@@ -87,6 +103,7 @@ export function LearningView() {
     </div>
     <div id="learn-subject-results" role="tabpanel" aria-labelledby={'learn-tab-'+selected} className="learn-list">
       {current && <Lesson item={current} now/>}
+      {artefacts.filter(item=>selected==='all' || selected===item.area).slice().reverse().map(item=><ArtefactLesson key={item.id} item={item}/>)}
       {past.map(item=><Lesson key={item.id} item={item}/>)}
     </div>
     <details className="learn-overview">

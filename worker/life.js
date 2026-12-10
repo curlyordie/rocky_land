@@ -1,3 +1,5 @@
+import { archaeologyAt, artefactChat, artefactOption, checkLake, digStop, rememberArtefact } from './artefacts.js';
+import { freeBuildOption } from './free-build.js';
 import { weatherAt } from '../src/sky-clock.js';
 import { companionOuting, companionThreadChat, companionThreadLifetime, finishCompanionOuting, rememberCompanionChat } from './companion-threads.js';
 import { recordVenueVisit, venueOptions } from './venue-visits.js';
@@ -53,6 +55,8 @@ export function composeChat(resident, slot, location = null) {
   if (['Sad', 'Uneasy'].includes(mood)) subjects.push(['mood', 'Can I walk with you, Ricky? My head’s loud today.',
     'Yeah. We can leave the talking for later.', 'That sounds good.']);
   const aboutWater = needs.rocky?.kind === 'water';
+  const find=!aboutWater && artefactChat(life);
+  if(find) return {...find,mood,place};
   const thread=!aboutWater && companionThreadChat(life,slot,roll);
   if (thread) return {...thread,mood,place};
   const [kind, rocky, ricky, after] = aboutWater
@@ -75,6 +79,7 @@ export function lifeState(previous, slot) {
     bond:memory?.bond ?? {talks:0}, thought:memory?.thought ?? null, exchange:memory?.exchange ?? null, dog:memory?.dog ?? null,
     asides:memory?.asides ?? [], recentAsides:memory?.recentAsides ?? memory?.asides?.map(aside=>aside.text) ?? [],
     turningPoints:memory?.turningPoints ?? [], pursuits:memory?.pursuits ?? [], lastDive:memory?.lastDive, lastVoice:memory?.lastVoice, lastDiary:memory?.lastDiary,
+    artefacts:{...memory?.artefacts}, fieldBuilds:memory?.fieldBuilds ?? [], lastFieldBuild:memory?.lastFieldBuild,
     companionThreads:(memory?.companionThreads ?? []).filter(item=>slot-item.at<companionThreadLifetime), venueVisits:memory?.venueVisits ?? [], paintings:memory?.paintings ?? [], artMemories:memory?.artMemories ?? [], opinions:memory?.opinions ?? [],
     seasonNotices:memory?.seasonNotices ?? [], weather:memory?.weather ?? null, lastLearn:memory?.lastLearn, lesson:memory?.lesson ?? null, learnNudges:memory?.learnNudges ?? null
   };
@@ -251,8 +256,13 @@ export function chooseFreeLife(state, profile, built=[]) {
     needle-=value;
     if(needle<0) {
       if (['quiet','lookout','draw'].includes(item?.action) && !item.pursuit && roll(slot,819)<.52) {
-        const followUp=companionOuting(life,slot,roll);
+        const followUp=artefactOption(life,slot,roll) ?? companionOuting(life,slot,roll);
         if(followUp) return followUp;
+      }
+      if (['garden','quiet','lookout'].includes(item?.action) && !item.pursuit && !item.application &&
+          roll(slot,854)<(item.action==='garden' ? .48 : .19)) {
+        const construction=freeBuildOption(state,built,roll);
+        if(construction) return construction;
       }
       if (lookInside && ['quiet','lookout'].includes(item?.action) && !item.pursuit && roll(slot,825)<.54) return lookInside;
       if (item?.action==='quiet' && !item.pursuit && roll(slot,833)<.37 &&
@@ -369,7 +379,7 @@ const rickyProjects = [
     result:'I can go faster by the university. I like the garden better anyway. The turn makes me think.'}
 ];
 
-function chooseDog({slot,action,location,dog,needs,built=[]}) {
+function chooseDog({slot,action,location,dog,needs,built=[],fieldBuilds=[]}) {
   const from=dog?.stops?.at(-1)?.location ?? dog?.location ?? (action==='sleep' ? 'home' : location);
   const familiarity={...dog?.familiarity};
   const previous=(dog?.stops ?? []).filter(stop=>stop.discovery && slot>dog.slot);
@@ -400,13 +410,18 @@ function chooseDog({slot,action,location,dog,needs,built=[]}) {
   const dropped=dog?.stops?.some(stop=>stop.mode==='stash') && slot>dog.slot;
   const cache=dropped ? {at:dog.slot,location:'garden'} : dog?.cache;
   if(dropped && dog.cache?.at!==dog.slot) learned.push({location:'garden',mode:'stash',slot:dog.slot,text:'I left the ball by the garden path. I know where to look next time.'});
-  const history={fetchAttempts,fetched,cache,familiarity,learned:learned.slice(-5),project,completed:completed.slice(0,6)};
+  const archaeology=needs ? archaeologyAt(dog,slot,roll,built,fieldBuilds.map(item=>item.point)) : dog?.archaeology;
+  const history={archaeology,fetchAttempts,fetched,cache,familiarity,learned:learned.slice(-5),project,completed:completed.slice(0,6)};
   const places=Object.keys(dogStops);
   if(action==='sleep') return {slot,from,...history,stops:[{mode:'sleep',location:'home',at:0}]};
   const waterFamiliarity=(familiarity.lake ?? 0)+(familiarity.garden ?? 0);
   const boatCompanion=action==='row' && roll(slot,210)<.2+Math.min(.45,waterFamiliarity*.04);
   const lookoutCompanion=action==='lookout' && roll(slot,211)<.65;
   const joining=boatCompanion || lookoutCompanion || ['feed','talkDog','walkDog','pet','treat'].includes(action);
+  if(!joining && archaeology && (needs?.fullness ?? 0)>45 && (needs?.water ?? 0)>35) {
+    const digging=digStop(archaeology,dog,slot,roll,built);
+    if(digging) return {slot,from,...history,stops:[digging]};
+  }
   if (!joining && broughtBack && slot-(cache?.at ?? -Infinity)>72 && roll(slot,831)<.65) {
     return {slot,from,...history,stops:[{mode:'stash',location:'garden',at:20,activity:'Carrying a ball to the garden'}]};
   }
@@ -558,6 +573,7 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue, cafeExchang
     const ricky=lines.find(item=>item.who==='ricky')?.text;
     const after=lines.at(-1).text;
     rememberCompanionChat(life,chat,slot);
+    rememberArtefact(life,chat,slot);
     life.bond={talks:(life.bond?.talks ?? 0)+1};
     life.exchange={rocky,ricky,after,lines,topic:chat.topic,where,at:slot};
     const revision=dialogue?.revision;
@@ -601,6 +617,15 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue, cafeExchang
   }
   if(voice?.idea && voice?.title) life.idea={type:voice.idea,title:voice.title,design:voice.design,at:slot};
   if(voice?.impulse && lifeImpulses.includes(voice.impulse)) life.impulse={action:voice.impulse,at:slot};
+  if(free?.fieldBuild) {
+    const build=free.fieldBuild;
+    const others=(life.fieldBuilds ?? []).filter(item=>item.id!==build.id);
+    life.fieldBuilds=build.remove ? others : [...others,{...build,at:slot}];
+    life.lastFieldBuild=slot;
+    state.experience.site=free.site;
+    state.experience.pursuit={title:plan.activity,reason:free.thought};
+    state.city={...state.city,log:[{slot,text:plan.activity+'.'},...(state.city?.log ?? [])].slice(0,12)};
+  }
   if(action==='craftWard' && free?.craft) {
     thought=finishWardCraft(life,free.craft,slot);
     state.city={...state.city,log:[{slot,text:`${plan.activity}. ${thought}`},...(state.city?.log ?? [])].slice(0,12)};
@@ -651,6 +676,27 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue, cafeExchang
       thought=visit.detail;
     }
   }
+  if(free?.understand) {
+    const find=life.artefacts[free.understand];
+    life.artefacts[find.id]={...find,understoodAt:slot};
+    if(find.style && !state.art?.[find.style]) state.art={...state.art,[find.style]:{source:null,practices:0}};
+    thought=find.lesson;
+  }
+  const applied=life.artefacts?.[free?.applyArtefact];
+  if(applied) {
+    const outcome=applied.skill==='weather' ? checkLake(life,applied,slot,weatherAt) : free.thought;
+    if(outcome) thought=outcome;
+    if(applied.skill==='evidence' && !applied.comparison) life.artefacts[applied.id]={...applied,comparison:slot};
+    else if(outcome && (applied.skill!=='weather' || applied.prediction)) life.artefacts[applied.id]={...applied,applied:{at:slot,text:outcome}};
+  }
+  if(free?.craft?.artefact) {
+    const find=life.artefacts[free.craft.artefact];
+    life.artefacts[find.id]={...find,applied:{at:slot,text:'I put the stencil on a solid panel near '+where+' and left a clear gap around it so it reads from the street.'}};
+  }
+  const musicFind=Object.values(life.artefacts ?? {}).find(item=>item.skill==='phrasing' && item.understoodAt && !item.applied);
+  if(musicFind && action==='compose' && state.experience.composing?.artefact===musicFind.id) {
+    life.artefacts[musicFind.id]={...musicFind,applied:{at:slot,text:'Left a deliberate rest before the repeated phrase in “'+state.experience.composing.title+'”.'}};
+  }
   const followUp=finishCompanionOuting(life,plan,slot);
   if(followUp) {
     thought=followUp;
@@ -665,7 +711,7 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue, cafeExchang
     if(!feel && action!=='sleep' && roll(slot,232)>.48) thought=life.encounter.text+' '+thought;
     changeTrait(life,'empathy',1);
   }
-  life.dog=chooseDog({slot,action,location,dog:life.dog,needs:state.ricky,built:plan.built});
+  life.dog=chooseDog({slot,action,location,dog:life.dog,needs:state.ricky,built:plan.built,fieldBuilds:life.fieldBuilds});
   if(action==='watchFetch' && life.dog.stops.some(stop=>stop.mode==='fetch')) {
     life.fetchObservedAt=slot;
     thought='Ricky chased the ball as soon as it moved. I wonder how he decides whether to bring it back.';
@@ -702,11 +748,17 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue, cafeExchang
 export function publicLife(life) {
   if(!life) return null;
   const stamp=slot=>new Date(slot*WORLD_SLOT_MS).toISOString();
+  const activeDig=life.dog?.stops?.find(stop=>stop.mode==='dig');
+  const activeRelic=life.dog?.archaeology?.batch?.entries.find(item=>item.id===activeDig?.relic);
   return {mood:life.mood, traits:life.traits, bond:life.bond,lesson:life.lesson,
     thought:life.thought ? {...life.thought,at:stamp(life.thought.at)} : null,
     exchange:life.exchange ? {...life.exchange,at:stamp(life.exchange.at)} : null,
     habits:Object.entries(life.habits ?? {}).map(([id,habit])=>({id,...habit,at:stamp(habit.at)})).sort((a,b)=>b.at.localeCompare(a.at)),
     encounter:life.encounter ? {text:life.encounter.text,at:stamp(life.encounter.at)} : null,
-    garden:life.garden, ward:life.ward, wishlist:life.wishlist, cafeChat:life.cafeChat, rockBookSeenAt:life.rockBookSeenAt, dog:life.dog, asides:life.asides ?? [], favorite:life.favorite,
+    garden:life.garden, ward:life.ward, wishlist:life.wishlist, cafeChat:life.cafeChat, rockBookSeenAt:life.rockBookSeenAt, dog:life.dog ? {...life.dog,archaeology:life.dog.archaeology ? {knows:life.dog.archaeology.knows,digs:life.dog.archaeology.digs,
+      pending:activeDig ? {at:life.dog.slot,point:activeDig.point,location:activeDig.location,
+        relic:activeRelic ? {title:activeRelic.title,skill:activeRelic.skill} : null} : null} : undefined,
+      stops:life.dog.stops?.map(({relic,...stop})=>stop)} : null,
+    artefacts:Object.values(life.artefacts ?? {}),fieldBuilds:life.fieldBuilds ?? [], asides:life.asides ?? [], favorite:life.favorite,
     companionThreads:(life.companionThreads ?? []).slice(0,4), venueVisits:(life.venueVisits ?? []).slice(0,8), seasonNotices:(life.seasonNotices ?? []).slice(0,4), weatherNotices:(life.weather?.notices ?? []).slice(0,3), turningPoints:(life.turningPoints ?? []).slice(0,3), pursuits:(life.pursuits ?? []).slice(0,4), opinions:(life.opinions ?? []).slice(0,4)};
 }

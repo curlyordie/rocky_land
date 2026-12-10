@@ -15,7 +15,7 @@ import { LearningView } from './learning-view.jsx';
 import { RockyChat } from './rocky-chat.jsx';
 import { StatusBubble } from './bubble.jsx';
 import { pressingNeeds } from './status.js';
-import { pet, rocky } from './world-config.js';
+import { pet, placeOf, rocky } from './world-config.js';
 import rockyPortrait from './assets/rocky-portrait.webp';
 
 // The phone is only ever a window onto Rocky's life. Nothing on it can tell him or Ricky what to do.
@@ -215,7 +215,9 @@ function WishlistPage({ list }) {
       <span className="thought-where">{wishStatuses[wish.status]}</span>
       <h3>{wish.title}</h3>
       <p>{wish.craft.reason}</p>
+      <p><strong>Task</strong> · Bring back one useful finding for the plan.</p>
       <blockquote>{wish.question}</blockquote>
+      <p><strong>Reward</strong> · If you approve it, Rocky can add “{wish.title}” to the ward.</p>
       {wish.evidence && <p>{wish.evidence.text}{wish.evidence.place && <> · {wish.evidence.place}</>}</p>}
       {wish.evidence?.url && <a href={wish.evidence.url} target="_blank" rel="noopener noreferrer">What he read <ArrowUpRight size={12}/></a>}
       {wish.change && wish.evidence?.text!==wish.change && <p>{wish.change}</p>}
@@ -271,6 +273,12 @@ function RickyPage({ chats, fallback, dog, status, threads=[] }) {
     <section className="thought-card soft">
       <span className="thought-where">Right now</span><p>{status?.label ?? 'Getting started'}</p>
     </section>
+    {dog?.archaeology?.digs?.length>0 && <section className="thought-card soft">
+      <span className="thought-where">Ricky’s Finds</span>
+      {dog.archaeology.digs.slice(-8).reverse().map(dig=><p key={dig.at}>
+        <strong>{dig.relic?.title ?? 'Empty dig'}</strong> · {placeOf(dig.location)?.name ?? 'Out in the ward'}
+      </p>)}
+    </section>}
     {threads.filter(item=>!item.discussedAt).map(item=><section className="thought-card soft" key={item.id}>
       <span className="thought-where">{item.owner==='ricky' ? 'Ricky brought it up' : 'Rocky brought it up'}</span>
       <h3>{item.topic}</h3><p>{item.result?.text ?? item.reason}</p>
@@ -401,7 +409,7 @@ export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rick
     switch (page) {
       case 'mood': return <MoodPage state={state} rockyNow={rockyNow} rickyNow={rickyNow} activity={activity}/>;
       case 'thoughts': return <ThoughtsPage state={state} reading={reading} thought={thought}/>;
-      case 'learning': return <LearningView/>;
+      case 'learning': return <LearningView artefacts={state?.life?.artefacts}/>;
       case 'interests': return <InterestsView section="interests" habits={state?.life?.habits}/>;
       case 'hobbies': return <InterestsView section="hobbies" habits={state?.life?.habits}/>;
       case 'wishlist': return <WishlistPage list={state?.life?.wishlist}/>;

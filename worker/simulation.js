@@ -231,7 +231,7 @@ export async function runTick(env, timestamp) {
   const fact = session?.findings[0] ?? null;
   const evidence = session?.findings.find(item=>!item.fixture) ?? fact;
   const resident = remember(plan,evidence,session);
-  if(autonomous) resident.journey={from:previous?.location ?? plan.location,slot:tick.slot,fromSlot:previous?.slot,fromAction:previous?.experience?.action,
+  if(autonomous) resident.journey={from:previous?.location ?? plan.location,slot:tick.slot,fromSlot:previous?.slot,fromAction:previous?.experience?.action,fromSite:previous?.experience?.site,
     continuingSleep:plan.action==='sleep' && previous?.experience?.action==='sleep'};
   if (session?.artStyle) {
     resident.lastArtStudy=tick.slot;
@@ -297,9 +297,10 @@ export async function runTick(env, timestamp) {
   // limited to a few a day (worker/music.js). The score is stored here; a browser masters it to MP3 afterwards.
   let tune = null;
   if (autonomous ? plan.action==='compose' : ['study','draw'].includes(plan.action)) {
-    tune = await planTune(db,{slot:tick.slot,now:tick.slot*SLOT_MS,profile,deliberate:autonomous}).catch(error=>{ console.warn('Tune skipped',error?.message); return null; });
+    const phrasing=Object.values(resident.life?.artefacts ?? {}).find(item=>item.skill==='phrasing' && item.understoodAt && !item.applied);
+    tune = await planTune(db,{slot:tick.slot,now:tick.slot*SLOT_MS,profile,deliberate:autonomous,phrasing}).catch(error=>{ console.warn('Tune skipped',error?.message); return null; });
     if(autonomous && !tune) resident.view='I knocked a few ideas together on the bench. I’m still finding the one worth keeping.';
-    if (tune) resident.experience = { ...resident.experience, composing:{ title:tune.title, interest:tune.interest, mood:tune.mood, why:tune.why } };
+    if (tune) resident.experience = { ...resident.experience, composing:{ title:tune.title, interest:tune.interest, mood:tune.mood, why:tune.why,artefact:phrasing?.id } };
   }
   const voice=artVisit ? artVoice : autonomous && !onBreak && !lessonRun && !['talkDog','cafeChat'].includes(plan.action) ? await decide(env,tick,resident,session,true,visitor) : null;
   const decision=autonomous || onBreak ? null : await decide(env,tick,resident,session);

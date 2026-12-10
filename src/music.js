@@ -62,7 +62,7 @@ const sentence = text => text.charAt(0).toUpperCase() + text.slice(1);
 export const slug = text => String(text ?? '').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'untitled';
 
 // subject: { topic, interest, hobby? }. seed makes it repeatable. Returns the stored form of a tune.
-export function composeTune({ topic = '', interest = '', seed = 1, hobby = null } = {}) {
+export function composeTune({ topic = '', interest = '', seed = 1, hobby = null, phraseRest = false } = {}) {
   const subject = shortTopic(topic) || 'a quiet moment';
   const area = moods[interest] ? interest : 'music';
   const spec = moods[area];
@@ -135,8 +135,12 @@ export function composeTune({ topic = '', interest = '', seed = 1, hobby = null 
   const title = sentence(pick(titleForms)(subject)).slice(0, 60);
   const key = `${midiName(root)} ${modes[spec.mode].name}`;
   const why = `${sentence(reasons[Math.floor(rand() * reasons.length)])}. I’d been into ${hobby ?? subject}, and it came out ${spec.mood}: ${key}, ${bpm} bpm, ${spec.gear}.`;
-  return { title, topic: subject, interest: area, hobby, mood: spec.mood, key, tempo: bpm, seconds, why: why.slice(0, 280),
-    score: { bpm, bars, wave: spec.wave, events } };
+  const restStart=16;
+  const arranged=phraseRest ? events.filter(([beat])=>beat<restStart || beat>=restStart+1)
+    .map(event=>event[0]<restStart && event[0]+event[2]>restStart
+      ? [event[0],event[1],restStart-event[0],event[3],event[4]] : event) : events;
+  return { title, topic: subject, interest: area, hobby, mood: spec.mood, key, tempo: bpm, seconds, why: (phraseRest ? 'I left a beat empty before the next phrase. The music box made me want to hear what a deliberate gap does. '+why : why).slice(0,280),
+    score: { bpm, bars, wave: spec.wave, events:arranged } };
 }
 
 export function validScore(score) {

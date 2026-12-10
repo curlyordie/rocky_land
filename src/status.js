@@ -77,6 +77,7 @@ export function rickyStatus(resident, { bedtime = 'awake', rowing = false, dogMo
   if (need && !relief[need.kind]?.includes(action)) return { icon: need.kind, label: need.label, kind: 'need' };
   if (mode === 'sleep' || mode === 'nap') return { icon: 'sleep', label: 'Having a nap', kind: 'activity' };
   if (mode === 'sniff') return { icon: 'sniff', label: 'Following a scent', kind: 'activity' };
+  if (mode === 'dig') return {icon:'sniff',label:'Digging up loose soil',kind:'activity'};
   if (mode === 'fetch') return { icon:'treat', label:'Playing with the ball launcher', kind:'activity' };
   if (mode === 'play') return { icon: 'treat', label: 'Playing', kind: 'activity' };
   if (mode === 'watch') return { icon: 'watch', label: 'Watching the street', kind: 'activity' };

@@ -15,6 +15,17 @@ const ideas = {
 const fulfilled = (life, craft) => craft.kind==='ship'
   ? !!life.ward?.lake : life.ward?.works?.some(work=>work.kind===craft.kind && work.target===craft.target && work.origin===craft.origin);
 
+function firstWish(life,list,slot,roll) {
+  if(list.noteReadAt==null || slot-list.noteReadAt<4 || list.active || list.sketches.length || list.archive.length) return null;
+  const gallery=life.venueVisits?.find(item=>item.style);
+  const kind=gallery || life.favorite ? 'graffiti' : 'banner';
+  const target=gallery ? 'gallery' : roll(slot,860)<.5 ? 'relay' : 'pub';
+  const reason=gallery ? `After seeing “${gallery.title}”, I’d like one piece of my own that can stay outside.`
+    : life.favorite?.title ? `I keep coming back to ${life.favorite.title}. I’d like to leave a trace of it somewhere.`
+    : 'I want something of my own hanging where I pass it on the way out.';
+  return {kind,target,title:ideas[kind][0],reason,color:landmarks[target].color,origin:'wishbook-first'};
+}
+
 export function wishOptions(life, slot, roll, crafts) {
   const list=life.wishlist;
   const active=list?.active;
@@ -25,27 +36,27 @@ export function wishOptions(life, slot, roll, crafts) {
   if (!list || slot-(list.lastNote ?? -Infinity)<9) return options;
   const visible = crafts.map(([plan])=>plan.craft).filter(craft=>!craft.edit && craft.stage!==2 && craft.stage!==3);
   const used = new Set([active,...list.sketches,...list.archive].filter(Boolean).map(item=>item.craft.origin));
-  const idea=visible.find(craft=>!used.has(craft.origin));
-  if (idea && list.sketches.length<4) add('wishDesk','home','Jotting down an idea for the ward','I can put this down without deciding anything today.',
-    {kind:'sketch',craft:idea},active ? 1.2 : 3);
+  const idea=visible.find(craft=>!used.has(craft.origin)) ?? firstWish(life,list,slot,roll);
+  if (idea && list.sketches.length<4) add('wishDesk','home','Writing a wish in the Wishbook','One sketch and one useful finding. If Euan approves it, the reward is getting to put it in the ward.',
+    {kind:'sketch',craft:idea},active ? 1.2 : 6.2);
   if (!active && list.sketches.length) add('wishDesk','home','Picking up an old sketch','That one’s been sitting here a while.',
     {kind:'open',id:list.sketches[Math.floor(roll(slot,714)*list.sketches.length)].id},2.8);
   if (active?.status==='exploring' && slot-active.touched>=6) {
     if (slot-active.touched>=36) add('wishDesk','home','Putting a wish aside','I can come back to it if it still matters.',
       {kind:'park'},1.55);
     const [,topic,question]=ideas[active.craft.kind];
-    add('study','relay','Looking into a wish',active.question,{kind:'read'},
+    add('study','relay','Researching a Wishbook idea',active.question,{kind:'read'},
       ['Sad','Uneasy'].includes(life.mood.kind) ? 2 : 4.8,{learn:true,wishPick:{title:topic,label:topic,area:'places',kind:'followup',
         question,reason:active.question}});
     if (life.cafeChat) add('cafeChat','relay','Talking through a wish',active.question,{kind:'ask'},1.6);
-    add('wishInspect',active.craft.target,'Looking at the proposed spot',active.question,
-      {kind:'inspect'},2.3);
+    add('wishInspect',active.craft.target,'Checking the site for his Wishbook idea',active.question,
+      {kind:'inspect'},3.5);
   }
   if (active?.status==='ready' && slot-active.touched>=72) add('wishDesk','home','Putting an old proposal aside',
     'I’ve sat with it long enough. I can pick it back up if it still matters.',{kind:'park'},1);
   if (active?.status==='accepted' && !fulfilled(life,active.craft)) {
     const craft={...active.craft,wishId:active.id};
-    add('craftWard',craft.target,'Starting '+active.title.toLowerCase(),active.change,{kind:'build'},3.7,{craft});
+    add('craftWard',craft.target,'Starting '+active.title.toLowerCase(),active.change,{kind:'build'},5.2,{craft});
   }
   return options;
 }
@@ -60,7 +71,7 @@ export function updateWish(life, plan, slot, lesson, roll, cafeExchange) {
   let noteThought=null;
   if (atDesk && list.noteReadAt==null) {
     list.noteReadAt=slot;
-    noteThought='Euan left a note in the cover. I can leave him a rough sketch and tell him what I found out, if I have an idea I want help with.';
+    noteThought='Euan says I can sketch something I want, find one thing that makes the plan better, then ask him to approve it. The reward is seeing it go up in the ward.';
   }
   const active=list.active;
   const step=plan.free?.wish;

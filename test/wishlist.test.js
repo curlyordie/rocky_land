@@ -67,3 +67,14 @@ test('Rocky can notice the cover note in an already discovered notebook without 
   assert.equal(life.wishlist.active,null);
   assert.equal(updateWish(life,{location:'home',action:'diary'},102,null,roll),null);
 });
+
+test('Rocky can sketch a wish after reading the note even without a matching research project',()=>{
+  const life={mood:{kind:'Settled'}};
+  updateWish(life,{location:'home',action:'diary'},100,null,roll);
+  assert.deepEqual(wishOptions(life,100,roll,[]),[]);
+  const [[suggestion]]=wishOptions(life,105,roll,[]);
+  assert.equal(suggestion.wish.kind,'sketch');
+  assert.match(suggestion.thought,/reward/);
+  updateWish(life,{free:suggestion},105,null,roll);
+  assert.equal(life.wishlist.active.status,'exploring');
+});

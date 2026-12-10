@@ -1,6 +1,6 @@
 export const wishbookNote = [
-  'Rocky — if there’s something you’d like to add to the ward, leave me a sketch here. It can be rough.',
-  'If the idea sticks, look into whatever you’re curious about. Tell me what you found and whether it changed your plan. I’ll read it, and if we can make it work, I’ll help you add it.',
-  'You can leave an idea here as long as you like.',
+  'Rocky — sketch one thing you actually want in the ward.',
+  'Then bring me one useful finding. Read up on it, ask someone, or go and check the spot. Tell me what you’d change after that.',
+  'If I approve it, we’ll put it in the ward. That’s the reward. You can leave an idea here until you feel like coming back to it.',
   '— Euan'
 ];

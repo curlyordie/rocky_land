@@ -90,7 +90,7 @@ function projectProgress({ resident, city, age, liveDrawing, location, workshop=
         reason:project.why ?? saved?.note,inspiration:topic,url:project.url ?? saved?.source,destination:'Studio · Workshop'});
     } else if (action==='craftWard') items.push({
       title:pursuit?.title ?? experience.activity ?? 'Ward work', kind:'Ward work', reason:pursuit?.reason,url:pursuit?.url,
-      destination:placeOf(wardTarget ?? location)?.name ?? experience.place
+      destination:experience.site && placeOf(location) ? 'Near '+placeOf(location).name : placeOf(wardTarget ?? location)?.name ?? experience.place
     });
     else if (action==='garden' && gardenWork) items.push({
       ...gardenWork,kind:'Garden work',destination:'Lakeside Garden'

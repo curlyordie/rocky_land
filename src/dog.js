@@ -345,6 +345,9 @@ export function createDog(art, reduced, { onReaction } = {}) {
         wagSize = .03;
       }
       if (action.time >= action.length) stop();
+    } else if (ownActivity==='dig' && !moving) {
+      target={...target,headX:.58,tilt:.16,lift:still ? 0 : Math.abs(Math.sin(elapsed*13))*.052};
+      wagSize=.43;
     } else if (ownActivity==='fetch') {
       target={...target,headX:moving ? .08 : .16,ears:.15};
       wagSize=.55;
@@ -383,7 +386,7 @@ export function createDog(art, reduced, { onReaction } = {}) {
     dog.head.rotation.y = pose.headY;
     for (const [i, leg] of dog.legs.entries()) {
       const front = i < 2;
-      const swing = gait * (i % 2 === (front ? 0 : 1) ? 1 : -1) * .6;
+      const swing = front && ownActivity==='dig' && !moving && !still ? Math.sin(elapsed*13+i*Math.PI)*.75 : gait * (i % 2 === (front ? 0 : 1) ? 1 : -1) * .6;
       leg.rotation.x = swing + (front ? -pose.sprawl * 1.25 : pose.fold * 1.1 * (1 - pose.sprawl) + pose.sprawl * 1.35);
       leg.rotation.z = (i % 2 ? 1 : -1) * pose.sprawl * .25;
     }
