@@ -52,7 +52,6 @@ function Lesson({ item, now = false }) {
     {item.reaction && item.kind !== 'skim' && <p className="learn-reaction">{item.reaction}</p>}
     <footer>
       {item.parent && <span><GitBranch size={11}/> from {item.parent}</span>}
-      {Number.isFinite(item.confidence) && <span className="learn-sure" title="How sure he is">{Math.round(item.confidence * 100)}% sure</span>}
       {item.url && <a href={item.url} target="_blank" rel="noopener noreferrer">{item.source?.split(' · ')[0] ?? 'Source'} <ArrowUpRight size={11}/></a>}
     </footer>
   </article>;
@@ -73,50 +72,63 @@ function ArtefactLesson({ item }) {
   </article>;
 }
 
-export function LearningView({ artefacts=[] }) {
+export function LearningView({ artefacts=[], life, onDetails }) {
   const { data, error } = useLearning();
   const [subject,setSubject]=useState('all');
+  const [limit,setLimit]=useState(5);
   if (!data && !artefacts.length) return <p className="phone-empty">{error ? 'His notebook is out of reach right now.' : 'Opening his notebook…'}</p>;
   const {now,recent=[],topics=[],faded=[],questions=[],growth=[],stats={}}=data ?? {};
   const groups=new Map();
-  for(const item of recent) groups.set(item.area ?? 'other',item.areaLabel ?? 'Other');
-  for(const item of artefacts) if(!groups.has(item.area)) groups.set(item.area,artefactSubjects[item.area]);
-  const tabs=[['all','All subjects'],...[...groups].sort((a,b)=>a[1].localeCompare(b[1]))];
-  const selected=tabs.some(([id])=>id===subject) ? subject : 'all';
-  const shown=recent.filter(item=>selected==='all' || (item.area ?? 'other')===selected);
-  const current=shown.find(item=>item.id===now?.id);
-  const past=shown.filter(item=>item.id!==current?.id);
-  if (!recent.length && !artefacts.length) return <p className="phone-empty">There are no saved learning notes yet.</p>;
+  for (const item of recent) groups.set(item.area ?? 'other',item.areaLabel ?? 'Other');
+  for (const item of artefacts) {
+    const area=item.area ?? 'other';
+    if (!groups.has(area)) groups.set(area,artefactSubjects[area] ?? 'Other');
+  }
+  const subjects=[...groups].sort((a,b)=>a[1].localeCompare(b[1]));
+  const selected=groups.has(subject) ? subject : 'all';
+  const matches=item=>selected==='all' || (item.area ?? 'other')===selected;
+  const notes=recent.filter(matches);
+  const current=notes.find(item=>item.id===now?.id) ?? notes[0];
+  const past=notes.filter(item=>item.id!==current?.id);
+  const finds=artefacts.filter(matches).reverse();
+  const changes=growth.filter(item=>['interest','hobby','trait','faded'].includes(item.kind)).slice(0,3);
+  const turningPoint=life?.turningPoints?.[0];
+  const applied=life?.pursuits?.find(item=>item.result);
   return <div className="phone-page learning-page">
-    <div className="learn-subjects" role="tablist" aria-label="Subjects" onKeyDown={event=>{
-      const step=event.key==='ArrowRight' ? 1 : event.key==='ArrowLeft' ? -1 : 0;
-      if (!step && !['Home','End'].includes(event.key)) return;
-      event.preventDefault();
-      const index=tabs.findIndex(([id])=>id===selected);
-      const next=event.key==='Home' ? 0 : event.key==='End' ? tabs.length-1 : (index+step+tabs.length)%tabs.length;
-      setSubject(tabs[next][0]);
-      event.currentTarget.querySelectorAll('button')[next]?.focus();
-    }}>
-      {tabs.map(([id,label])=><button key={id} type="button" id={'learn-tab-'+id} role="tab"
-        aria-controls="learn-subject-results" aria-selected={selected===id} tabIndex={selected===id ? 0 : -1}
-        onClick={()=>setSubject(id)}>{label}</button>)}
-    </div>
-    <div id="learn-subject-results" role="tabpanel" aria-labelledby={'learn-tab-'+selected} className="learn-list">
-      {current && <Lesson item={current} now/>}
-      {artefacts.filter(item=>selected==='all' || selected===item.area).slice().reverse().map(item=><ArtefactLesson key={item.id} item={item}/>)}
-      {past.map(item=><Lesson key={item.id} item={item}/>)}
-    </div>
-    <details className="learn-overview">
-      <summary>Topics, open questions and progress</summary>
-      {stats.lessons > 0 && <p className="learn-stats">{stats.today} lesson{stats.today === 1 ? '' : 's'} today · {stats.topics} topics</p>}
-
-    {growth.length > 0 && <section aria-label="How learning changed him">
-      <h3 className="learn-h">How it’s changing him</h3>
-      <ul className="learn-growth">{growth.slice(0, 6).map(item => {
-        const Icon = growthIcons[item.kind] ?? TrendingUp;
-        return <li key={item.at + item.text} className={item.kind}><Icon size={13}/><span>{item.text}</span><time>{ago(item.at)}</time></li>;
-      })}</ul>
+    {subjects.length>0 && <label className="learn-subject-control">Subject
+      <select value={selected} onChange={event=>{setSubject(event.target.value);setLimit(5);}}>
+        <option value="all">All subjects</option>
+        {subjects.map(([id,label])=><option key={id} value={id}>{label}</option>)}
+      </select>
+    </label>}
+    {current && <Lesson item={current} now={current.id===now?.id}/>}
+    <section className="thought-card soft" aria-label="Personality changes">
+      <h3>How learning has changed him</h3>
+      {turningPoint?.text && <p><strong>Changed his mind</strong> · {turningPoint.text}</p>}
+      {applied && <p><strong>Put it into practice</strong> · {applied.result}</p>}
+      {changes.length>0 && <ul className="learn-growth">{changes.map(item=>{
+        const Icon=growthIcons[item.kind] ?? TrendingUp;
+        return <li key={item.at+item.text} className={item.kind}><Icon size={13}/><span>{item.text}</span><time>{ago(item.at)}</time></li>;
+      })}</ul>}
+      {!turningPoint?.text && !applied && changes.length===0 && <p>No personality changes from learning have been recorded yet.</p>}
+    </section>
+    {past.length>0 && <section className="learn-list" aria-label="Earlier research">
+      <h3 className="learn-h">Earlier research</h3>
+      {past.slice(0,limit).map(item=><Lesson key={item.id} item={item}/>)}
+      {past.length>limit && <button type="button" className="phone-text-link" onClick={()=>setLimit(limit+5)}>Show more research</button>}
     </section>}
+    {finds.length>0 && <details className="learn-overview">
+      <summary>Artefacts from Ricky</summary>
+      <div className="learn-list">{finds.map(item=><ArtefactLesson key={item.id} item={item}/>)}</div>
+    </details>}
+    {!current && !finds.length && <p className="phone-empty">There are no saved learning notes yet.</p>}
+    <details className="learn-overview">
+      <summary>Topics, interests and open questions</summary>
+      {onDetails && <div className="phone-extra-links">
+        <button type="button" className="phone-text-link" onClick={()=>onDetails('interests')}>Interests</button>
+        <button type="button" className="phone-text-link" onClick={()=>onDetails('hobbies')}>Hobbies</button>
+      </div>}
+      {stats.lessons>0 && <p className="learn-stats">{stats.today} today · {stats.topics} topics</p>}
 
     {(topics.length > 0 || faded.length > 0) && <section aria-label="What he knows">
       <h3 className="learn-h">What he knows</h3>

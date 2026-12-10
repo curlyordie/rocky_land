@@ -5,8 +5,8 @@ import { celebrations } from './seasons.js';
 import { wishbookNote } from './wishbook-note.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUpRight, BatteryMedium, Bone, BookOpen, Brain, Building2, ChevronLeft, Droplet, Frown, Heart, Lightbulb, Meh, MessageSquare, MessagesSquare,
-  GraduationCap, Moon, PawPrint, Palette, Smile, Sparkles, Hammer, Utensils, X, Zap
+  ArrowUpRight, BatteryMedium, Bone, ChevronLeft, ChevronRight, Droplet, Frown, Heart, Lightbulb, Meh, MessageSquare, MessagesSquare,
+  GraduationCap, Moon, Smile, Sparkles, Hammer, Utensils, X, Zap
 } from 'lucide-react';
 import { InterestsView } from './interests-view.jsx';
 import { StudioView } from './studio-view.jsx';
@@ -21,27 +21,18 @@ import rockyPortrait from './assets/rocky-portrait.webp';
 
 // The phone is only ever a window onto Rocky's life. Nothing on it can tell him or Ricky what to do.
 export const apps = [
-  { id: 'mood', label: 'Mood', icon: Smile, tint: '#ff9a72' },
-  { id: 'thoughts', label: 'Thoughts', icon: Lightbulb, tint: '#f4d27a' },
-  { id: 'learning', label: 'Learning', icon: GraduationCap, tint: '#ffd08a' },
-  { id: 'interests', label: 'Interests', icon: Brain, tint: '#b6a0ff' },
-  { id: 'hobbies', label: 'Hobbies', icon: Sparkles, tint: '#7fe0c4' },
-  { id: 'ricky', label: 'Ricky', icon: PawPrint, tint: '#e0ab79' },
-  { id: 'talk', label: 'Talk', icon: MessageSquare, tint: '#80d9f2' },
-  { id: 'in-progress', label: 'In Progress', icon: Hammer, tint: '#ffbf85' },
-  { id: 'studio', label: 'Studio', icon: Palette, tint: '#ff9bd2' },
-  { id: 'city', label: 'City', icon: Building2, tint: '#9ec3ff' },
-  { id: 'journal', label: 'Journal', icon: BookOpen, tint: '#c8e48a' },
-  { id: 'wishlist', label: 'Wishlist', icon: Heart, tint: '#f4b8a6' },
-  { id: 'after-hours', label: 'After Hours', icon: MessagesSquare, tint: '#a5edd3' }
+  { id:'learning', label:'Learning', icon:GraduationCap, tint:'#ffd08a', detail:'Research, takeaways and how he’s changed' },
+  { id:'in-progress', label:'What’s Next', icon:Hammer, tint:'#ffbf85', detail:'Ideas, current work and where to see it' },
+  { id:'wishlist', label:'Wishlist', icon:Heart, tint:'#f4b8a6', detail:'Things Rocky wants to add' },
+  { id:'after-hours', label:'After Hours', icon:MessagesSquare, tint:'#a5edd3', detail:'His chats at Relay Net Café' }
 ];
-const titles = { 'in-progress': 'In Progress', mood: 'Mood', thoughts: 'Thoughts', learning: 'Learning', interests: 'Interests', hobbies: 'Hobbies', ricky: pet.name, talk: 'Talk', studio: 'Studio', city: 'City', journal: 'Journal', 'after-hours': 'After Hours', wishlist: 'Wishlist' };
+const titles = { 'in-progress': 'What’s Next', mood: 'Mood', thoughts: 'Thoughts', learning: 'Learning', interests: 'Interests', hobbies: 'Hobbies', ricky: pet.name, talk: 'Talk', studio: 'Studio', city: 'City', journal: 'Journal', 'after-hours': 'After Hours', wishlist: 'Wishlist' };
 // Old page addresses still open the right page of the phone.
 export const pageFromPath = pathname => {
   const key = pathname.replace(/\/$/, '').slice(1);
   if (Object.hasOwn(titles,key)) return key;
-  if (['activity', 'diary', 'research', 'gallery'].includes(key)) return 'journal';
-  return null;
+  const aliases={activity:'in-progress',diary:'journal',research:'learning',gallery:'studio'};
+  return Object.hasOwn(aliases,key) ? aliases[key] : null;
 };
 
 const moodIcons = { Happy: Smile, Proud: Smile, Motivated: Zap, Curious: Lightbulb, Sad: Frown, Uneasy: Meh, Settled: Smile, Exhausted: BatteryMedium, Tired: BatteryMedium, Thirsty: Droplet, Hungry: Utensils, Lonely: Heart, Asleep: Moon };
@@ -205,7 +196,7 @@ function WishReview({ wish }) {
 }
 const wishStatuses={exploring:'Thinking it through',ready:'Ready for your decision',accepted:'Approved',building:'Building',added:'Added to the ward',declined:'Declined',parked:'Set aside'};
 function WishlistPage({ list }) {
-  if (!list) return <p className="phone-empty">Nothing to show yet.</p>;
+  if (!list) return <p className="phone-empty">Rocky hasn’t found the Wishbook at home yet.</p>;
   const wish=list.active;
   return <div className="phone-page thoughts-page">
     <details className="thought-card soft" open={!wish}>
@@ -236,7 +227,7 @@ function WishlistPage({ list }) {
 }
 
 function CafeChatsPage({ room }) {
-  if (!room) return <p className="phone-empty">Nothing to show yet.</p>;
+  if (!room) return <p className="phone-empty">Rocky hasn’t found After Hours at Relay Net Café yet.</p>;
   const exchanges=room.exchanges ?? [];
   const print=mothPrint(currentWardSlot());
   return <div className="phone-page ricky-page">
@@ -322,9 +313,19 @@ function ProjectDetails({ project,onVisit }) {
   </>;
 }
 
-function InProgressPage({ report,onVisit }) {
+function InProgressPage({ report,onVisit,state,recent,recap,returning,open }) {
   const { now, creation, walking, finished, projects=[] }=report ?? {};
+  const idea=state?.life?.idea;
+  const wish=state?.life?.wishlist?.active;
+  const plan=projects.find(item=>item.kind==='Planned');
   return <div className="phone-page thoughts-page">
+    <section className="thought-card" aria-label="Plans and ideas">
+      <span className="thought-where">What he’s thinking of doing</span>
+      {idea?.title ? <><h3>{idea.title}</h3>{idea.design && <p>{idea.design}</p>}</>
+        : plan ? <><h3>{plan.title}</h3><ProjectDetails project={plan} onVisit={onVisit}/></>
+        : <p>{state?.want ?? 'He hasn’t settled on anything yet.'}</p>}
+      {wish && <button type="button" className="phone-text-link" onClick={()=>open('wishlist')}>{wish.title} · {wishStatuses[wish.status]} <ChevronRight size={13}/></button>}
+    </section>
     <section className="thought-card" aria-label="Rocky right now" aria-live="polite">
       <span className="thought-where">Right now</span>
       <h3>{now?.label ?? 'Waiting for the next world update'}</h3>
@@ -337,39 +338,49 @@ function InProgressPage({ report,onVisit }) {
         {now?.source && <a href={now.source} target="_blank" rel="noopener noreferrer">{now.sourceName ?? 'Source'} <ArrowUpRight size={12}/></a>}
       </>}
     </section>
-    {projects.map(project => <article className="thought-card soft" key={project.kind+project.title}>
+    {recent && recent.title!==creation?.title && <article className="thought-card soft">
+      <span className="thought-where">Last thing he made</span>
+      <h3>{recent.title}</h3>{recent.place && <p>{recent.place}</p>}
+      <ProjectVisit visit={recent.visit} onVisit={onVisit}/>
+    </article>}
+    {projects.filter(project=>idea?.title || project!==plan).map(project => <article className="thought-card soft" key={project.kind+project.title}>
       <span className="thought-where">{project.kind}</span>
       <h3>{project.title}</h3>
       <ProjectDetails project={project} onVisit={onVisit}/>
     </article>)}
+    <details className="thought-card soft phone-more">
+      <summary>More from the ward</summary>
+      {recap.length>0 && <div>
+        <span className="thought-where">{returning ? 'Since you last visited' : 'Around the ward'}</span>
+        {recap.map(item=><p key={item.at+item.text}>{item.text}</p>)}
+      </div>}
+      <div className="phone-extra-links">
+        {[['studio','Studio'],['city','City and builds'],['ricky','Ricky’s finds and chats'],['journal','Journal'],['thoughts','Rocky’s thoughts'],['mood','Mood and needs']].map(([id,label])=>
+          <button key={id} type="button" className="phone-text-link" onClick={()=>open(id)}>{label} <ChevronRight size={13}/></button>)}
+      </div>
+    </details>
   </div>;
 }
 
-function Home({ state, rockyNow, rickyNow, open, recap, returning, creation, recent, onVisit }) {
+function Home({ state, rockyNow, open }) {
   return <div className="phone-home">
-    <section className="home-widget" aria-label="Right now">
-      <div className="home-row"><StatusBubble status={rockyNow} who="rocky"/><div><b>{rocky.name}</b><span>{rockyNow?.label ?? 'Getting started'}</span></div></div>
-      <div className="home-row"><StatusBubble status={rickyNow} who="ricky"/><div><b>{pet.name}</b><span>{rickyNow?.label ?? 'Getting started'}</span></div></div>
-      <p>{feeling(state)}</p>
-      {creation && <button type="button" className="hud-button hud-text" onClick={()=>open('in-progress')}>{creation.title} <ArrowUpRight size={13}/></button>}
-    </section>
-    {recent && <section className="thought-card soft">
-      <span className="thought-where">Last thing he made</span>
-      <h3>{recent.title}</h3>{recent.place && <p>{recent.place}</p>}
-      <ProjectVisit visit={recent.visit} onVisit={onVisit}/>
+    {rockyNow && <section className="home-widget phone-at-home" aria-label="Right now">
+      <StatusBubble status={rockyNow} who="rocky"/>
+      <div><span>Right now</span><strong>{rockyNow.label}</strong></div>
     </section>}
-    {recap.length>0 && <section className="thought-card soft">
-      <span className="thought-where">{returning ? 'Since you last visited' : 'Around the ward'}</span>
-      {recap.map(item=><p key={item.at+item.text}>{item.text}</p>)}
-    </section>}
-    <ul className="app-grid">{apps.filter(app=>(app.id!=='after-hours' || state?.life?.cafeChat) &&
-      (app.id!=='wishlist' || state?.life?.wishlist)).map(({ id, label, icon: Icon, tint }) => <li key={id}>
-      <button type="button" onClick={() => open(id)} style={{ '--tint': tint }}><span><Icon size={26} strokeWidth={2}/></span>{label}</button>
-    </li>)}</ul>
+    <ul className="phone-sections">{apps.map(({ id,label,icon:Icon,tint,detail })=>{
+      const hint=id==='after-hours' && !state?.life?.cafeChat ? 'Rocky hasn’t discovered it yet'
+        : id==='wishlist' && state?.life?.wishlist?.active?.status==='ready' ? 'A wish is ready for your decision' : detail;
+      return <li key={id}><button type="button" onClick={()=>open(id)} style={{'--tint':tint}}>
+        <span className="phone-section-icon"><Icon size={20}/></span>
+        <span><strong>{label}</strong><small>{hint}</small></span><ChevronRight size={15}/>
+      </button></li>;
+    })}</ul>
+    <button type="button" className="phone-text-link phone-talk-link" onClick={()=>open('talk')}><MessageSquare size={15}/> Talk to Rocky</button>
   </div>;
 }
 
-// The phone: a popup over the game. page is null when closed, 'home' for the app grid, otherwise an app id.
+// The phone: a popup over the game. page is null when closed, 'home' for the section list, otherwise an app id.
 export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rickyNow, activity, reading, thought, progress, recent, onVisit, visitError }) {
   const ref = useRef(null);
   const state = snapshot?.resident;
@@ -393,7 +404,7 @@ export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rick
     document.addEventListener('visibilitychange',save);
     return ()=>document.removeEventListener('visibilitychange',save);
   },[latestSlot]);
-  const recap=page==='home' ? wardRecap({snapshot,slot:latestSlot,since:previousVisit ?? latestSlot-144,
+  const recap=page==='in-progress' ? wardRecap({snapshot,slot:latestSlot,since:previousVisit ?? latestSlot-144,
     featured:venueResources({theme:'gallery'},latestSlot).featured}) : [];
   const [time, setTime] = useState(() => new Date());
   const isOpen = page !== null;
@@ -417,19 +428,20 @@ export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rick
     switch (page) {
       case 'mood': return <MoodPage state={state} rockyNow={rockyNow} rickyNow={rickyNow} activity={activity}/>;
       case 'thoughts': return <ThoughtsPage state={state} reading={reading} thought={thought}/>;
-      case 'learning': return <LearningView artefacts={state?.life?.artefacts}/>;
+      case 'learning': return <LearningView artefacts={state?.life?.artefacts} life={state?.life} onDetails={setPage}/>;
       case 'interests': return <InterestsView section="interests" habits={state?.life?.habits}/>;
       case 'hobbies': return <InterestsView section="hobbies" habits={state?.life?.habits}/>;
       case 'wishlist': return <WishlistPage list={state?.life?.wishlist}/>;
       case 'after-hours': return <CafeChatsPage room={state?.life?.cafeChat}/>;
       case 'ricky': return <RickyPage chats={snapshot?.rickyChats} fallback={state?.life?.exchange} dog={state?.life?.dog} status={rickyNow} threads={state?.life?.companionThreads}/>;
-      case 'in-progress': return <InProgressPage report={progress} onVisit={onVisit}/>;
+      case 'in-progress': return <InProgressPage report={progress} onVisit={onVisit} state={state} recent={recent} recap={recap}
+        returning={previousVisit!=null} open={setPage}/>;
       case 'studio': return <StudioView projects={snapshot?.workshop} onVisit={onVisit}/>;
       case 'city': return <CityPlanView fieldBuilds={state?.life?.fieldBuilds} onVisit={onVisit}/>;
       case 'journal': return <JournalView snapshot={snapshot} status={status}/>;
       default: return null;
     }
-  }, [page, state, snapshot, status, rockyNow, rickyNow, activity, reading, thought, progress, onVisit]);
+  }, [page, state, snapshot, status, rockyNow, rickyNow, activity, reading, thought, progress, onVisit, recent, recap, previousVisit, setPage]);
 
   return <dialog ref={ref} className="phone-dialog" aria-label="Rocky’s phone"
     onCancel={event => { event.preventDefault(); onClose(); }}
@@ -445,7 +457,7 @@ export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rick
       </header>
       <div className="phone-body">
         {visitError && <p className="phone-empty" role="status">{visitError}</p>}
-        {page === 'home' && <Home state={state} rockyNow={rockyNow} rickyNow={rickyNow} open={setPage} recap={recap} returning={previousVisit!=null} creation={progress?.creation} recent={recent} onVisit={onVisit}/>}
+        {page === 'home' && <Home state={state} rockyNow={rockyNow} open={setPage}/>}
         {body}
         {talked && <div className="talk-page" hidden={page !== 'talk'}><RockyChat open={isOpen && page === 'talk'} embedded onClose={onClose}/></div>}
       </div>

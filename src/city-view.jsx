@@ -392,10 +392,10 @@ export function CityView({ snapshot, status, initialPage=null }) {
 
   const live=activityOpen || phonePage==='in-progress' ? currentActivity({resident:residentState,age,
     place:place?.name,reading,liveDrawing,dog:dogNow,walking,bedtime,rowing}) : null;
-  const progress=activityOpen || phonePage==='in-progress' || phonePage==='home' ? inProgressReport({resident:residentState,city:snapshot?.city,age,
+  const progress=activityOpen || phonePage==='in-progress' ? inProgressReport({resident:residentState,city:snapshot?.city,age,
     liveDrawing,location,walking,workshop:snapshot?.workshop},live) : null;
   const collection=room ? venueResources(placeOf(room),Math.floor(now/600000)) : null;
-  const overview=activityOpen || phonePage==='home' ? rockyOverview({snapshot,live,progress,drawings}) : null;
+  const overview=activityOpen || phonePage==='in-progress' ? rockyOverview({snapshot,live,progress,drawings}) : null;
   const venueVisit=snapshot?.resident?.life?.venueVisits?.find(item=>item.location===room);
   return <section className={`game-view${room ? ' game-interior' : ''}`} aria-label="Playable city">
     <div className="city-surface" ref={surface} role="region" tabIndex={0} aria-label="First-person city. Move with WASD, drag or use the left and right arrows to look, and interact with E."/>

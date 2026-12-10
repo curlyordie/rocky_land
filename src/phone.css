@@ -84,20 +84,8 @@
 
 /* Home screen */
 .home-widget { padding:14px; border-radius:20px; background:#ffffff12; border:1px solid #ffffff1a; display:grid; gap:9px; margin-bottom:22px }
-.home-row { display:flex; align-items:center; gap:11px }
-.home-row .status-bubble { animation:none; flex:none; width:34px; height:34px }
-.home-row .status-bubble::after { display:none }
-.home-row b { display:block; font-size:13px; color:#fff0e9 }
-.home-row span { font-size:12.5px; color:#d6c9e0 }
-.home-widget>p { font-size:13px; line-height:1.45; color:#e8dcef; padding-top:8px; border-top:1px solid #ffffff18 }
-/* Five apps a row, so ten apps make two even rows on desktop and at 390px. */
-.app-grid { list-style:none; margin:0; padding:0 2px; display:grid; grid-template-columns:repeat(5,1fr); gap:18px 4px }
-.app-grid button { overflow-wrap:anywhere }
-.app-grid button { display:grid; justify-items:center; gap:7px; width:100%; padding:0; border:0; background:none; font-size:12px; font-weight:600; color:#efe4f4 }
-.app-grid button span { display:grid; place-items:center; width:54px; height:54px; border-radius:17px; background:linear-gradient(150deg,color-mix(in srgb,var(--tint),white 22%),var(--tint)); color:#2a1d33; box-shadow:0 7px 16px #0a061855,inset 0 1px 0 #ffffff66; transition:transform .12s }
-.app-grid button:hover span { transform:translateY(-2px) }
-.app-grid button:active span { transform:scale(.94) }
-.app-grid button svg { width:24px; height:24px }
+.phone-at-home .status-bubble { animation:none; width:34px; height:34px }
+.phone-at-home .status-bubble::after { display:none }
 
 /* Pages */
 .phone-page { display:grid; gap:12px }
@@ -177,14 +165,6 @@
   .phone { border-width:6px; border-radius:36px }
   .phone-status { padding-inline:20px }
 }
-@media (max-height:620px) {
-  .app-grid { gap:12px 6px }
-  .app-grid button span { width:46px; height:46px }
-}
-@media (max-width:360px) {
-  .app-grid button { font-size:10.5px }
-  .app-grid button span { width:46px; height:46px }
-}
 
 .cafe-chat-lines { display:grid; gap:8px; margin-top:10px }
 
@@ -226,3 +206,17 @@
 
 .project-visit { display:inline-flex; gap:6px; align-items:center; justify-self:start; width:fit-content; margin-top:4px; padding:6px 10px; border:1px solid #9be6ef55; border-radius:9px; background:#142f3b; color:#c2f2f6; font:inherit; font-size:12px; cursor:pointer }
 .project-visit:hover { background:#204657 }
+
+.phone-at-home { grid-template-columns:auto 1fr; align-items:center; margin-bottom:12px }
+.phone-at-home > div { display:grid; gap:3px }
+.phone-at-home > div > span { font:500 10px var(--mono); color:#e3c6e6; text-transform:uppercase }
+.phone-sections { list-style:none; display:grid; gap:8px; margin:0; padding:0 }
+.phone-sections button { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:12px; width:100%; padding:9px; color:#fff3ec; text-align:left; background:#ffffff0e; border:1px solid #ffffff18; border-radius:15px }
+.phone-sections button:hover { background:#ffffff19 }
+.phone-sections strong,.phone-sections small { display:block }
+.phone-sections small { color:#ded1e5; margin-top:3px; font-size:12px }
+.phone-section-icon { display:grid; place-items:center; width:38px; height:38px; color:#2a1d33; background:var(--tint); border-radius:11px }
+.phone-text-link { display:inline-flex; align-items:center; gap:6px; justify-self:start; min-height:32px; padding:3px 0; background:none; border:0; color:var(--cyan); text-align:left; font:inherit; cursor:pointer }
+.phone-talk-link { margin:10px 0 0 4px; min-height:40px }
+.phone-extra-links { display:grid; gap:3px; margin-top:8px }
+.phone-more summary { cursor:pointer }
