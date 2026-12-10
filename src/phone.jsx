@@ -1,3 +1,5 @@
+import { currentWardSlot, mothPrint, wardRecap } from './ward-life.js';
+import { venueResources } from './venue-resources.js';
 import { celebrations } from './seasons.js';
 import { wishbookNote } from './wishbook-note.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -233,11 +235,17 @@ function WishlistPage({ list }) {
 function CafeChatsPage({ room }) {
   if (!room) return <p className="phone-empty">Nothing to show yet.</p>;
   const exchanges=room.exchanges ?? [];
+  const print=mothPrint(currentWardSlot());
   return <div className="phone-page ricky-page">
     <section className="thought-card soft">
       <span className="thought-where">Relay Net Café</span>
       <p>{exchanges.length ? 'Rocky’s conversations at the café.' : 'Rocky found the room. His first conversation will appear here.'}</p>
     </section>
+    <article className="thought-card">
+      <span className="thought-where">Moth’s print on the noticeboard</span>
+      <div className={'moth-proof proof-'+print.index} aria-hidden="true"><i/><i/><i/></div>
+      <h3>{print.title}</h3><p>{print.detail}</p>
+    </article>
     {exchanges.map((chat,index) => <details key={chat.slot} className="duo-chat" open={index===0}>
       <summary>{chat.handle} · {agoText(new Date(chat.slot * 600000).toISOString())}</summary>
       <div className="cafe-chat-lines">
@@ -326,13 +334,17 @@ function InProgressPage({ report }) {
   </div>;
 }
 
-function Home({ state, rockyNow, rickyNow, open, activity }) {
+function Home({ state, rockyNow, rickyNow, open, recap, returning }) {
   return <div className="phone-home">
     <section className="home-widget" aria-label="Right now">
       <div className="home-row"><StatusBubble status={rockyNow} who="rocky"/><div><b>{rocky.name}</b><span>{rockyNow?.label ?? 'Getting started'}</span></div></div>
       <div className="home-row"><StatusBubble status={rickyNow} who="ricky"/><div><b>{pet.name}</b><span>{rickyNow?.label ?? 'Getting started'}</span></div></div>
       <p>{feeling(state)}</p>
     </section>
+    {recap.length>0 && <section className="thought-card soft">
+      <span className="thought-where">{returning ? 'Since you last visited' : 'Around the ward'}</span>
+      {recap.map(item=><p key={item.at+item.text}>{item.text}</p>)}
+    </section>}
     <ul className="app-grid">{apps.filter(app=>(app.id!=='after-hours' || state?.life?.cafeChat) &&
       (app.id!=='wishlist' || state?.life?.wishlist)).map(({ id, label, icon: Icon, tint }) => <li key={id}>
       <button type="button" onClick={() => open(id)} style={{ '--tint': tint }}><span><Icon size={26} strokeWidth={2}/></span>{label}</button>
@@ -345,6 +357,27 @@ export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rick
   const ref = useRef(null);
   const state = snapshot?.resident;
   const [talked, setTalked] = useState(false);
+  const [previousVisit]=useState(()=>{
+    try {
+      const saved=localStorage.getItem('rocky:ward:last-visit');
+      return saved==null ? null : Number(saved);
+    } catch { return null; }
+  });
+  const latestSlot=snapshot?.world?.slot;
+  useEffect(()=>{
+    if (!Number.isFinite(latestSlot)) return;
+    function save() {
+      try {
+        const last=Number(localStorage.getItem('rocky:ward:last-visit')) || 0;
+        if (latestSlot>last) localStorage.setItem('rocky:ward:last-visit',String(latestSlot));
+      } catch { /* Works as a recent history when storage is unavailable. */ }
+    }
+    if(document.visibilityState==='visible') save();
+    document.addEventListener('visibilitychange',save);
+    return ()=>document.removeEventListener('visibilitychange',save);
+  },[latestSlot]);
+  const recap=page==='home' ? wardRecap({snapshot,slot:latestSlot,since:previousVisit ?? latestSlot-144,
+    featured:venueResources({theme:'gallery'},latestSlot).featured}) : [];
   const [time, setTime] = useState(() => new Date());
   const isOpen = page !== null;
   useEffect(() => {
@@ -394,7 +427,7 @@ export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rick
         <button type="button" className="phone-close" onClick={onClose} aria-label="Close phone"><X size={18}/></button>
       </header>
       <div className="phone-body">
-        {page === 'home' && <Home state={state} rockyNow={rockyNow} rickyNow={rickyNow} activity={activity} open={setPage}/>}
+        {page === 'home' && <Home state={state} rockyNow={rockyNow} rickyNow={rickyNow} open={setPage} recap={recap} returning={previousVisit!=null}/>}
         {body}
         {talked && <div className="talk-page" hidden={page !== 'talk'}><RockyChat open={isOpen && page === 'talk'} embedded onClose={onClose}/></div>}
       </div>

@@ -1,3 +1,4 @@
+import { Tune, useGallery } from './studio-view.jsx';
 import React, { useState } from 'react';
 import { ArrowUpRight, RotateCcw, X } from 'lucide-react';
 import { arcadeMove, lightPuzzle, lineWinner, pressLight } from './venue-resources.js';
@@ -40,14 +41,33 @@ function Lights({ visit }) {
   </section>;
 }
 
-export function VenueView({ collection, visit, onClose }) {
+function VenueShowcase({ room }) {
+  const {data,error}=useGallery();
+  const tune=data?.tunes?.[0], drawing=data?.drawings?.[0];
+  return <section className="thought-card">
+    <span className="thought-where">{room==='pub' ? 'On the jukebox' : 'On Rocky’s wall'}</span>
+    {room==='pub' && tune ? <Tune tune={tune}/> : room==='home' && drawing ? <>
+      <h3>{drawing.topic}</h3><img src={drawing.png} alt={drawing.topic}/>
+      <p>{drawing.why ?? drawing.caption}</p>
+    </> : <p>{error ? 'The display is temporarily unavailable.' : !data ? 'Loading Rocky’s work…' : 'Nothing on display yet.'}</p>}
+  </section>;
+}
+
+export function VenueView({ collection, visit, room, workshop, onClose }) {
   const [video,setVideo]=useState(null);
   return <section className="activity-panel venue-panel" aria-labelledby="venue-title">
     <header><h2 id="venue-title">{collection.title}</h2>
       <button type="button" className="icon-button" aria-label="Close collection" onClick={onClose}><X size={17}/></button></header>
     <div className="venue-items">
+      {['pub','home'].includes(room) && <VenueShowcase room={room}/>}
+      {room==='relay' && workshop && <article className="thought-card">
+        <span className="thought-where">Rocky’s work on this terminal</span>
+        <h3>{workshop.title}</h3><p>{workshop.note}</p>
+        <a href={workshop.play} target="_blank" rel="noopener noreferrer">Open {workshop.format} <ArrowUpRight size={13}/></a>
+      </article>}
       {collection.game && <><Arcade visit={visit?.id==='three' ? visit : null}/><Lights visit={visit?.id==='lights' ? visit : null}/></>}
       {collection.items.map(item=><article className="thought-card" key={item.id}>
+        {collection.featured?.id===item.id && <span className="thought-where">In the front display</span>}
         <h3>{item.title}</h3><p>{item.credit}</p>
         {item.image && <img loading="lazy" src={item.image} alt={item.title} onError={event=>{event.currentTarget.hidden=true;}}/>}
         {item.video && (video===item.id ? <iframe title={item.title} src={`https://www.youtube-nocookie.com/embed/${item.video}`} allowFullScreen/>

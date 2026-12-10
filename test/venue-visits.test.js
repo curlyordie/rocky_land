@@ -9,7 +9,7 @@ test('gallery, food counter and arcade are optional indoor activities with real 
   const roll=()=>.1;
   const options=venueOptions(state,roll).map(([item])=>item);
   const art=options.find(item=>item.location==='gallery');
-  assert.equal(art.venueItem.style,'ukiyo');
+  assert.equal(art.venueItem.style,venueResources(landmarks.gallery,state.slot).featured.style);
   assert.match(art.venueItem.image,/commons\.wikimedia\.org/);
   assert.ok(venueResources(landmarks.kitchen).items.some(item=>item.video));
   assert.equal(recordVenueVisit(state.life,{...art,free:art},100,roll).title,art.venueItem.title);

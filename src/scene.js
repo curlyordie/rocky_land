@@ -1,3 +1,5 @@
+import { venueResources } from './venue-resources.js';
+import { treeStage, wardWear } from './ward-life.js';
 import { seasonAt } from './seasons.js';
 import { activityPhase, activityWindows, dogAgenda, dogStops, fetchPark, STUDY_END, worldSeconds } from './life-world.js';
 import { nearbyPoint, pathAt, timedPath } from './world-motion.js';
@@ -488,7 +490,9 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     const surfaces=rooms.get('home')?.userData?.posters;
     if(!surfaces) return;
     surfaces.forEach((surface,i)=>{
-      paintPoster(surface.canvas,housePosters[i] ?? null);
+      const kept=i===0 && drawings.find(item=>item.slot!==(worldSlot ?? -1));
+      if(kept) paintGallery(surface.canvas,[kept],true);
+      else paintPoster(surface.canvas,housePosters[i] ?? null);
       surface.texture.needsUpdate=true;
     });
   }
@@ -812,6 +816,12 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
         } else frame=trip;
       }
       dog.attach(inside ? scene : city,inside ? indoorRocky : resident);
+      if(chosen.mode==='stash') {
+        if(frame.moving) {
+          const [x,z]=frame.point;
+          fetchBall.position.set(x+Math.sin(frame.heading ?? 0)*.23,surfaceAt(x,z)+.23,z+Math.cos(frame.heading ?? 0)*.23);
+        } else fetchBall.position.set(9.9,.13,-16.5);
+      }
       dog.update(dt,elapsed,frame.moving,activeRoom && !inside ? null : point(visitor.group),frame,inside && roomPlace ? 'watch' : chosen.mode);
     } else {
       dogKey=null;
@@ -1190,6 +1200,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     const inward=angleTo(outdoorPosition,place.center);
     outdoorYaw=inward+Math.PI;
     scene=rooms.get(id);
+    if(scene.userData.updateExhibits) scene.userData.updateExhibits(venueResources(place).items);
     if(scene.userData.cafeChannel) scene.userData.cafeChannel.visible=!!residentState?.life?.cafeChat;
     if(scene.userData.wishlist) scene.userData.wishlist.visible=!!residentState?.life?.wishlist;
     scene.add(indoorRocky.group);
@@ -1270,6 +1281,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
   window.addEventListener('blur',clear);
   document.addEventListener('visibilitychange',clear);
   function syncWorld(world,state) {
+    if(activeRoom && scene.userData.updateExhibits) scene.userData.updateExhibits(venueResources(placeOf(activeRoom),world?.slot).items);
     const firstState=!residentState && !!state;
     residentState=state;
     const cafeChannel=rooms.get('relay')?.userData.cafeChannel;
@@ -1289,13 +1301,15 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
       resized=true;
     }
     const works=ward?.works ?? [];
-    const signature=works.map(item=>[item.target,item.kind,item.at].join(':')).join(';');
+    const ageSlot=world?.slot ?? 0;
+    const cache=state?.life?.dog?.cache;
+    const signature=works.map(item=>[item.target,item.kind,item.at,wardWear(item,ageSlot)].join(':')).join(';')+'|'+(cache?.at ?? '');
     let sceneChanged=resized;
     if(signature!==worksKey) {
       worksKey=signature;
       decorations?.removeFromParent();
       decorations=new THREE.Group();
-      art.decorateWard(works,decorations);
+      art.decorateWard(works,decorations,ageSlot,cache);
       city.add(decorations);
       if(lookV2) lookV2.shade(decorations);
       sceneChanged=true;
@@ -1317,7 +1331,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     }
     if(sceneChanged) atmosphere.refresh();
     const changes=state?.life?.garden ?? [];
-    const key=changes.map(item=>[item.plot,item.kind,(world?.slot ?? 0)-item.at>18].join(':')).join(';');
+    const key=changes.map(item=>[item.plot,item.kind,treeStage(item.at,ageSlot)].join(':')).join(';');
     if(key!==gardenKey) {
       gardenKey=key;
       if(garden) city.remove(garden);
@@ -1378,6 +1392,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     drawings(list) {
       drawings=Array.isArray(list) ? list : [];
       wallDirty=true;
+      paintHousePosters();
     },
     posters(list) {
       housePosters=Array.isArray(list) ? list : [];

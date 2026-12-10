@@ -1,3 +1,4 @@
+import { treeStage, wardWear } from './ward-life.js';
 import { venueResources } from './venue-resources.js';
 import { celebrations } from './seasons.js';
 import { wishbookNote } from './wishbook-note.js';
@@ -638,7 +639,8 @@ export function makeArt({ storybook } = {}) {
       if(!gardenPlots[plot]) continue;
       const [x,z]=gardenPlots[plot];
       if(kind==='tree') {
-        const size=slot-at>18 ? 1 : .64;
+        const size=[.64,1,1.53][treeStage(at,slot)];
+        if(size>1) model(group,circle,'#3f554e',[x+.28,.21,z-.1],[.83,.56,1]).rotation.x=-Math.PI/2;
         block(group,'#725363',x,.35*size,z,.11,.62*size,.11);
         model(group,gardenLeaves,'#537f65',[x,.88*size,z],[.36*size,.46*size,.34*size]);
         model(group,gardenLeaves,'#769877',[x+.13*size,1.16*size,z],[.27*size,.34*size,.25*size]);
@@ -803,8 +805,12 @@ export function makeArt({ storybook } = {}) {
   }, model, block, sign, glow, glowBatch, material, customGeo, useTexture, gable, props,
     own: m => { materials.set(Symbol(), m); return m; },
     surfaceTexture: kind => kind === 'asphalt' ? (roadTexture ??= groundTexture('asphalt')) : (tileTexture ??= groundTexture('paving')) };
-  function decorateWard(works, group) {
+  function decorateWard(works, group, slot=0, cache=null) {
+    if(cache) {
+      model(group,customGeo(new THREE.SphereGeometry(.115,10,8)),'#f2ad51',[9.9,.13,-16.5]);
+    }
     for (const item of works) {
+      const color=tone(item.color,-wardWear(item,slot)*.15);
       const place=landmarks[item.target];
       if (!place || place.outdoor) continue;
       const [x,z]=place.center, [w,d,h]=place.size;
@@ -833,12 +839,13 @@ export function makeArt({ storybook } = {}) {
         const px=x+w*.37;
         block(decoration,item.color,px,h*.48,front,w*.17,h*.60,.06);
       } else if (item.kind==='banner') {
-        const px=x-w*.3;
+        const px=x+w*.3*(item.side ?? -1);
         block(decoration,'#484353',px,h*.81,front,1.55,.055,.055);
-        block(decoration,item.color,px,h*.81-.65,front,.98,1.25,.035);
+        block(decoration,color,px,h*.81-.65,front,.98,1.25,.035);
         block(decoration,'#fff0c5',px,h*.81-.61,front+side*.03,.43,.16,.028).rotation.z=.38;
-      } else if (item.kind==='graffiti') {
-        const px=x+w*.33, y=h*.48;
+      } else if (item.kind==='graffiti' || item.kind==='stencil') {
+        const stencil=item.kind==='stencil';
+        const px=x+w*(stencil ? -.35 : .33), y=h*(stencil ? .33 : .48);
         const canvas=Object.assign(document.createElement('canvas'),{width:512,height:288});
         const g=canvas.getContext('2d');
         g.translate(256,144);
@@ -848,7 +855,7 @@ export function makeArt({ storybook } = {}) {
         g.textBaseline='middle';
         g.lineWidth=9;
         g.strokeStyle='#252033';
-        g.fillStyle=item.color;
+        g.fillStyle=color;
         const word=String(item.title).split(/\s+/).find(part=>part.length>3)?.slice(0,14).toUpperCase() ?? 'ROCKY';
         for(const dy of [-68,71]) {
           g.fillRect(-167,dy,330,8);
@@ -856,9 +863,11 @@ export function makeArt({ storybook } = {}) {
         }
         g.strokeText(word,0,4,460);
         g.fillText(word,0,4,460);
+        g.globalCompositeOperation='destination-out';
+        for(let i=0;i<wardWear(item,slot)*17;i++) g.clearRect((i*53%420)-210,(i*31%176)-88,13+i%10,5+i%8);
         const m=new THREE.MeshStandardMaterial({map:useTexture(canvas),roughness:1,alphaTest:.5,side:THREE.FrontSide});
         materials.set(Symbol(),m);
-        model(decoration,plane,m,[px,y,front],[Math.min(2.3,w*.41),1.24,1]).rotation.y=side<0 ? Math.PI : 0;
+        model(decoration,plane,m,[px,y,front],[stencil ? .9 : Math.min(2.3,w*.41),stencil ? .49 : 1.24,1]).rotation.y=side<0 ? Math.PI : 0;
       }
     }
     v2?.restyle(group);
@@ -1156,9 +1165,16 @@ export function makeArt({ storybook } = {}) {
       sign(scene,'RELAY ARCADE','THREE IN A ROW · LIGHTS OUT',color,3.9,2.03,backZ,3,.75);
       return;
     }
-    exhibits.forEach((item,index)=>{
+    const frames=exhibits.map((_,index)=>{
       const x=(index-(exhibits.length-1)/2)*2.62;
       const frame=screen(480,300);
+      block(scene,'#392c3c',x,1.55,backZ,2.25,1.42,.11);
+      model(scene,plane,frame.material,[x,1.55,backZ+.063],[2.11,1.32,1]);
+      return frame;
+    });
+    function draw(frame,item) {
+      if (!item || frame.item===item.id) return;
+      frame.item=item.id;
       const pen=frame.canvas.getContext('2d');
       pen.fillStyle='#211a2c';
       pen.fillRect(0,0,480,300);
@@ -1168,12 +1184,12 @@ export function makeArt({ storybook } = {}) {
       pen.fillText(item.title,240,148,440);
       pen.font='16px sans-serif';
       pen.fillText(item.video ? 'COOKING VIDEO · OPEN THE COLLECTION' : item.credit,240,180,440);
-      block(scene,'#392c3c',x,1.55,backZ,2.25,1.42,.11);
-      model(scene,plane,frame.material,[x,1.55,backZ+.063],[2.11,1.32,1]);
+      frame.texture.needsUpdate=true;
       if(!item.image) return;
       const image=new Image();
       image.crossOrigin='anonymous';
       image.onload=()=>{
+        if(frame.item!==item.id) return;
         const ratio=Math.min(480/image.width,300/image.height);
         const width=image.width*ratio,height=image.height*ratio;
         pen.fillStyle='#211a2c';
@@ -1182,7 +1198,9 @@ export function makeArt({ storybook } = {}) {
         frame.texture.needsUpdate=true;
       };
       image.src=item.image;
-    });
+    }
+    frames.forEach((frame,i)=>draw(frame,exhibits[i]));
+    if(collection.featured) scene.userData.updateExhibits=items=>frames.forEach((frame,i)=>draw(frame,items[i]));
   }
   function room(place) {
     if (place.theme === 'home' || place.theme === 'cottage') return homeRoom(place);

@@ -1,3 +1,4 @@
+import { weatherAt } from '../src/sky-clock.js';
 import { companionOuting, companionThreadChat, companionThreadLifetime, finishCompanionOuting, rememberCompanionChat } from './companion-threads.js';
 import { recordVenueVisit, venueOptions } from './venue-visits.js';
 import { celebrations, seasonAt } from '../src/seasons.js';
@@ -254,6 +255,10 @@ export function chooseFreeLife(state, profile, built=[]) {
         if(followUp) return followUp;
       }
       if (lookInside && ['quiet','lookout'].includes(item?.action) && !item.pursuit && roll(slot,825)<.54) return lookInside;
+      if (item?.action==='quiet' && !item.pursuit && roll(slot,833)<.37 &&
+          weatherAt((slot-18)*WORLD_SLOT_MS).kind==='fog' && weatherAt(slot*WORLD_SLOT_MS).kind==='clear') {
+        return option('lookout','lookout','nature','Looking at the lake after the fog','The sky cleared. I want to see how much of the far bank I can make out.');
+      }
       // A low-key outing can turn into a stop at an exhibit or terminal.
       if (['quiet','lookout'].includes(item?.action) && !item.pursuit && roll(slot,804)<.48) {
         const visits=venueOptions(state,roll);
@@ -390,13 +395,19 @@ function chooseDog({slot,action,location,dog,needs,built=[]}) {
       project=null;
     } else project={...project,stage:project.stage+1};
   }
-  const history={fetchAttempts,fetched,familiarity,learned:learned.slice(-5),project,completed:completed.slice(0,6)};
+  const dropped=dog?.stops?.some(stop=>stop.mode==='stash') && slot>dog.slot;
+  const cache=dropped ? {at:dog.slot,location:'garden'} : dog?.cache;
+  if(dropped && dog.cache?.at!==dog.slot) learned.push({location:'garden',mode:'stash',slot:dog.slot,text:'I left the ball by the garden path. I know where to look next time.'});
+  const history={fetchAttempts,fetched,cache,familiarity,learned:learned.slice(-5),project,completed:completed.slice(0,6)};
   const places=Object.keys(dogStops);
   if(action==='sleep') return {slot,from,...history,stops:[{mode:'sleep',location:'home',at:0}]};
   const waterFamiliarity=(familiarity.lake ?? 0)+(familiarity.garden ?? 0);
   const boatCompanion=action==='row' && roll(slot,210)<.2+Math.min(.45,waterFamiliarity*.04);
   const lookoutCompanion=action==='lookout' && roll(slot,211)<.65;
   const joining=boatCompanion || lookoutCompanion || ['feed','talkDog','walkDog','pet','treat'].includes(action);
+  if (!joining && lastFetch?.returns && slot-(cache?.at ?? -Infinity)>72 && roll(slot,831)<.65) {
+    return {slot,from,...history,stops:[{mode:'stash',location:'garden',at:20,activity:'Carrying a ball to the garden'}]};
+  }
   if (!joining && (familiarity.playpark ?? 0)>0 && (needs?.fullness ?? 100)>45 &&
       (needs?.water ?? 100)>35 && roll(slot,741)<(action==='watchFetch' ? .52 : .13)) {
     const target=Math.floor(roll(slot,742)*3);

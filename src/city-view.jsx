@@ -366,7 +366,7 @@ export function CityView({ snapshot, status, initialPage=null }) {
     place:place?.name,reading,liveDrawing,dog:dogNow,walking,bedtime,rowing}) : null;
   const progress=phonePage==='in-progress' ? inProgressReport({resident:residentState,city:snapshot?.city,age,
     liveDrawing,location,walking,workshop:snapshot?.workshop},live) : null;
-  const collection=room ? venueResources(placeOf(room)) : null;
+  const collection=room ? venueResources(placeOf(room),Math.floor(now/600000)) : null;
   const venueVisit=snapshot?.resident?.life?.venueVisits?.find(item=>item.location===room);
   return <section className={`game-view${room ? ' game-interior' : ''}`} aria-label="Playable city">
     <div className="city-surface" ref={surface} role="region" tabIndex={0} aria-label="First-person city. Move with WASD, drag or use the left and right arrows to look, and interact with E."/>
@@ -390,10 +390,10 @@ export function CityView({ snapshot, status, initialPage=null }) {
         <PawPrint size={19}/>
       </button>
       {collection && <button className="hud-button hud-text" type="button" aria-expanded={openVenue===room}
-        onClick={()=>setOpenVenue(openVenue===room ? null : room)}><Images size={16}/> {collection.game ? 'Arcade' : 'Collection'}</button>}
+        onClick={()=>setOpenVenue(openVenue===room ? null : room)}><Images size={16}/> {collection.game ? 'Arcade' : room==='pub' ? 'Jukebox' : room==='home' ? 'Artwork' : 'Collection'}</button>}
       {room && <button className="hud-button hud-text" type="button" onClick={()=>scene.current?.exit()}><ArrowLeft size={16}/> Outside</button>}
     </div>
-    {collection && openVenue===room && <VenueView key={room} collection={collection} visit={venueVisit} onClose={()=>setOpenVenue(null)}/>}
+    {collection && openVenue===room && <VenueView key={room} collection={collection} visit={venueVisit} room={room} workshop={snapshot?.workshop?.find(item=>item.type!=='zine')} onClose={()=>setOpenVenue(null)}/>}
     {activityOpen && <ActivityPanel onClose={closeActivity} making={makingReport(residentState,snapshot?.city,age)} activities={live}/>}
     <button className="mini-map" type="button" aria-label="Open map" onClick={()=>setMapOpen(true)} hidden={!!room}>
       <canvas ref={minimap} width={192} height={118} aria-hidden="true"/>

@@ -1,3 +1,4 @@
+import { currentWardSlot, galleryRotation } from './ward-life.js';
 const commons = file => {
   const name=encodeURIComponent(file.replaceAll(' ','_'));
   return {image:'https://commons.wikimedia.org/wiki/Special:FilePath/'+name+'?width=640',url:'https://commons.wikimedia.org/wiki/File:'+name};
@@ -55,9 +56,13 @@ const music = [
     ...commons('Theremin.jpg')}
 ];
 
-export function venueResources(place) {
-  if (['gallery','halloffame','lighthouse','museum'].includes(place?.theme)) return {title:'Art reference collection',items:art,
-    catalog:'https://www.metmuseum.org/art/collection'};
+export function venueResources(place, slot=currentWardSlot()) {
+  if (['gallery','halloffame','lighthouse','museum'].includes(place?.theme)) {
+    const index=galleryRotation(slot)%art.length;
+    const items=[...art.slice(index),...art.slice(0,index)];
+    return {title:'Art reference collection',items,featured:items[0],catalog:'https://www.metmuseum.org/art/collection'};
+  }
+  if (place?.theme==='home') return {title:'Rocky’s wall',items:[]};
   if (['food','foodhall','coffee','market','teahouse'].includes(place?.theme)) return {title:'Food counter',items:food};
   if (['science','observatory','lab'].includes(place?.theme)) return {title:'Observation desk',items:science};
   if (['music','musichall'].includes(place?.theme)) return {title:'Listening booth',items:music};

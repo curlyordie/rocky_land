@@ -36,7 +36,7 @@ export function useGallery() {
   return state;
 }
 
-function Tune({ tune }) {
+export function Tune({ tune }) {
   const audio = useRef(null);
   return <article className="tune-card">
     <div className="tune-head"><span className="tune-icon"><Music2 size={18}/></span>

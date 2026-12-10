@@ -8,10 +8,10 @@ export function venueOptions(state, roll) {
   const routes=[['gallery','art'],['kitchen','cooking'],['relay','popculture'],['university','science'],['pub','music']];
   return routes.flatMap(([location,interest],i)=>{
     if (recent.some(item=>item.location===location && slot-item.at<18)) return [];
-    const collection=venueResources(landmarks[location]);
+    const collection=venueResources(landmarks[location],slot);
     const fresh=collection.items.filter(item=>!recent.slice(0,6).some(visit=>visit.id===item.id));
     const items=fresh.length ? fresh : collection.items;
-    const weights=items.map(item=>1+(item.style && state.art?.[item.style] ? 1.8 : 0)+
+    const weights=items.map(item=>1+(item===collection.featured ? 1.1 : 0)+(item.style && state.art?.[item.style] ? 1.8 : 0)+
       (life.lesson?.topic && item.title.toLowerCase().includes(life.lesson.topic.toLowerCase()) ? 2 : 0));
     let selector=roll(slot,790+i)*weights.reduce((total,value)=>total+value,0);
     const item=items.find((_,index)=>(selector-=weights[index])<0);

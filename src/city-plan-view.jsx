@@ -88,7 +88,7 @@ export function CityPlanView() {
     {(ward?.works?.length > 0 || ward?.lake) && <section>
       <h2 className="mind-heading">Changes around the ward</h2>
       <ol className="decision-feed">{[...(ward.lake ? [ward.lake] : []), ...(ward.works ?? [])].map(item => <li key={item.kind+item.target}>
-        <h3>{item.kind==='ship' ? ['','Lake survey','New inlet','Sailing ship'][item.stage] : item.kind==='architecture' ? 'Roof remodel' : ({paint:'Repaint',graffiti:'Street art',banner:'Banner',awning:'Rain shelter'})[item.kind]}</h3>
+        <h3>{item.kind==='ship' ? ['','Lake survey','New inlet','Sailing ship'][item.stage] : item.kind==='architecture' ? 'Roof remodel' : ({paint:'Repaint',graffiti:'Street art',stencil:'Stencil',banner:'Banner',awning:'Rain shelter'})[item.kind]}</h3>
         <p>{item.result}</p>
         <p>{item.reason}</p>
         {item.url && <a href={item.url} target="_blank" rel="noopener noreferrer">{item.title}</a>}

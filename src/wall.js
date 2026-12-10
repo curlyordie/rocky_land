@@ -149,18 +149,19 @@ export function paintBoard(canvas, drawing, progress, { time = 0, waiting = 'Roc
 }
 
 // Paints the gallery hanging beside the board: four earlier pictures, each with its topic underneath.
-export function paintGallery(canvas, drawings) {
+export function paintGallery(canvas, drawings, single=false) {
   const ctx = canvas.getContext('2d');
   const { width: w, height: h } = canvas;
   slate(ctx, w, h);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  const cw = w / 2, ch = h / 2, label = 56;
-  const scale = (cw - 24) / SHEET.width;
+  const columns=single ? 1 : 2;
+  const cw=w/columns, ch=h/columns, label=56;
+  const scale=Math.min((cw-24)/SHEET.width,(ch-label-24)/SHEET.height);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  for (let i = 0; i < 4; i++) {
-    const ox = (i % 2) * cw, oy = Math.floor(i / 2) * ch;
+  for (let i=0;i<columns*columns;i++) {
+    const ox=(i%columns)*cw, oy=Math.floor(i/columns)*ch;
     ctx.strokeStyle = '#ffffff1f';
     ctx.lineWidth = 2;
     ctx.strokeRect(ox + 6, oy + 6, cw - 12, ch - 12);
@@ -169,7 +170,7 @@ export function paintGallery(canvas, drawings) {
     const top = oy + 12 + (ch - label - 24 - SHEET.height * scale) / 2;
     for (const stroke of drawing.strokes) {
       ctx.globalAlpha = .9;
-      chalkLine(ctx, stroke, scale, ox + 12, top, scale * .8);
+      chalkLine(ctx, stroke, scale, ox + (cw-SHEET.width*scale)/2, top, scale*.8);
     }
     ctx.globalAlpha = 1;
     ctx.fillStyle = '#e8dfc8';

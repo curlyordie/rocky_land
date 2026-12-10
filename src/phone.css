@@ -198,3 +198,10 @@
 .activity-making h3 { margin:0 0 6px; font-size:12px }
 .activity-making div { display:grid; gap:2px; margin:5px 0; font-size:13px }
 .activity-making small { opacity:.8 }
+
+.moth-proof { position:relative; width:min(100%,220px); aspect-ratio:2; background:#342c49; overflow:hidden; border:6px solid #e3ceb8 }
+.moth-proof i { position:absolute; left:16%; top:24%; width:65%; height:53%; transform:skew(-21deg); background:#545a99 }
+.moth-proof i:nth-child(2) { left:31%; top:17%; width:31%; background:#879fa9 }
+.moth-proof i:nth-child(3) { left:61%; top:34%; width:17%; background:#ddc9ac }
+.moth-proof.proof-1 { transform:scaleX(-1); background:#49303b }
+.moth-proof.proof-2 { background:#d8caba }
