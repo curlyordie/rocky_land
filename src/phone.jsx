@@ -293,16 +293,35 @@ function RickyPage({ chats, fallback, dog, status, threads=[] }) {
   </div>;
 }
 
-function InProgressPage({ projects }) {
-  if (!projects.length) return <p className="phone-empty">Rocky has no projects in progress right now.</p>;
+function ProjectDetails({ project }) {
+  const {reason,inspiration,url,destination}=project;
+  return <>
+    <p><strong>Why</strong> · {reason || 'Rocky hasn’t recorded a reason yet.'}</p>
+    {inspiration && <p><strong>Inspiration</strong> · {inspiration}</p>}
+    <p><strong>Where it’s going</strong> · {destination || 'Rocky hasn’t picked a site yet.'}</p>
+    {url && <a href={url} target="_blank" rel="noopener noreferrer">Source <ArrowUpRight size={12}/></a>}
+  </>;
+}
+
+function InProgressPage({ report }) {
+  const { now, creation, walking, projects=[] }=report ?? {};
   return <div className="phone-page thoughts-page">
-    {projects.map(({kind,title,reason,inspiration,url,destination}) => <article className="thought-card" key={kind+title}>
-      <span className="thought-where">{kind}</span>
-      <h3>{title}</h3>
-      <p><strong>Why</strong> · {reason || 'Rocky hasn’t recorded a reason yet.'}</p>
-      {inspiration && <p><strong>Inspiration</strong> · {inspiration}</p>}
-      <p><strong>Where it’s going</strong> · {destination || 'Rocky hasn’t picked a site yet.'}</p>
-      {url && <a href={url} target="_blank" rel="noopener noreferrer">Source <ArrowUpRight size={12}/></a>}
+    <section className="thought-card" aria-label="Rocky right now" aria-live="polite">
+      <span className="thought-where">Right now</span>
+      <h3>{now?.label ?? 'Waiting for the next world update'}</h3>
+      {now?.place && <p>{now.place}</p>}
+      {creation ? <>
+        {(walking || !now?.label.includes(creation.title)) && <p><strong>{walking ? 'On this visit' : creation.kind}</strong> · {creation.title}</p>}
+        <ProjectDetails project={creation}/>
+      </> : <>
+        {now?.detail && <p>{now.detail}</p>}
+        {now?.source && <a href={now.source} target="_blank" rel="noopener noreferrer">{now.sourceName ?? 'Source'} <ArrowUpRight size={12}/></a>}
+      </>}
+    </section>
+    {projects.map(project => <article className="thought-card soft" key={project.kind+project.title}>
+      <span className="thought-where">{project.kind}</span>
+      <h3>{project.title}</h3>
+      <ProjectDetails project={project}/>
     </article>)}
   </div>;
 }
@@ -322,7 +341,7 @@ function Home({ state, rockyNow, rickyNow, open, activity }) {
 }
 
 // The phone: a popup over the game. page is null when closed, 'home' for the app grid, otherwise an app id.
-export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rickyNow, activity, reading, thought, projects=[] }) {
+export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rickyNow, activity, reading, thought, progress }) {
   const ref = useRef(null);
   const state = snapshot?.resident;
   const [talked, setTalked] = useState(false);
@@ -354,13 +373,13 @@ export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rick
       case 'wishlist': return <WishlistPage list={state?.life?.wishlist}/>;
       case 'after-hours': return <CafeChatsPage room={state?.life?.cafeChat}/>;
       case 'ricky': return <RickyPage chats={snapshot?.rickyChats} fallback={state?.life?.exchange} dog={state?.life?.dog} status={rickyNow} threads={state?.life?.companionThreads}/>;
-      case 'in-progress': return <InProgressPage projects={projects}/>;
+      case 'in-progress': return <InProgressPage report={progress}/>;
       case 'studio': return <StudioView projects={snapshot?.workshop}/>;
       case 'city': return <CityPlanView/>;
       case 'journal': return <JournalView snapshot={snapshot} status={status}/>;
       default: return null;
     }
-  }, [page, state, snapshot, status, rockyNow, rickyNow, activity, reading, thought, projects]);
+  }, [page, state, snapshot, status, rockyNow, rickyNow, activity, reading, thought, progress]);
 
   return <dialog ref={ref} className="phone-dialog" aria-label="Rocky’s phone"
     onCancel={event => { event.preventDefault(); onClose(); }}

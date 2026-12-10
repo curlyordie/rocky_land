@@ -14,7 +14,7 @@ import { rickyStatus, rockyStatus } from './status.js';
 import { strokesToSvg } from './drawings.js';
 import { look } from './look.js';
 import { drawingProgress } from './wall.js';
-import { currentActivity, inProgressProjects, makingReport } from './current-activity.js';
+import { currentActivity, inProgressReport, makingReport } from './current-activity.js';
 
 const placeIcons = { gallery: Images, garden: Sprout, lake: Waves, relay: Monitor, university: GraduationCap, kitchen: Utensils, pub: Music2, diner: Coffee, market: ShoppingCart, home: House, wall: Palette, lookout: Compass, playpark: PawPrint };
 const placeClass = id => `place-${id}`;
@@ -362,6 +362,10 @@ export function CityView({ snapshot, status, initialPage=null }) {
   },[residentState,bedtime,age,rowing,dogNow?.mode,dogNow?.activity]);
   const prompt=near==='lake' ? 'Watch the boat' : null;
 
+  const live=activityOpen || phonePage==='in-progress' ? currentActivity({resident:residentState,age,
+    place:place?.name,reading,liveDrawing,dog:dogNow,walking,bedtime,rowing}) : null;
+  const progress=phonePage==='in-progress' ? inProgressReport({resident:residentState,city:snapshot?.city,age,
+    liveDrawing,location,walking,workshop:snapshot?.workshop},live) : null;
   const collection=room ? venueResources(placeOf(room)) : null;
   const venueVisit=snapshot?.resident?.life?.venueVisits?.find(item=>item.location===room);
   return <section className={`game-view${room ? ' game-interior' : ''}`} aria-label="Playable city">
@@ -390,8 +394,7 @@ export function CityView({ snapshot, status, initialPage=null }) {
       {room && <button className="hud-button hud-text" type="button" onClick={()=>scene.current?.exit()}><ArrowLeft size={16}/> Outside</button>}
     </div>
     {collection && openVenue===room && <VenueView key={room} collection={collection} visit={venueVisit} onClose={()=>setOpenVenue(null)}/>}
-    {activityOpen && <ActivityPanel onClose={closeActivity} making={makingReport(residentState,snapshot?.city,age)} activities={currentActivity({ resident:residentState, age,
-      place:place?.name, reading, liveDrawing, dog:dogNow, walking, bedtime, rowing })}/>}
+    {activityOpen && <ActivityPanel onClose={closeActivity} making={makingReport(residentState,snapshot?.city,age)} activities={live}/>}
     <button className="mini-map" type="button" aria-label="Open map" onClick={()=>setMapOpen(true)} hidden={!!room}>
       <canvas ref={minimap} width={192} height={118} aria-hidden="true"/>
     </button>
@@ -399,8 +402,7 @@ export function CityView({ snapshot, status, initialPage=null }) {
     {!ready && !unavailable && <p className="loading-city" role="status">Loading…</p>}
     <Phone page={phonePage} setPage={openPhone} onClose={closePhone} snapshot={snapshot} status={status}
       rockyNow={rockyNow} rickyNow={rickyNow} activity={activity} reading={!walking && !sleepLine && research ? reading : null}
-      projects={phonePage==='in-progress' ? inProgressProjects({resident:residentState,city:snapshot?.city,age,
-        liveDrawing,location:world?.location,workshop:snapshot?.workshop}) : undefined}
+      progress={progress}
       thought={currentThought} dogNow={dogNow} slot={world?.slot} now={now}/>
     {ready && <>
       {dogNote && <p className="dog-note" key={dogNote.key} role="status">{dogNote.text}</p>}

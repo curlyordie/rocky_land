@@ -6,7 +6,7 @@ import { beginning, remember, planResident } from '../worker/resident.js';
 import { chooseFreeLife, composeChat, lifeState, liveVisit } from '../worker/life.js';
 import { companionDialogue, recentRickyChats, rickyChatStep } from '../worker/ricky-chat.js';
 import { pressingNeeds, rickyStatus, rockyStatus } from '../src/status.js';
-import { currentActivity, inProgressProjects, makingReport } from '../src/current-activity.js';
+import { currentActivity, inProgressProjects, inProgressReport, makingReport } from '../src/current-activity.js';
 import { answerChat } from '../worker/chat.js';
 
 const runtime = new Miniflare({
@@ -259,4 +259,24 @@ test('In Progress uses Rocky’s artwork intent and the actual ward work site',(
   assert.equal(current.length,1);
   assert.equal(current[0].destination,'Mercury Lake');
   assert.equal(inProgressProjects({resident,age:590})[0].title,'Mercury Lake sailing ship');
+});
+
+test('the phone follows Rocky’s current activity and separates it from ongoing projects',()=>{
+  const resident=rested(10000);
+  resident.experience={action:'compose',composing:{title:'Last Light',why:'I wanted to hear the rhythm from the pub again.'}};
+  const city={plan:{name:'Salt Observatory'}};
+  const report=(age,walking=false)=>{
+    const options={resident,city,age,walking,place:'The Last Light'};
+    return inProgressReport(options,currentActivity(options));
+  };
+  assert.match(report(10,true).now.label,/Walking to/);
+  assert.equal(report(10,true).creation.title,'Last Light');
+  assert.equal(report(100).now.label,'Composing “Last Light”');
+  assert.equal(report(100).creation.reason,resident.experience.composing.why);
+  assert.deepEqual(report(100).projects.map(item=>item.title),['Salt Observatory']);
+  assert.equal(report(200).creation,null);
+  assert.equal(report(200).now.label,'Taking a breather');
+  assert.equal(report(601).now,null);
+  resident.experience={action:'compose',intent:'I wanted to try a quieter melody.'};
+  assert.equal(report(100).creation.reason,resident.experience.intent);
 });

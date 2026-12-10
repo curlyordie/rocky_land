@@ -52,7 +52,10 @@ export function currentActivity({ resident, age, place, reading, liveDrawing, do
         rocky.detail = experience.pursuit.reason;
         rocky.source = experience.pursuit.url;
         rocky.sourceName = experience.pursuit.subject;
-      } else if (title) rocky.label = action==='make' ? `Making “${title}”` : action==='draw' ? `Drawing “${title}”` : `Composing “${title}”`;
+      } else if (title) {
+        const verb=action==='make' ? 'Making' : action==='draw' ? (experience.drawing?.motif?.startsWith('painting-') ? 'Painting' : 'Drawing') : 'Composing';
+        rocky.label=`${verb} “${title}”`;
+      }
       else rocky.detail = experience?.activity !== rocky.label ? experience?.activity : null;
     }
   }
@@ -64,7 +67,7 @@ export function currentActivity({ resident, age, place, reading, liveDrawing, do
   return { rocky, ricky };
 }
 
-export function inProgressProjects({ resident, city, age, liveDrawing, location, workshop=[] }) {
+function projectProgress({ resident, city, age, liveDrawing, location, workshop=[] }) {
   const experience = resident?.experience;
   const action = experience?.action;
   const items = [];
@@ -76,7 +79,13 @@ export function inProgressProjects({ resident, city, age, liveDrawing, location,
       title:drawing.topic, kind:'Painting', reason:[pursuit?.reason,drawing.why].filter(Boolean).join(' '), url:drawing.url ?? pursuit?.url, destination:'Chalk Wall'
     });
     else if (composing && action==='compose') items.push({
-      title:composing.title, kind:'Music', reason:composing.why, destination:'Studio · Tunes'
+      title:composing.title, kind:'Music', reason:composing.why ?? experience.intent, destination:'Studio · Tunes'
+    });
+    else if (action==='compose') items.push({
+      title:'Working out a melody',kind:'Music',reason:pursuit?.reason ?? experience.intent,destination:'Studio · Tunes'
+    });
+    else if (action==='draw') items.push({
+      title:'Working on a painting',kind:'Painting',reason:pursuit?.reason ?? experience.intent,destination:'Chalk Wall'
     });
     else if (project && action==='make') {
       const saved = workshop.find(item=>item.slot===project.slot);
@@ -90,11 +99,12 @@ export function inProgressProjects({ resident, city, age, liveDrawing, location,
     else if (action==='garden' && gardenWork) items.push({
       ...gardenWork,kind:'Garden work',destination:'Lakeside Garden'
     });
-    else if (action==='make') items.push({title:'Workshop session',kind:'Workshop',destination:'Studio · Workshop'});
+    else if (action==='make') items.push({title:'Workshop session',kind:'Workshop',reason:experience.intent,destination:'Studio · Workshop'});
   }
 
+  const creation=items.shift() ?? null;
   const ship = resident?.life?.ward?.lake;
-  if ((ship?.stage===1 || ship?.stage===2) && !(action==='craftWard' && experience.wardTarget==='lake' && items.length)) {
+  if ((ship?.stage===1 || ship?.stage===2) && !(action==='craftWard' && (experience.wardTarget ?? location)==='lake' && creation)) {
     items.push({title:'Mercury Lake sailing ship',kind:ship.stage===1 ? 'Inlet surveyed' : 'Inlet open · rigging to do',
       reason:ship.reason,url:ship.url,destination:'Mercury Lake'});
   }
@@ -106,5 +116,14 @@ export function inProgressProjects({ resident, city, age, liveDrawing, location,
     title:city.plan.name,kind:'Planned',reason:city.plan.reason,inspiration:city.plan.why,
     destination:city.plan.district ? `${city.plan.district} · proposed site` : null
   });
-  return items;
+  return {creation, projects:items};
+}
+
+export function inProgressProjects(options) {
+  const {creation,projects}=projectProgress(options);
+  return creation ? [creation,...projects] : projects;
+}
+
+export function inProgressReport(options, now) {
+  return { ...projectProgress(options), now:now?.rocky ?? null, walking:options.walking };
 }

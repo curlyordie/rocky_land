@@ -186,7 +186,7 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
 }
 
 export function remember(plan, evidence, session) {
-  const {state,action,interest,activity}=plan;
+  const {state,action,interest,activity,free}=plan;
   const effect=actions[action];
   if(action==='row') state.lastRow=state.slot;
   if(action==='pet' || action==='treat') state.lastDogBreak=state.slot;
@@ -246,7 +246,7 @@ export function remember(plan, evidence, session) {
     dog && rickyHungry(dog) ? (pantry?.dogFood>0 ? `Get ${pet.name} fed.` : `Pick up kibble for ${pet.name}.`) :
     state.fullness<41 ? 'Get something to eat.' :
     pantry && pantry.dogFood<=1 ? `Grab more kibble for ${pet.name}.` : `See where ${names[top[0][0]]} leads next.`;
-  state.experience={action,interest,activity,...(plan.place ? {place:plan.place} : {})};
+  state.experience={action,interest,activity,...(free?.thought && ['draw','compose','make'].includes(action) ? {intent:free.thought} : {}),...(plan.place ? {place:plan.place} : {})};
   state.session=session ? {
     ...session,
     view:effect ? interpretations[interest] : state.view,
