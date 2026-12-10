@@ -1,3 +1,4 @@
+import { rememberCompanionChat } from './companion-threads.js';
 import { landmarks } from '../src/world-config.js';
 import { pressingNeeds } from '../src/status.js';
 import { composeChat, roll } from './life.js';
@@ -38,6 +39,10 @@ async function previousDialogue(db, slot) {
 }
 
 export async function companionDialogue(env, resident, slot, location, { allowChange = false } = {}) {
+  if (allowChange) {
+    const grounded=composeChat(resident,slot,location);
+    if(grounded.thread) return grounded;
+  }
   if (availability(env) !== 'ready') return null;
   const day = new Date().toISOString().slice(0, 10);
   if (stamp(slot).slice(0, 10) !== day) return null;
@@ -86,8 +91,8 @@ export async function companionDialogue(env, resident, slot, location, { allowCh
 
 // The exchange Rocky has on a dog-talk visit is already written into his life; keep it in the history too.
 const fromExchange = (exchange, resident) => ({
-  kind: 'walk-and-talk', topic: resident.life?.favorite?.title ?? null, mood: resident.life?.mood?.kind ?? null, place: exchange.where ?? null,
-  lines: [{ who: 'rocky', text: exchange.rocky }, { who: 'ricky', text: exchange.ricky }, { who: 'rocky', text: exchange.after }].filter(line => line.text)
+  kind: 'walk-and-talk', topic: exchange.topic ?? resident.life?.favorite?.title ?? null, mood: resident.life?.mood?.kind ?? null, place: exchange.where ?? null,
+  lines: exchange.lines ?? [{ who: 'rocky', text: exchange.rocky }, { who: 'ricky', text: exchange.ricky }, { who: 'rocky', text: exchange.after }].filter(line => line.text)
 });
 
 const insert = (db, slot, chat) => db.prepare(
@@ -123,7 +128,7 @@ async function ensure(db) {
 }
 
 // Called after each world tick. Best effort: it can never cost Rocky the visit he just made.
-export async function rickyChatStep(db, { slot, resident, action, location, env }) {
+export async function prepareRickyChat(db, { slot, resident, action, location, env }) {
   try {
     if (!resident?.life || action === 'sleep') return false;
     if (!await ensure(db)) return false;
@@ -137,17 +142,26 @@ export async function rickyChatStep(db, { slot, resident, action, location, env 
       const chance = gap < MIN_GAP ? 0 : last == null ? .6 : needs.rocky || needs.ricky ? .55 : .22;
       if (roll(slot, 301) < chance) {
         chat = composeChat(resident, slot, location);
-        const dialogue = env && await companionDialogue(env, resident, slot, location);
+        const dialogue = !chat.thread && env && await companionDialogue(env, resident, slot, location);
         if (dialogue) chat.lines = [{ who: 'rocky', text: dialogue.rocky }, { who: 'ricky', text: dialogue.ricky }, { who: 'rocky', text: dialogue.after }];
       }
     }
     if (!chat) return false;
-    await insert(db, slot, chat).run();
-    return true;
+    rememberCompanionChat(resident.life,chat,slot);
+    return insert(db,slot,chat);
   } catch (error) {
     console.warn('Ricky chat skipped', error?.message);
     return false;
   }
+}
+
+export async function rickyChatStep(db, args) {
+  const statement=await prepareRickyChat(db,args);
+  if(!statement) return false;
+  return statement.run().then(()=>true,error=>{
+    console.warn('Ricky chat write skipped',error?.message);
+    return false;
+  });
 }
 
 export async function recentRickyChats(db, limit = 24) {

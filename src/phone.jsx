@@ -249,8 +249,8 @@ function CafeChatsPage({ room }) {
   </div>;
 }
 
-function RickyPage({ chats, fallback, dog, status }) {
-  const items = chats?.length ? chats : fallback ? [{ id: 'now', at: fallback.at, place: fallback.where, lines: [
+function RickyPage({ chats, fallback, dog, status, threads=[] }) {
+  const items = chats?.length ? chats : fallback ? [{ id: 'now', at: fallback.at, place: fallback.where, lines: fallback.lines ?? [
     { who: 'rocky', text: fallback.rocky }, { who: 'ricky', text: fallback.ricky }, ...(fallback.after ? [{ who: 'rocky', text: fallback.after }] : [])] }] : [];
   const day = value => {
     const d = new Date(value), now = new Date();
@@ -263,6 +263,10 @@ function RickyPage({ chats, fallback, dog, status }) {
     <section className="thought-card soft">
       <span className="thought-where">Right now</span><p>{status?.label ?? 'Getting started'}</p>
     </section>
+    {threads.filter(item=>!item.discussedAt).map(item=><section className="thought-card soft" key={item.id}>
+      <span className="thought-where">{item.owner==='ricky' ? 'Ricky brought it up' : 'Rocky brought it up'}</span>
+      <h3>{item.topic}</h3><p>{item.result?.text ?? item.reason}</p>
+    </section>)}
     {dog?.project && <section className="thought-card soft">
       <span className="thought-where">What Ricky wants to find out</span><p>{dog.project.title}</p>
     </section>}
@@ -349,7 +353,7 @@ export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rick
       case 'hobbies': return <InterestsView section="hobbies" habits={state?.life?.habits}/>;
       case 'wishlist': return <WishlistPage list={state?.life?.wishlist}/>;
       case 'after-hours': return <CafeChatsPage room={state?.life?.cafeChat}/>;
-      case 'ricky': return <RickyPage chats={snapshot?.rickyChats} fallback={state?.life?.exchange} dog={state?.life?.dog} status={rickyNow}/>;
+      case 'ricky': return <RickyPage chats={snapshot?.rickyChats} fallback={state?.life?.exchange} dog={state?.life?.dog} status={rickyNow} threads={state?.life?.companionThreads}/>;
       case 'in-progress': return <InProgressPage projects={projects}/>;
       case 'studio': return <StudioView projects={snapshot?.workshop}/>;
       case 'city': return <CityPlanView/>;

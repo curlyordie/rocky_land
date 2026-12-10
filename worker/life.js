@@ -1,3 +1,4 @@
+import { companionOuting, companionThreadChat, companionThreadLifetime, finishCompanionOuting, rememberCompanionChat } from './companion-threads.js';
 import { recordVenueVisit, venueOptions } from './venue-visits.js';
 import { celebrations, seasonAt } from '../src/seasons.js';
 import { updateWish, wishOptions } from './wishlist.js';
@@ -32,7 +33,7 @@ export function composeChat(resident, slot, location = null) {
   const place = landmarks[location]?.name ?? null;
   const subjects = [
     ['company', 'Ricky, fancy staying here a minute?', 'A minute, sure. Then I’m picking where we go.', 'Deal. You lead.'],
-    ['company', 'You ever wish this place had a bit more going on?', 'Depends who’s here. Some days the quiet is the whole point.', 'Fair. I can sit with quiet.'],
+    ['company', 'What are you in the mood for, Ricky?', 'A walk where I can stop when I feel like it.', 'I can wait if you find something worth stopping for.'],
     ['company', 'Did you find anywhere worth going today?', rickyResult ?? (discoveryPlace ? `I’d go back to ${discoveryPlace}. I noticed something there you walked straight past.` : 'I want to see what the ward looks like when everybody else has gone home.'), 'Show me next time. I’ll pay attention.']
   ];
   const tried = life.pursuits?.[0];
@@ -51,6 +52,8 @@ export function composeChat(resident, slot, location = null) {
   if (['Sad', 'Uneasy'].includes(mood)) subjects.push(['mood', 'Can I walk with you, Ricky? My head’s loud today.',
     'Yeah. We can leave the talking for later.', 'That sounds good.']);
   const aboutWater = needs.rocky?.kind === 'water';
+  const thread=!aboutWater && companionThreadChat(life,slot,roll);
+  if (thread) return {...thread,mood,place};
   const [kind, rocky, ricky, after] = aboutWater
     ? ['need', 'Ricky, I’m parched. Coming to get water?', 'Go ahead. I’m staying here a little longer.', 'See you in a bit, then.']
     : pick(subjects.filter(([, line]) => line !== life.exchange?.rocky), slot, 321);
@@ -71,7 +74,7 @@ export function lifeState(previous, slot) {
     bond:memory?.bond ?? {talks:0}, thought:memory?.thought ?? null, exchange:memory?.exchange ?? null, dog:memory?.dog ?? null,
     asides:memory?.asides ?? [], recentAsides:memory?.recentAsides ?? memory?.asides?.map(aside=>aside.text) ?? [],
     turningPoints:memory?.turningPoints ?? [], pursuits:memory?.pursuits ?? [], lastDive:memory?.lastDive, lastVoice:memory?.lastVoice, lastDiary:memory?.lastDiary,
-    venueVisits:memory?.venueVisits ?? [], paintings:memory?.paintings ?? [], artMemories:memory?.artMemories ?? [], opinions:memory?.opinions ?? [],
+    companionThreads:(memory?.companionThreads ?? []).filter(item=>slot-item.at<companionThreadLifetime), venueVisits:memory?.venueVisits ?? [], paintings:memory?.paintings ?? [], artMemories:memory?.artMemories ?? [], opinions:memory?.opinions ?? [],
     seasonNotices:memory?.seasonNotices ?? [], weather:memory?.weather ?? null, lastLearn:memory?.lastLearn, lesson:memory?.lesson ?? null, learnNudges:memory?.learnNudges ?? null
   };
 }
@@ -244,6 +247,10 @@ export function chooseFreeLife(state, profile, built=[]) {
   for(const [item,value] of weights) {
     needle-=value;
     if(needle<0) {
+      if (['quiet','lookout','draw'].includes(item?.action) && !item.pursuit && roll(slot,819)<.52) {
+        const followUp=companionOuting(life,slot,roll);
+        if(followUp) return followUp;
+      }
       // A low-key outing can turn into a stop at an exhibit or terminal.
       if (['quiet','lookout'].includes(item?.action) && !item.pursuit && roll(slot,804)<.48) {
         const visits=venueOptions(state,roll);
@@ -529,10 +536,14 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue, cafeExchang
     else if(['make','garden','draw','compose'].includes(action)) setMood('Proud',49,thought);
   }
   if(action==='talkDog') {
-    const fallback = dialogue ? null : composeChat(state,slot,location).lines;
-    const {rocky,ricky,after} = dialogue ?? {rocky:fallback[0].text,ricky:fallback[1].text,after:fallback[2].text};
+    const chat=dialogue ?? composeChat(state,slot,location);
+    const lines=chat.lines ?? [{who:'rocky',text:chat.rocky},{who:'ricky',text:chat.ricky},{who:'rocky',text:chat.after}];
+    const rocky=lines.find(item=>item.who==='rocky')?.text;
+    const ricky=lines.find(item=>item.who==='ricky')?.text;
+    const after=lines.at(-1).text;
+    rememberCompanionChat(life,chat,slot);
     life.bond={talks:(life.bond?.talks ?? 0)+1};
-    life.exchange={rocky,ricky,after,where,at:slot};
+    life.exchange={rocky,ricky,after,lines,topic:chat.topic,where,at:slot};
     const revision=dialogue?.revision;
     const prior=revision && life.opinions.find(item=>item.at===revision.at && item.interest===revision.interest);
     if (prior) {
@@ -621,6 +632,11 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue, cafeExchang
       thought=visit.detail;
     }
   }
+  const followUp=finishCompanionOuting(life,plan,slot);
+  if(followUp) {
+    thought=followUp;
+    if(life.pursuits[0]?.at===slot) life.pursuits[0]={...life.pursuits[0],result:followUp};
+  }
   const wishThought=updateWish(life,plan,slot,life.lesson?.at===slot ? life.lesson : null,roll,cafeExchange);
   if(wishThought) thought=wishThought;
   if(visitor!=null && visitor!==life.encounter?.minute) {
@@ -673,5 +689,5 @@ export function publicLife(life) {
     habits:Object.entries(life.habits ?? {}).map(([id,habit])=>({id,...habit,at:stamp(habit.at)})).sort((a,b)=>b.at.localeCompare(a.at)),
     encounter:life.encounter ? {text:life.encounter.text,at:stamp(life.encounter.at)} : null,
     garden:life.garden, ward:life.ward, wishlist:life.wishlist, cafeChat:life.cafeChat, rockBookSeenAt:life.rockBookSeenAt, dog:life.dog, asides:life.asides ?? [], favorite:life.favorite,
-    venueVisits:(life.venueVisits ?? []).slice(0,8), seasonNotices:(life.seasonNotices ?? []).slice(0,4), weatherNotices:(life.weather?.notices ?? []).slice(0,3), turningPoints:(life.turningPoints ?? []).slice(0,3), pursuits:(life.pursuits ?? []).slice(0,4), opinions:(life.opinions ?? []).slice(0,4)};
+    companionThreads:(life.companionThreads ?? []).slice(0,4), venueVisits:(life.venueVisits ?? []).slice(0,8), seasonNotices:(life.seasonNotices ?? []).slice(0,4), weatherNotices:(life.weather?.notices ?? []).slice(0,3), turningPoints:(life.turningPoints ?? []).slice(0,3), pursuits:(life.pursuits ?? []).slice(0,4), opinions:(life.opinions ?? []).slice(0,4)};
 }

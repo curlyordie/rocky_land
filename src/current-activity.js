@@ -73,7 +73,7 @@ export function inProgressProjects({ resident, city, age, liveDrawing, location,
       (action==='draw' ? liveDrawing : end!=null && age<end)) {
     const { drawing, composing, project, pursuit, wardTarget, gardenWork } = experience;
     if (drawing && action==='draw') items.push({
-      title:drawing.topic, kind:'Painting', reason:drawing.why, url:drawing.url, destination:'Chalk Wall'
+      title:drawing.topic, kind:'Painting', reason:[pursuit?.reason,drawing.why].filter(Boolean).join(' '), url:drawing.url ?? pursuit?.url, destination:'Chalk Wall'
     });
     else if (composing && action==='compose') items.push({
       title:composing.title, kind:'Music', reason:composing.why, destination:'Studio · Tunes'

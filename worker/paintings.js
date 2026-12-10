@@ -42,7 +42,7 @@ const titles={
   moth:['The Hour of the Moth','A Wing in the Window','Near Enough to Burn','Light on One Wing']
 };
 
-export function paintingRequest(state) {
+export function paintingRequest(state, pursuit) {
   const {life}=state;
   const previous=life.paintings.at(-1);
   return {
@@ -51,6 +51,7 @@ export function paintingRequest(state) {
       mood:life.mood.kind, traits:life.traits,
       memories:memoriesFor(state).slice(-4).map(m=>[m.where,m.text.slice(0,100)]),
       reading:life.favorite?.title?.slice(0,90),
+      inspirationFromRicky:pursuit?.referenceId ? pursuit.reason : undefined,
       galleryReferences:(life.venueVisits ?? []).filter(item=>item.style).slice(0,3)
         .map(({title,credit,detail})=>({title,credit,detail})),
       previous:previous && {title:previous.title,critique:previous.critique,scene:previous.scene,subject:previous.subject,palette:previous.palette},
@@ -91,7 +92,7 @@ function memoriesFor(state) {
   return recent.length ? recent : state.life.journal.slice(-5);
 }
 
-export function makePainting(state, {brief=null,reading=[]}={}) {
+export function makePainting(state, {brief=null,reading=[],referenceId=null}={}) {
   const {slot,life}=state;
   const recent=life.paintings;
   const last=recent.at(-1);
@@ -107,9 +108,10 @@ export function makePainting(state, {brief=null,reading=[]}={}) {
   const resembles=imagined && /easter island|rapa nui|moai|megalith|stone|ruins/i.test(reference.title);
   const subjectPool=imagined ? (resembles ? ['stones','stones','moth','boat'] : ['moth','boat','blooms']) : view.objects;
   const fresh=subjectPool.filter(item=>!recent.slice(-2).some(picture=>picture.subject===item));
-  const gallery=(life.venueVisits ?? []).find(item=>item.style && slot-item.at<432 &&
+  const chosen=(life.venueVisits ?? []).find(item=>item.id===referenceId && item.style);
+  const gallery=chosen ?? (life.venueVisits ?? []).find(item=>item.style && slot-item.at<432 &&
     !recent.some(picture=>picture.reference===item.id));
-  const useGallery=gallery && roll(slot,282)<.54;
+  const useGallery=gallery && (chosen || roll(slot,282)<.54);
   const learned=Object.keys(state.art ?? {}).filter(key=>Object.hasOwn(artStyles,key));
   const preferred=last?.style && learned.includes(last.style) ? last.style : null;
   const usedStyles=new Set(recent.slice(-2).map(item=>item.style));
