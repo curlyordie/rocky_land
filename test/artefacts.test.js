@@ -1,3 +1,4 @@
+import { openDigs } from '../src/dig-sites.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { archaeologyAt, artefactChat, artefactOption, digStop, openSite, rememberArtefact } from '../worker/artefacts.js';
@@ -61,4 +62,20 @@ test('the music artefact makes an actual rest in the instrumental score',()=>{
   assert.ok(validScore(tune.score));
   assert.ok(tune.score.events.every(([beat])=>beat<16 || beat>=17));
   assert.match(tune.why,/music box/);
+});
+
+
+test('dig holes settle quickly and Rocky can plant directly in the soil Ricky disturbed',()=>{
+  const slot=12000;
+  const {point,location}=archaeologyAt(null,slot,roll).batch.entries[0];
+  const dig={point,location,at:slot};
+  assert.deepEqual(openDigs([dig],[],slot+1),[dig]);
+  assert.deepEqual(openDigs([dig],[],slot+2),[]);
+  const life={dog:{archaeology:{digs:[dig]}},fieldBuilds:[]};
+  const selection=freeBuildOption({slot:slot+10,life},[],()=>.1);
+  assert.equal(selection.fieldBuild.kind,'tree');
+  assert.deepEqual(selection.fieldBuild.point,point);
+  assert.match(selection.activity,/where Ricky dug/);
+  assert.deepEqual(openDigs([dig],[selection.fieldBuild],slot+1),[]);
+  assert.equal(life.dog.archaeology.digs.length,1);
 });

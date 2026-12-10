@@ -810,30 +810,8 @@ export function makeArt({ storybook } = {}) {
   }, model, block, sign, glow, glowBatch, material, customGeo, useTexture, gable, props,
     own: m => { materials.set(Symbol(), m); return m; },
     surfaceTexture: kind => kind === 'asphalt' ? (roadTexture ??= groundTexture('asphalt')) : (tileTexture ??= groundTexture('paving')) };
-  function fieldDisplay(builds,digs) {
+  function fieldDisplay(builds) {
     const group=new THREE.Group();
-    for(const {point,relic} of digs) {
-      const [x,z]=point;
-      const y=surfaceAt(x,z+.78);
-      block(group,'#77553b',x,y+.31,z+.78,.06,.62,.08);
-      sign(group,relic?.title ?? 'Empty dig',relic ? 'RICKY FOUND THIS HERE' : 'ONLY LOOSE SOIL','#efd1a4',x,y+.64,z+.82,1.31,.38);
-      if(relic) {
-        const y=surfaceAt(x-.56,z+.78);
-        block(group,'#796259',x-.56,y+.12,z+.78,.37,.24,.33);
-        if(relic.skill==='evidence') {
-          const idol=model(group,gardenLeaves,'#548a87',[x-.56,y+.44,z+.78],[.17,.28,.15]);
-          idol.rotation.z=.13;
-          for(const line of [-1,0,1]) block(group,'#c9b98e',x-.56,y+.44+line*.07,z+.895,.105,.025,.035);
-        } else {
-          block(group,relic.skill==='phrasing' ? '#b7765c' : '#d7b98a',x-.56,y+.28,z+.78,.28,.09,.21).rotation.z=.11;
-        }
-      }
-      for(let i=0;i<5;i++) {
-        const angle=i*.71;
-        const px=x+Math.cos(angle)*.75, pz=z-Math.sin(angle)*.7;
-        model(group,gardenLeaves,'#806047',[px,surfaceAt(px,pz)+.09,pz],[.22,.12,.18]);
-      }
-    }
     for(const item of builds) {
       const [x,z]=item.point;
       const g=new THREE.Group();

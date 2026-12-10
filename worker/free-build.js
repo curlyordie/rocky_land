@@ -1,3 +1,4 @@
+import { plantingDigs } from '../src/dig-sites.js';
 import { groundNear, openSite } from './artefacts.js';
 import { landmarks } from '../src/world-config.js';
 import { mapBounds } from '../src/world-map.js';
@@ -26,11 +27,23 @@ export function freeBuildOption(state, built, roll) {
       fieldBuild:{...old,rotation:old.rotation+Math.PI/2,color:'#bfadca',remove}};
   }
   if(builds.length>=60) return null;
+  const archaeology=life.dog?.archaeology;
+  const digs=archaeology?.digs ?? [];
+  const buried=(archaeology?.batch?.entries ?? []).filter(entry=>!digs.some(dig=>dig.relic?.id===entry.id));
+  const occupied=[...builds.map(item=>item.point),...gardenPlots,...buried.map(item=>item.point)];
+  const reuse=plantingDigs(digs,slot).find(dig=>openSite(dig.point,built) &&
+    occupied.every(point=>Math.hypot(dig.point[0]-point[0],dig.point[1]-point[1])>2));
+  if(reuse && roll(slot,861)<.72) {
+    const kind=roll(slot,862)<.54 ? 'tree' : 'planter';
+    const {point,location}=reuse;
+    return {action:'craftWard',location,interest:'nature',site:point,
+      activity:`Planting a ${kind} where Ricky dug near ${landmarks[location].name}`,
+      thought:'Ricky loosened the soil here. I can fill it in and grow something in this spot.',
+      fieldBuild:{id:slot,location,point,kind,color:'#8cc68f',rotation:roll(slot,849)*Math.PI*2}};
+  }
   const places=Object.keys(landmarks).filter(id=>id!=='garden');
   const known=life.venueVisits?.find(visit=>places.includes(visit.location) && slot-visit.at<72)?.location;
   const anchorLocation=known && roll(slot,846)<.47 ? known : places[Math.floor(roll(slot,847)*places.length)];
-  const occupied=[...builds.map(item=>item.point),...gardenPlots,...(life.dog?.archaeology?.digs ?? []).map(item=>item.point),
-    ...(life.dog?.archaeology?.batch?.entries ?? []).map(item=>item.point)];
   const [left,top,right,bottom]=mapBounds;
   const explore=roll(slot,855)<.28;
   const anchor=explore ? [left+6+(right-left-12)*roll(slot,856),top+6+(bottom-top-12)*roll(slot,857)] : landmarks[anchorLocation].stop;

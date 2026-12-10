@@ -1,3 +1,4 @@
+import { openDigs } from './dig-sites.js';
 import { fetchFlightSeconds, fetchReturns, fetchRound, fetchStage } from './fetch-round.js';
 import { venueResources } from './venue-resources.js';
 import { treeStage, wardWear } from './ward-life.js';
@@ -845,7 +846,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
       const digging=chosen.mode==='dig' && chosen.seconds>=dogTrip.duration && chosen.seconds<dogTrip.duration+6;
       if(chosen.mode==='dig' && chosen.seconds>=dogTrip.duration+6 && displayedDig!==worldSlot) {
         displayedDig=worldSlot;
-        if(syncFieldDisplay(residentState,true)) atmosphere.refresh();
+        if(syncFieldDisplay(residentState,worldSlot,true)) atmosphere.refresh();
       }
       const pose=chosen.mode==='dig' && !digging ? 'watch' : chosen.mode;
       dog.update(dt,elapsed,frame.moving,activeRoom && !inside ? null : point(visitor.group),frame,inside && roomPlace ? 'watch' : pose);
@@ -1312,11 +1313,12 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
   window.addEventListener('blur',clear);
   document.addEventListener('visibilitychange',clear);
   let displayedDig=null;
-  function syncFieldDisplay(state,includePending=false) {
+  function syncFieldDisplay(state,slot,includePending=false) {
     const builds=state?.life?.fieldBuilds ?? [];
     const archaeology=state?.life?.dog?.archaeology;
-    const digs=includePending && archaeology?.pending
+    const history=includePending && archaeology?.pending
       ? [...archaeology.digs,archaeology.pending] : archaeology?.digs ?? [];
+    const digs=openDigs(history,builds,slot ?? 0);
     let changed=false;
     const nextDigs=digs.map(item=>item.at).join(':');
     if(nextDigs!==digKey) {
@@ -1327,11 +1329,11 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
       }
       digKey=nextDigs;
     }
-    const nextFields=builds.map(item=>item.id+':'+item.at).join(';')+'|'+nextDigs;
+    const nextFields=builds.map(item=>item.id+':'+item.at).join(';');
     if(nextFields!==fieldKey) {
       fieldKey=nextFields;
       fieldGroup?.removeFromParent();
-      fieldGroup=art.fieldDisplay(builds,digs);
+      fieldGroup=art.fieldDisplay(builds);
       city.add(fieldGroup);
       if(lookV2) lookV2.shade(fieldGroup);
       changed=true;
@@ -1358,7 +1360,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
       mapBase=null;
       resized=true;
     }
-    resized=syncFieldDisplay(state,displayedDig===world?.slot) || resized;
+    resized=syncFieldDisplay(state,world?.slot,displayedDig===world?.slot) || resized;
     const works=ward?.works ?? [];
     const ageSlot=world?.slot ?? 0;
     const cache=state?.life?.dog?.cache;

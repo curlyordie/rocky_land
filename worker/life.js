@@ -749,15 +749,13 @@ export function publicLife(life) {
   if(!life) return null;
   const stamp=slot=>new Date(slot*WORLD_SLOT_MS).toISOString();
   const activeDig=life.dog?.stops?.find(stop=>stop.mode==='dig');
-  const activeRelic=life.dog?.archaeology?.batch?.entries.find(item=>item.id===activeDig?.relic);
   return {mood:life.mood, traits:life.traits, bond:life.bond,lesson:life.lesson,
     thought:life.thought ? {...life.thought,at:stamp(life.thought.at)} : null,
     exchange:life.exchange ? {...life.exchange,at:stamp(life.exchange.at)} : null,
     habits:Object.entries(life.habits ?? {}).map(([id,habit])=>({id,...habit,at:stamp(habit.at)})).sort((a,b)=>b.at.localeCompare(a.at)),
     encounter:life.encounter ? {text:life.encounter.text,at:stamp(life.encounter.at)} : null,
     garden:life.garden, ward:life.ward, wishlist:life.wishlist, cafeChat:life.cafeChat, rockBookSeenAt:life.rockBookSeenAt, dog:life.dog ? {...life.dog,archaeology:life.dog.archaeology ? {knows:life.dog.archaeology.knows,digs:life.dog.archaeology.digs,
-      pending:activeDig ? {at:life.dog.slot,point:activeDig.point,location:activeDig.location,
-        relic:activeRelic ? {title:activeRelic.title,skill:activeRelic.skill} : null} : null} : undefined,
+      pending:activeDig ? {at:life.dog.slot,point:activeDig.point} : null} : undefined,
       stops:life.dog.stops?.map(({relic,...stop})=>stop)} : null,
     artefacts:Object.values(life.artefacts ?? {}),fieldBuilds:life.fieldBuilds ?? [], asides:life.asides ?? [], favorite:life.favorite,
     companionThreads:(life.companionThreads ?? []).slice(0,4), venueVisits:(life.venueVisits ?? []).slice(0,8), seasonNotices:(life.seasonNotices ?? []).slice(0,4), weatherNotices:(life.weather?.notices ?? []).slice(0,3), turningPoints:(life.turningPoints ?? []).slice(0,3), pursuits:(life.pursuits ?? []).slice(0,4), opinions:(life.opinions ?? []).slice(0,4)};

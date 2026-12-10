@@ -109,7 +109,7 @@ export function artefactChat(life) {
   return {kind:'artefact',topic:relic.title,artefact:relic,lines:[
     {who:'ricky',text:`I dug up something near ${placeOf(dig.location)?.name ?? 'the path'}. It looks like ${relic.title}. ${relic.clue}`},
     {who:'rocky',text:'Leave it with me a minute. I want to see what I can make of it.'},
-    {who:'ricky',text:'All right. I put a marker where it came out.'}
+    {who:'ricky',text:'All right. The soil’s still loose where I found it.'}
   ]};
 }
 
