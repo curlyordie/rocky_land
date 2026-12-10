@@ -51,6 +51,8 @@ export function paintingRequest(state) {
       mood:life.mood.kind, traits:life.traits,
       memories:memoriesFor(state).slice(-4).map(m=>[m.where,m.text.slice(0,100)]),
       reading:life.favorite?.title?.slice(0,90),
+      galleryReferences:(life.venueVisits ?? []).filter(item=>item.style).slice(0,3)
+        .map(({title,credit,detail})=>({title,credit,detail})),
       previous:previous && {title:previous.title,critique:previous.critique,scene:previous.scene,subject:previous.subject,palette:previous.palette},
       techniques:Object.keys(state.art ?? {}).filter(key=>Object.hasOwn(artStyles,key)),
       choices:paintingChoices, inks:paintInks
@@ -105,6 +107,9 @@ export function makePainting(state, {brief=null,reading=[]}={}) {
   const resembles=imagined && /easter island|rapa nui|moai|megalith|stone|ruins/i.test(reference.title);
   const subjectPool=imagined ? (resembles ? ['stones','stones','moth','boat'] : ['moth','boat','blooms']) : view.objects;
   const fresh=subjectPool.filter(item=>!recent.slice(-2).some(picture=>picture.subject===item));
+  const gallery=(life.venueVisits ?? []).find(item=>item.style && slot-item.at<432 &&
+    !recent.some(picture=>picture.reference===item.id));
+  const useGallery=gallery && roll(slot,282)<.54;
   const learned=Object.keys(state.art ?? {}).filter(key=>Object.hasOwn(artStyles,key));
   const preferred=last?.style && learned.includes(last.style) ? last.style : null;
   const usedStyles=new Set(recent.slice(-2).map(item=>item.style));
@@ -114,7 +119,7 @@ export function makePainting(state, {brief=null,reading=[]}={}) {
   const poolOfStyles=untried.length ? untried : alternate.length ? alternate : learned;
   const fallbackStyle=choose(poolOfStyles,slot,283) ?? null;
   const style=brief?.technique==='none' ? null : learned.includes(brief?.technique) ? brief.technique :
-    revisit && preferred && roll(slot,291)<.45 ? preferred : fallbackStyle;
+    revisit && preferred && roll(slot,291)<.45 ? preferred : useGallery ? gallery.style : fallbackStyle;
   const subject=revisit ? last.subject : (brief?.subject ?? choose(fresh.length ? fresh : subjectPool,slot,285));
   const scene=revisit ? last.scene : (brief?.scene ?? (imagined ? 'dream' : view.scene));
   const feeling=life.mood.kind;
@@ -135,16 +140,16 @@ export function makePainting(state, {brief=null,reading=[]}={}) {
     choose(options.length ? options : subjectTitles,slot,289));
   const focus=subjects[subject] ?? 'the shape I drew before';
   const treatment=framing==='wide' ? 'left room around' : framing==='close' ? 'moved in close to' : 'set the light off to one side of';
-  const why=brief?.intent || (revisit ? `I went back to “${last.title}” to change the ${change}. This time I ${treatment} ${focus}.` :
+  const why=brief?.intent || (useGallery && !revisit ? `I took a cue from “${gallery.title}” and ${treatment} ${focus}.` : revisit ? `I went back to “${last.title}” to change the ${change}. This time I ${treatment} ${focus}.` :
     imagined ? `I kept thinking about “${reference.title}”. I made an imagined scene and ${treatment} ${focus}.` :
       `I was thinking about ${view.name}. I ${treatment} ${focus}, the part I wanted to hold onto.`);
   const critique=brief?.critique || (subject==='custom' ? 'The space around the shape changed how it reads. I’d keep working from there.' : choose(captions[subject],slot,290));
   const next=brief?.change ?? (subject==='lantern' || subject==='cup' ? 'light' : framing==='wide' ? 'distance' : 'space');
   const useReference=!brief && imagined;
-  const source=(style && state.art[style]?.source) || (useReference ? reference.url : null) || null;
+  const source=(useGallery && style===gallery.style ? gallery.url : null) || (style && state.art[style]?.source) || (useReference ? reference.url : null) || null;
   const seed=(revisit && last.seed) || hashText([slot,title,life.traits.creativity].join('/'));
   const marks=brief?.marks.length ? brief.marks : (revisit ? last.marks ?? [] : []);
-  const record={title,scene,subject,palette,framing,style:style ?? null,revision,critique,change:next,slot,memory:memory?.slot,seed,marks};
+  const record={title,scene,subject,palette,framing,style:style ?? null,revision,critique,change:next,slot,memory:memory?.slot,seed,marks,reference:useGallery && style===gallery.style ? gallery.id : undefined};
   const strokes=paintComposition(record);
   return {record,drawing:{topic:title,interest:useReference ? (reference.interest ?? 'art') : 'art',
     motif:`painting-${style ?? 'free'}-${revision}`,caption:critique,why,url:source,strokes}};

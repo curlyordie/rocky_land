@@ -1,3 +1,4 @@
+import { venueResources } from './venue-resources.js';
 import { celebrations } from './seasons.js';
 import { wishbookNote } from './wishbook-note.js';
 import { surfaceAt } from './world-map.js';
@@ -1147,6 +1148,42 @@ export function makeArt({ storybook } = {}) {
       sphere.rotation.set(.2,.9,.4);
     }
   }
+  function resourceDisplays(scene, collection, color) {
+    if (!collection) return;
+    const exhibits=collection.items.filter(item=>item.image || item.video).slice(0,4);
+    const backZ=-4.20;
+    if (collection.game) {
+      sign(scene,'RELAY ARCADE','THREE IN A ROW · LIGHTS OUT',color,3.9,2.03,backZ,3,.75);
+      return;
+    }
+    exhibits.forEach((item,index)=>{
+      const x=(index-(exhibits.length-1)/2)*2.62;
+      const frame=screen(480,300);
+      const pen=frame.canvas.getContext('2d');
+      pen.fillStyle='#211a2c';
+      pen.fillRect(0,0,480,300);
+      pen.fillStyle=color;
+      pen.font='bold 23px sans-serif';
+      pen.textAlign='center';
+      pen.fillText(item.title,240,148,440);
+      pen.font='16px sans-serif';
+      pen.fillText(item.video ? 'COOKING VIDEO · OPEN THE COLLECTION' : item.credit,240,180,440);
+      block(scene,'#392c3c',x,1.55,backZ,2.25,1.42,.11);
+      model(scene,plane,frame.material,[x,1.55,backZ+.063],[2.11,1.32,1]);
+      if(!item.image) return;
+      const image=new Image();
+      image.crossOrigin='anonymous';
+      image.onload=()=>{
+        const ratio=Math.min(480/image.width,300/image.height);
+        const width=image.width*ratio,height=image.height*ratio;
+        pen.fillStyle='#211a2c';
+        pen.fillRect(0,0,480,300);
+        pen.drawImage(image,(480-width)/2,(300-height)/2,width,height);
+        frame.texture.needsUpdate=true;
+      };
+      image.src=item.image;
+    });
+  }
   function room(place) {
     if (place.theme === 'home' || place.theme === 'cottage') return homeRoom(place);
     const layout=venueLayout(place);
@@ -1189,7 +1226,8 @@ export function makeArt({ storybook } = {}) {
     block(set,'#736185',0,4.08,-4.5,13.4,.15,.37);
     block(set,place.color,0,3.34,-4.25,13.05,.05,.09,true);
     block(set,place.color,0,.069,4.62,13.52,.07,.13,true);
-    sign(set,place.sign,place.suffix,place.color,0,2.54,-4.22,5.3,1.37);
+    const collection=venueResources(place);
+    sign(set,place.sign,place.suffix,place.color,0,collection ? 2.91 : 2.54,-4.22,5.3,1.15);
     glow(set,place.color,0,-2.8,10.5,.58,.045);
     block(set,place.color,0,.049,3.92,2,.012,.21,true);
     const network=layout.type==='network' || layout.type==='science';
@@ -1246,6 +1284,7 @@ export function makeArt({ storybook } = {}) {
     }
     bake(set);
     stockInterior(shelves,scene,place);
+    resourceDisplays(scene,collection,place.color);
     return scene;
   }
   function character(player = false) {

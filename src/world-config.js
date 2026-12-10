@@ -104,6 +104,13 @@ export const landmarks = {
       ['Tying up the boat', 'The quietest part of the pier is just past the lamps.']
     ]
   },
+  gallery: {
+    name:'Afterimage Gallery', short:'Gallery', sign:'AFTERIMAGE', suffix:'GALLERY & PRINT ROOM', theme:'gallery',
+    center:[-10.5,17.0], size:[6.0,5.0,3.8], stop:[-10.5,13.4], front:[0,-1],
+    color:'#ef9ecf', walls:'#50405f', subject:'Painting, prints and sculpture',
+    description:'Study original works through reproductions in the print room, from woodcuts to oil painting and sculpture.',
+    lessons:[['Looking over the print room','Flat colour, ink, paper and scale all change how a reproduction reads.']]
+  },
   // The big chalk wall closing off the south side of Wall Square. Rocky draws what he has been reading about; the gallery of older pictures sits beside it.
   wall: {
     name: 'Rocky’s Chalk Wall', short: 'Wall', sign: 'CHALK WALL', suffix: 'GALLERY', theme: 'wall', everyday: true, enter: false,

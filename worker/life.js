@@ -1,3 +1,4 @@
+import { recordVenueVisit, venueOptions } from './venue-visits.js';
 import { celebrations, seasonAt } from '../src/seasons.js';
 import { updateWish, wishOptions } from './wishlist.js';
 import { cafeChatVisit, cafeChatWeight, cafeFlyerVisit, cafeFlyerWeight, discoverCafeChat, noticeCafeFlyer, recordCafeChat } from './cafe-chat.js';
@@ -70,7 +71,7 @@ export function lifeState(previous, slot) {
     bond:memory?.bond ?? {talks:0}, thought:memory?.thought ?? null, exchange:memory?.exchange ?? null, dog:memory?.dog ?? null,
     asides:memory?.asides ?? [], recentAsides:memory?.recentAsides ?? memory?.asides?.map(aside=>aside.text) ?? [],
     turningPoints:memory?.turningPoints ?? [], pursuits:memory?.pursuits ?? [], lastDive:memory?.lastDive, lastVoice:memory?.lastVoice, lastDiary:memory?.lastDiary,
-    paintings:memory?.paintings ?? [], artMemories:memory?.artMemories ?? [], opinions:memory?.opinions ?? [],
+    venueVisits:memory?.venueVisits ?? [], paintings:memory?.paintings ?? [], artMemories:memory?.artMemories ?? [], opinions:memory?.opinions ?? [],
     seasonNotices:memory?.seasonNotices ?? [], weather:memory?.weather ?? null, lastLearn:memory?.lastLearn, lesson:memory?.lesson ?? null, learnNudges:memory?.learnNudges ?? null
   };
 }
@@ -242,7 +243,16 @@ export function chooseFreeLife(state, profile, built=[]) {
   let needle=roll(slot,201)*weights.reduce((sum,[,value])=>sum+value,0);
   for(const [item,value] of weights) {
     needle-=value;
-    if(needle<0) return item;
+    if(needle<0) {
+      // A low-key outing can turn into a stop at an exhibit or terminal.
+      if (['quiet','lookout'].includes(item?.action) && !item.pursuit && roll(slot,804)<.48) {
+        const visits=venueOptions(state,roll);
+        let preference=roll(slot,805)*visits.reduce((total,[,score])=>total+score,0);
+        const stop=visits.find(([,score])=>(preference-=score)<0);
+        if (stop) return stop[0];
+      }
+      return item;
+    }
   }
   return quiet;
 }
@@ -604,6 +614,13 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue, cafeExchang
   }
   const editDiscovery=discoverWardEditing(life,action,slot,roll);
   if(editDiscovery && !feel) thought=editDiscovery;
+  if (['venueMedia','arcade'].includes(action)) {
+    const visit=recordVenueVisit(life,plan,slot,roll);
+    if (visit) {
+      state.experience.pursuit={title:plan.activity,reason:visit.detail,subject:visit.title,url:visit.url};
+      thought=visit.detail;
+    }
+  }
   const wishThought=updateWish(life,plan,slot,life.lesson?.at===slot ? life.lesson : null,roll,cafeExchange);
   if(wishThought) thought=wishThought;
   if(visitor!=null && visitor!==life.encounter?.minute) {
@@ -656,5 +673,5 @@ export function publicLife(life) {
     habits:Object.entries(life.habits ?? {}).map(([id,habit])=>({id,...habit,at:stamp(habit.at)})).sort((a,b)=>b.at.localeCompare(a.at)),
     encounter:life.encounter ? {text:life.encounter.text,at:stamp(life.encounter.at)} : null,
     garden:life.garden, ward:life.ward, wishlist:life.wishlist, cafeChat:life.cafeChat, rockBookSeenAt:life.rockBookSeenAt, dog:life.dog, asides:life.asides ?? [], favorite:life.favorite,
-    seasonNotices:(life.seasonNotices ?? []).slice(0,4), weatherNotices:(life.weather?.notices ?? []).slice(0,3), turningPoints:(life.turningPoints ?? []).slice(0,3), pursuits:(life.pursuits ?? []).slice(0,4), opinions:(life.opinions ?? []).slice(0,4)};
+    venueVisits:(life.venueVisits ?? []).slice(0,8), seasonNotices:(life.seasonNotices ?? []).slice(0,4), weatherNotices:(life.weather?.notices ?? []).slice(0,3), turningPoints:(life.turningPoints ?? []).slice(0,3), pursuits:(life.pursuits ?? []).slice(0,4), opinions:(life.opinions ?? []).slice(0,4)};
 }

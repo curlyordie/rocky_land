@@ -1,3 +1,5 @@
+import { venueResources } from './venue-resources.js';
+import { VenueView } from './venue-view.jsx';
 import { dogAgenda, STUDY_END, thoughtAt, worldSeconds } from './life-world.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -14,7 +16,7 @@ import { look } from './look.js';
 import { drawingProgress } from './wall.js';
 import { currentActivity, inProgressProjects, makingReport } from './current-activity.js';
 
-const placeIcons = { garden: Sprout, lake: Waves, relay: Monitor, university: GraduationCap, kitchen: Utensils, pub: Music2, diner: Coffee, market: ShoppingCart, home: House, wall: Palette, lookout: Compass, playpark: PawPrint };
+const placeIcons = { gallery: Images, garden: Sprout, lake: Waves, relay: Monitor, university: GraduationCap, kitchen: Utensils, pub: Music2, diner: Coffee, market: ShoppingCart, home: House, wall: Palette, lookout: Compass, playpark: PawPrint };
 const placeClass = id => `place-${id}`;
 const arrows = { up: ArrowUp, left: ArrowLeft, down: ArrowDown, right: ArrowRight };
 
@@ -197,7 +199,9 @@ export function CityView({ snapshot, status, initialPage=null }) {
   const [ready,setReady]=useState(false);
   const [unavailable,setUnavailable]=useState(false);
   const [context,setContext]=useState({ room:null, near:null, walking:false, follow:false, followRicky:false, canTalk:false, nearDog:false, nearWall:false, plaque:null, bedtime:'awake',atLake:false,atGarden:false,rowing:false });
+  const [openVenue,setOpenVenue]=useState(null);
   const { room,near,walking,follow,followRicky,canTalk,nearDog,nearWall,plaque,bedtime,rowing }=context;
+  useEffect(()=>setOpenVenue(null),[room]);
   const refocus=()=>requestAnimationFrame(()=>surface.current?.focus({preventScroll:true}));
   const closeActivity=()=>{
     setActivityOpen(false);
@@ -358,6 +362,8 @@ export function CityView({ snapshot, status, initialPage=null }) {
   },[residentState,bedtime,age,rowing,dogNow?.mode,dogNow?.activity]);
   const prompt=near==='lake' ? 'Watch the boat' : null;
 
+  const collection=room ? venueResources(placeOf(room)) : null;
+  const venueVisit=snapshot?.resident?.life?.venueVisits?.find(item=>item.location===room);
   return <section className={`game-view${room ? ' game-interior' : ''}`} aria-label="Playable city">
     <div className="city-surface" ref={surface} role="region" tabIndex={0} aria-label="First-person city. Move with WASD, drag or use the left and right arrows to look, and interact with E."/>
     <div className="game-vignette" aria-hidden="true"/>
@@ -379,8 +385,11 @@ export function CityView({ snapshot, status, initialPage=null }) {
       <button className="hud-button hud-ricky" type="button" disabled={!ready} aria-pressed={followRicky} aria-label={followRicky ? 'Stop following Ricky' : 'Find Ricky'} title={followRicky ? 'Stop following' : 'Find Ricky'} onClick={()=>scene.current?.focusDog()}>
         <PawPrint size={19}/>
       </button>
+      {collection && <button className="hud-button hud-text" type="button" aria-expanded={openVenue===room}
+        onClick={()=>setOpenVenue(openVenue===room ? null : room)}><Images size={16}/> {collection.game ? 'Arcade' : 'Collection'}</button>}
       {room && <button className="hud-button hud-text" type="button" onClick={()=>scene.current?.exit()}><ArrowLeft size={16}/> Outside</button>}
     </div>
+    {collection && openVenue===room && <VenueView key={room} collection={collection} visit={venueVisit} onClose={()=>setOpenVenue(null)}/>}
     {activityOpen && <ActivityPanel onClose={closeActivity} making={makingReport(residentState,snapshot?.city,age)} activities={currentActivity({ resident:residentState, age,
       place:place?.name, reading, liveDrawing, dog:dogNow, walking, bedtime, rowing })}/>}
     <button className="mini-map" type="button" aria-label="Open map" onClick={()=>setMapOpen(true)} hidden={!!room}>

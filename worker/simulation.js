@@ -262,7 +262,7 @@ export async function runTick(env, timestamp) {
     const {record,drawing:picture}=makePainting(resident,{brief:artVoice?.painting,reading:await recentReading(db,3)});
     resident.life.paintings=[...resident.life.paintings,record].slice(-6);
     if(record.style) {
-      const study=resident.art[record.style];
+      const study=resident.art?.[record.style] ?? {source:picture.url,practices:0};
       resident.art={...resident.art,[record.style]:{...study,practices:study.practices+1}};
       resident.interests.art=Math.min(30,resident.interests.art+1);
     }

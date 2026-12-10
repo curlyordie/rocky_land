@@ -454,3 +454,11 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 21px; 
 }
 .map-key .ricky-dot { margin-left:5px; background:#e0ab79 }
 .resident-copy .rocky-aside { margin-top:6px; color:#a7e6dc }
+
+.venue-panel { width:min(380px,calc(100vw - 24px)); max-height:min(68dvh,620px); }
+.venue-items { padding:0 12px 14px; display:grid; gap:10px; overflow:auto; max-height:min(56dvh,510px); }
+.venue-items h3 { margin:0 }
+.venue-items img { width:100%; max-height:230px; object-fit:contain; border-radius:8px }
+.venue-items iframe { width:100%; aspect-ratio:16 / 9; border:0 }
+.arcade-board { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; max-width:175px }
+.arcade-board :is(button,span) { aspect-ratio:1; display:grid; place-items:center; color:#f9daca; background:#282039; border:1px solid #8b748e; border-radius:6px; font:600 20px system-ui }
