@@ -2,7 +2,7 @@ import { companionOuting, companionThreadChat, companionThreadLifetime, finishCo
 import { recordVenueVisit, venueOptions } from './venue-visits.js';
 import { celebrations, seasonAt } from '../src/seasons.js';
 import { updateWish, wishOptions } from './wishlist.js';
-import { cafeChatVisit, cafeChatWeight, cafeFlyerVisit, cafeFlyerWeight, discoverCafeChat, noticeCafeFlyer, recordCafeChat } from './cafe-chat.js';
+import { cafeChatVisit, cafeChatWeight, cafeDiscoveryVisit, cafeFlyerVisit, cafeFlyerWeight, discoverCafeChat, noticeCafeFlyer, recordCafeChat } from './cafe-chat.js';
 import { noticeWeather } from './weather-memory.js';
 import { discoverWardEditing, finishWardCraft, wardCraftOptions } from './ward-craft.js';
 import { pressingNeeds } from '../src/status.js';
@@ -177,6 +177,8 @@ export function chooseFreeLife(state, profile, built=[]) {
   const room=pick(houses,slot,751);
   const onRepeat=last.slice(0,3).filter(key=>['quiet','lookout','walkDog'].includes(key)).length>=2;
   const wandering=onRepeat ? .42 : 1;
+  const cafeWeight=cafeChatWeight(life,slot,{company:pressingNeeds(state).rocky?.kind==='company',repetitive:onRepeat});
+  const lookInside=cafeDiscoveryVisit(life,slot);
   const candidates=[
     [option('wishDesk','home','places','Looking through the notebook','I wondered what was on the inside cover.'),
       life.wishlist && life.wishlist.noteReadAt==null ? 1.7 : 0],
@@ -187,7 +189,7 @@ export function chooseFreeLife(state, profile, built=[]) {
     [learn, learnWeight(life,slot)],
     [option('watchFetch','playpark','nature','Stopping by the play park','I wanted to sit by the play park for a minute.'),
       life.dog?.familiarity?.playpark ? .7 : 0],
-    [cafeChatVisit,cafeChatWeight(life,slot)],
+    [cafeChatVisit,cafeWeight],
     [cafeFlyerVisit,cafeFlyerWeight(life,slot)],
     [quiet, (mood==='Sad' ? 3.1 : mood==='Uneasy' ? 2.6 : 1.1)*wandering],
     [together, (mood==='Sad' ? 4 : 1+life.traits.empathy/50) + Math.min(.4,(life.bond?.talks ?? 0)*.05)],
@@ -251,6 +253,7 @@ export function chooseFreeLife(state, profile, built=[]) {
         const followUp=companionOuting(life,slot,roll);
         if(followUp) return followUp;
       }
+      if (lookInside && ['quiet','lookout'].includes(item?.action) && !item.pursuit && roll(slot,825)<.54) return lookInside;
       // A low-key outing can turn into a stop at an exhibit or terminal.
       if (['quiet','lookout'].includes(item?.action) && !item.pursuit && roll(slot,804)<.48) {
         const visits=venueOptions(state,roll);
@@ -607,7 +610,10 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue, cafeExchang
   const noticedFlyer=noticeCafeFlyer(life,{action,location,slot},roll);
   if (foundCafe && !feel) thought='There was a chat room open on one of the café screens. Looked like a few people actually use it.';
   else if (noticedFlyer && !feel) thought='Someone put up a RockBook flyer outside Relay. Wonder who actually hangs around on there.';
-  if (action==='cafeChat') recordCafeChat(life,cafeExchange);
+  if (action==='cafeChat' && cafeExchange) {
+    recordCafeChat(life,cafeExchange);
+    thought=`I caught ${cafeExchange.handle} in After Hours. ${cafeExchange.lines.at(-1).text}`;
+  }
   if(action!=='sleep' && roll(slot,763)<.24) {
     const season=seasonAt(slot*WORLD_SLOT_MS);
     const unseen=[...season.events,...(season.snow ? ['winter'] : [])].filter(id=>!(life.seasonNotices ?? []).some(notice=>notice.id===id && notice.year===season.year));

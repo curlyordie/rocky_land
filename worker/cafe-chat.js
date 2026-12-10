@@ -14,8 +14,8 @@ const regulars = [
 ];
 
 export const cafeChatVisit = {
-  action:'cafeChat',location:'relay',interest:'networks',activity:'Talking on the café terminal',
-  thought:'I went back to see who was around.'
+  action:'cafeChat',location:'relay',interest:'networks',activity:'Dropping into After Hours',
+  thought:'I wanted to see who was around.'
 };
 
 const flyerMemorySlots=144;
@@ -37,7 +37,7 @@ export function noticeCafeFlyer(life,{action,location,slot},roll) {
 
 export function discoverCafeChat(life, { action, location, slot }, roll) {
   const elapsed=slot-(life.rockBookSeenAt ?? -Infinity);
-  const chance=elapsed>0 && elapsed<flyerMemorySlots ? .32 : .16;
+  const chance=elapsed>0 && elapsed<flyerMemorySlots ? .48 : .16;
   if (!life.cafeChat && location==='relay' && ordinaryCafeActions.includes(action) && roll(slot,701)<chance) {
     life.cafeChat={discoveredAt:slot,lastAt:null,exchanges:[]};
     return true;
@@ -45,10 +45,20 @@ export function discoverCafeChat(life, { action, location, slot }, roll) {
   return false;
 }
 
-export function cafeChatWeight(life, slot) {
+export function cafeChatWeight(life, slot, {company=false, repetitive=false}={}) {
   const room=life.cafeChat;
-  if (!room || slot-(room.lastAt ?? room.discoveredAt)<12) return 0;
-  return 1.75;
+  if (!room) return 0;
+  const elapsed=slot-(room.lastAt ?? room.discoveredAt);
+  if (elapsed<(room.lastAt==null ? 4 : 9)) return 0;
+  const waiting=room.lastAt==null ? 1.7 : Math.min(1.1,Math.max(0,elapsed-18)/36);
+  return 2.4+waiting+(company ? 2.1 : 0)+(repetitive ? 1.4 : 0);
+}
+
+export function cafeDiscoveryVisit(life, slot) {
+  const since=slot-(life.rockBookSeenAt ?? -Infinity);
+  if (life.cafeChat || since<2 || since>=flyerMemorySlots) return null;
+  return {action:'quiet',location:'relay',interest:'networks',activity:'Looking around inside Relay Net Café',
+    thought:'That flyer made me curious what people use the café terminals for.'};
 }
 
 const budget={visitor:'rocky:cafe',reservation:106,maxPromptBytes:2700,maxTokens:160,
@@ -65,16 +75,23 @@ export async function cafeConversation(env, resident, slot, wish = null) {
   const regular=regulars[offset];
   const previous=history.find(chat=>chat.handle===regular.handle);
   const turn=history.filter(chat=>chat.handle===regular.handle).length;
-  const lived=life.pursuits?.[0]?.result ?? life.opinions?.[0]?.text;
+  const lived=life.pursuits?.[0]?.result ?? life.venueVisits?.[0]?.detail ?? life.opinions?.[0]?.text;
+  const returns=previous && slot-previous.slot<144;
+  const callbacks=[
+    ['Did you have another go at the thing you were talking about?', 'If you do take another run at it, tell me what changed.'],
+    ['You never said which bit of that was giving you trouble.', 'Tell me what you’d do differently next time. That’s usually the interesting part.'],
+    ['I kept thinking about what you said last time. Do you still see it that way?', 'Fair. Some details only register the second time through.']
+  ];
+  const callback=callbacks[offset];
   const fallback={
-    opening:regular.openings[turn%regular.openings.length],
+    opening:returns ? callback[0] : regular.openings[turn%regular.openings.length],
     rocky:lived ? `I’ve had something stuck in my head too. ${lived}` : [
       'I came in here for a coffee and spent half an hour staring at the login screen.',
       'I’ve mostly been out walking. The ward sounds different from one end to the other.',
-      'I’ve got a half-finished thing at home that keeps looking better whenever I leave the room.'
+      'I was in the mood for a chat. What have you been up to?'
     ][offset],
-    reply:regular.replies[turn%regular.replies.length],
-    after:previous ? 'I’ll leave you to it. Probably see you on here again.' : 'All right. I’m Rocky, by the way.'
+    reply:returns ? callback[1] : regular.replies[turn%regular.replies.length],
+    after:previous ? ['I’ll tell you if I spot anything different.','I might come back to that.','I’ll leave that with you for now.'][offset] : 'All right. I’m Rocky, by the way.'
   };
   const makeExchange=value=>({slot,handle:regular.handle,lines:[
     {who:regular.handle,text:value.opening}, {who:'Rocky',text:value.rocky},
