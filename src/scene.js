@@ -4,7 +4,7 @@ import { venueResources } from './venue-resources.js';
 import { treeStage, wardWear } from './ward-life.js';
 import { seasonAt } from './seasons.js';
 import { activityPhase, activityWindows, dogAgenda, dogStops, fetchPark, STUDY_END, worldSeconds } from './life-world.js';
-import { nearbyPoint, pathAt, timedPath } from './world-motion.js';
+import { nearbyPoint, pathAt, timedPath, viewingPath } from './world-motion.js';
 import { crossesDoor, doorwayAt, entryPhase, streetPortal, venueLayout } from './venues.js';
 import * as THREE from 'three';
 import { makeArt } from './city-art.js';
@@ -417,7 +417,11 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     const place=placeOf(id);
     const approach=streetPortal(place,.95), threshold=streetPortal(place,.65);
     moveTo(approach,place.center);
-    if(playerRoute.length || distance(point(visitor.group),approach)<.25) playerRoute.push(threshold);
+    if(playerRoute.length || distance(point(visitor.group),approach)<.25) {
+      playerRoute.push(threshold);
+      return true;
+    }
+    return false;
   }
   function movePlayer(dt) {
     const directions=new Set([...input,...touchInput]);
@@ -1434,6 +1438,26 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
       if(city.userData.doorways.has(id)) walkToDoor(id);
       else moveTo(place.visit ?? place.stop,place.center);
       element.focus({preventScroll:true});
+    },
+    visitProject({location,point:site,look,room}) {
+      const place=placeOf(location);
+      if(!site && !place) return false;
+      if(room && activeRoom===room) return true;
+      exit();
+      if(site) {
+        const route=viewingPath(point(visitor.group),site,environment());
+        if(route===null) return false;
+        follow=null;
+        playerRoute=route;
+        lookAtOnArrival=site;
+      } else if(room && place.enter!==false && city.userData.doorways.has(location)) {
+        return walkToDoor(location);
+      } else {
+        const stop=place.visit ?? place.stop;
+        moveTo(stop,look ?? place.center);
+        if(!playerRoute.length && distance(point(visitor.group),stop)>.25) return false;
+      }
+      return true;
     },
     // Rocky's own city: open districts and his buildings (already registered with setBuiltPlaces).
     setCity({ districts=[], places=[] }={}) {

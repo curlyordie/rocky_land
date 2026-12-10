@@ -42,3 +42,17 @@ export function loopAt(path, seconds, rest=12) {
   const current=seconds<0 ? seconds : seconds%period;
   return pathAt(path,current);
 }
+
+export function viewingPath(start, point, environment) {
+  for(const radius of [1.8,2.7,3.5]) {
+    const candidates=Array.from({length:8},(_,i)=>[
+      point[0]+Math.cos(i*Math.PI/4)*radius,point[1]+Math.sin(i*Math.PI/4)*radius
+    ]).sort((a,b)=>Math.hypot(a[0]-start[0],a[1]-start[1])-Math.hypot(b[0]-start[0],b[1]-start[1]));
+    for(const candidate of candidates) {
+      if(!walkable(candidate,environment.bounds,environment.blocks)) continue;
+      const path=pathBetween(start,candidate,environment);
+      if(path.length || Math.hypot(candidate[0]-start[0],candidate[1]-start[1])<.25) return path;
+    }
+  }
+  return null;
+}

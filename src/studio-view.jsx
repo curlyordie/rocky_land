@@ -1,3 +1,5 @@
+import { ProjectVisit } from './project-visit.jsx';
+import { drawingVisit, tuneVisit, workshopVisit } from './project-destination.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowDownToLine, Music2, Palette } from 'lucide-react';
 import { masterPendingTunes } from './mastering.js';
@@ -36,13 +38,14 @@ export function useGallery() {
   return state;
 }
 
-export function Tune({ tune }) {
+export function Tune({ tune,onVisit }) {
   const audio = useRef(null);
   return <article className="tune-card">
     <div className="tune-head"><span className="tune-icon"><Music2 size={18}/></span>
       <div><h3>{tune.title}</h3>
         <p className="tune-meta">{tune.mood} · {tune.musicalKey} · {tune.tempo} bpm · {length(tune.seconds)} · {when(tune.createdAt)}</p></div></div>
     <p className="tune-why">{tune.why}</p>
+    <ProjectVisit visit={tuneVisit(tune)} onVisit={onVisit}/>
     {tune.ready
       ? <div className="tune-play">
           <audio ref={audio} controls preload="none" src={tune.mp3} aria-label={`Play ${tune.title}`}
@@ -53,7 +56,7 @@ export function Tune({ tune }) {
   </article>;
 }
 
-export function StudioView({ projects = [] }) {
+export function StudioView({ projects = [], onVisit }) {
   const { data, error } = useGallery();
   const tunes = data?.tunes ?? [], drawings = data?.drawings ?? [];
   return <>
@@ -66,6 +69,7 @@ export function StudioView({ projects = [] }) {
     {projects.length ? <div className="mind-grid">{projects.map(project=><article className="record workshop-project" key={project.slot}>
       <div className="record-date"><span>{project.format}</span><span>{when(project.date)}</span></div>
       <h2>{project.title}</h2><p>{project.note}</p>
+      <ProjectVisit visit={workshopVisit(project)} onVisit={onVisit}/>
       <div className="workshop-links">
         <a href={project.play} target="_blank" rel="noopener noreferrer">{project.type==='zine' ? 'Read zine' : 'Play game'}</a>
         <a href={project.download} download><ArrowDownToLine size={14}/> HTML source</a>
@@ -74,7 +78,7 @@ export function StudioView({ projects = [] }) {
     </article>)}</div> : <div className="empty">His workshop is quiet for now.</div>}
     {data && <>
       <h2 className="mind-heading"><Music2 size={15}/> Tunes <small className="count">{data.totals.tunes} so far · up to {data.limits.tunesPerDay} a day</small></h2>
-      {tunes.length ? <div className="tune-list">{tunes.map(tune => <Tune key={tune.id} tune={tune}/>)}</div>
+      {tunes.length ? <div className="tune-list">{tunes.map(tune => <Tune key={tune.id} tune={tune} onVisit={onVisit}/>)}</div>
         : <div className="empty">He hasn’t composed anything yet. Every few hours, on a free visit, he might.</div>}
       <h2 className="mind-heading"><Palette size={15}/> Drawings <small className="count">{data.totals.drawings} saved as PNG</small></h2>
       {drawings.length ? <div className="drawing-grid">{drawings.map(item => <article className="drawing-card" key={item.id}>
@@ -82,6 +86,7 @@ export function StudioView({ projects = [] }) {
           <img src={item.png} width="500" height="320" loading="lazy" decoding="async" alt={`${item.topic}, artwork by Rocky`}/></a>
         <div className="drawing-info"><div><h3>{item.topic}</h3><p>{item.why ?? item.caption}</p><small>{when(item.createdAt)}</small></div>
           <a className="download" href={item.download} download aria-label={`Download the drawing of ${item.topic} as PNG`} title="Download PNG"><ArrowDownToLine size={19}/></a></div>
+        <ProjectVisit visit={drawingVisit(item)} onVisit={onVisit}/>
         {(item.study || item.painting) && <details className="studio-study"><summary>{item.study?.style ?? 'Rocky’s reflection'}</summary>
           <blockquote>{item.caption}</blockquote>
           {item.source && <a href={item.source} target="_blank" rel="noopener noreferrer">What Rocky read</a>}

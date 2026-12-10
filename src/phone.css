@@ -223,3 +223,6 @@
   .rocky-overview { width:min(258px,calc(100% - 24px)); max-height:42dvh; }
   .overview-row > span > .overview-takeaway { -webkit-line-clamp:1; }
 }
+
+.project-visit { display:inline-flex; gap:6px; align-items:center; justify-self:start; width:fit-content; margin-top:4px; padding:6px 10px; border:1px solid #9be6ef55; border-radius:9px; background:#142f3b; color:#c2f2f6; font:inherit; font-size:12px; cursor:pointer }
+.project-visit:hover { background:#204657 }

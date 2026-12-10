@@ -586,32 +586,35 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue, cafeExchang
     } else thought=after;
   }
   if(action==='garden') {
-    let changed=null;
+    let changed=null, changedPlot;
     const occupied=new Set(life.garden.map(item=>item.plot));
     const vacant=gardenPlots.map((_,i)=>i).filter(i=>!occupied.has(i));
     const removable=life.garden.filter(item=>!item.source);
     if(free?.application && vacant.length) {
       const {kind,design,result}=free.application;
       const plot=pick(vacant,slot,230);
+      changedPlot=plot;
       life.garden=[...life.garden,{kind,design,plot,at:slot,source:free.pursuit}];
       changeTrait(life,'outdoors',2);
       thought=result;
       changed=`${free.application.title}. Inspired by ${free.pursuit.subject}.`;
     } else if(removable.length && life.garden.length>=2 && (vacant.length===0 || roll(slot,227)>.78)) {
       const old=pick(removable,slot,228);
+      changedPlot=old.plot;
       life.garden=life.garden.filter(item=>item.plot!==old.plot);
       thought=`I cleared the old ${old.kind} to give the rest more room.`;
       changed=`Cleared a ${old.kind} from the Lakeside Garden.`;
     } else if(vacant.length) {
       const front=vacant.filter(plot=>plot<4);
       const kind=pick(['tree','planter','lantern'],slot,229), plot=pick(front.length ? front : vacant,slot,230);
+      changedPlot=plot;
       life.garden=[...life.garden,{kind,plot,at:slot}];
       thought=kind==='tree' ? 'I planted a tree. I want to see its shadow on the water when it gets taller.'
         : kind==='planter' ? 'I put in a planter for some color by the path.' : 'I set a lantern by the path for whoever walks through after dark.';
       changed=`Added a ${kind} to the Lakeside Garden.`;
     }
     if(changed) {
-      state.experience.gardenWork={title:changed,reason:free?.pursuit?.reason ?? thought,url:free?.pursuit?.url};
+      state.experience.gardenWork={title:changed,plot:changedPlot,reason:free?.pursuit?.reason ?? thought,url:free?.pursuit?.url};
       state.city={...state.city,log:[{slot,text:changed},...(state.city?.log ?? [])].slice(0,12)};
     }
   }

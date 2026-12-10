@@ -1,3 +1,5 @@
+import { buildingVisit, fieldVisit, tuneVisit, wardVisit, workshopVisit } from './project-destination.js';
+import { gardenPlots } from './life-world.js';
 import { activityPhase, STUDY_END, WORLD_SLOT_MS } from './life-world.js';
 import { activityFinished, rockyStatus, rickyStatus } from './status.js';
 import { placeOf } from './world-config.js';
@@ -72,10 +74,10 @@ function projectProgress({ resident, city, age, liveDrawing, location, workshop=
   if (experience && !resident.asleep && age < WORLD_SLOT_MS/1000) {
     const { drawing, composing, project, pursuit, wardTarget, gardenWork } = experience;
     if (drawing && action==='draw') items.push({
-      title:drawing.topic, kind:'Painting', reason:[pursuit?.reason,drawing.why].filter(Boolean).join(' '), url:drawing.url ?? pursuit?.url, destination:'Chalk Wall'
+      title:drawing.topic, kind:'Painting', reason:[pursuit?.reason,drawing.why].filter(Boolean).join(' '), url:drawing.url ?? pursuit?.url, destination:'Chalk Wall',visit:{location:'wall'}
     });
     else if (composing && action==='compose') items.push({
-      title:composing.title, kind:'Music', reason:composing.why ?? experience.intent, destination:'Studio · Tunes'
+      title:composing.title, kind:'Music', reason:composing.why ?? experience.intent, destination:'The Last Light pub · Jukebox',visit:tuneVisit(composing)
     });
     else if (action==='compose') items.push({
       title:'Working out a melody',kind:'Music',reason:pursuit?.reason ?? experience.intent,destination:'Studio · Tunes'
@@ -87,13 +89,16 @@ function projectProgress({ resident, city, age, liveDrawing, location, workshop=
       const saved = workshop.find(item=>item.slot===project.slot);
       const topic = project.topic ?? saved?.topic;
       items.push({title:project.title,kind:saved?.format ?? 'Workshop project',
-        reason:project.why ?? saved?.note,inspiration:topic,url:project.url ?? saved?.source,destination:'Studio · Workshop'});
+        reason:project.why ?? saved?.note,inspiration:topic,url:project.url ?? saved?.source,destination:'Studio · Workshop',
+        visit:workshopVisit(saved ?? project), read:saved?.type==='zine' ? saved.play : null});
     } else if (action==='craftWard') items.push({
       title:pursuit?.title ?? experience.activity ?? 'Ward work', kind:'Ward work', reason:pursuit?.reason,url:pursuit?.url,
+      visit:fieldVisit({point:experience.site,location}) ?? wardVisit(resident.life?.ward?.works?.find(item=>item.target===wardTarget && item.at===resident.journey?.slot))
+        ?? {location:wardTarget ?? location},
       destination:experience.site && placeOf(location) ? 'Near '+placeOf(location).name : placeOf(wardTarget ?? location)?.name ?? experience.place
     });
     else if (action==='garden' && gardenWork) items.push({
-      ...gardenWork,kind:'Garden work',destination:'Lakeside Garden'
+      ...gardenWork,kind:'Garden work',destination:'Lakeside Garden',visit:{location:'garden',point:gardenPlots[gardenWork.plot]}
     });
     else if (action==='make') items.push({title:'Workshop session · no piece recorded',kind:'Workshop',reason:experience.intent,destination:'Studio · Workshop'});
   }
@@ -102,11 +107,11 @@ function projectProgress({ resident, city, age, liveDrawing, location, workshop=
   const ship = resident?.life?.ward?.lake;
   if ((ship?.stage===1 || ship?.stage===2) && !(action==='craftWard' && (experience.wardTarget ?? location)==='lake' && creation)) {
     items.push({title:'Mercury Lake sailing ship',kind:ship.stage===1 ? 'Inlet surveyed' : 'Inlet open · rigging to do',
-      reason:ship.reason,url:ship.url,destination:'Mercury Lake'});
+      reason:ship.reason,url:ship.url,destination:'Mercury Lake',visit:{location:'lake'}});
   }
   for (const building of city?.underConstruction ?? []) {
     items.push({title:building.name,kind:building.stageName ?? 'Under construction',
-      reason:building.reason,destination:building.district});
+      reason:building.reason,destination:building.district,visit:buildingVisit(building)});
   }
   if (city?.plan?.name) items.push({
     title:city.plan.name,kind:'Planned',reason:city.plan.reason,inspiration:city.plan.why,

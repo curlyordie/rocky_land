@@ -1,3 +1,6 @@
+import { ProjectVisit } from './project-visit.jsx';
+import { buildingVisit, fieldVisit, wardVisit } from './project-destination.js';
+import { placeOf } from './world-config.js';
 import React, { useEffect, useState } from 'react';
 import { Building2, Compass, Hammer, Lightbulb, MapPin } from 'lucide-react';
 
@@ -35,7 +38,7 @@ function useCity() {
 }
 
 // Rocky's city: what he has built, what is going up, and what he is planning next and why.
-export function CityPlanView() {
+export function CityPlanView({ fieldBuilds=[],onVisit }={}) {
   const { data, error } = useCity();
   const intro = <header className="page-intro inner"><div className="ui-label"><Building2 size={15}/> Built by Rocky</div><h1>His city</h1>
     <p>When an interest sticks or turns into a hobby, Rocky decides to build something for it, picks a plot, and opens new districts when he runs out of room. He’s in charge.</p></header>;
@@ -52,6 +55,7 @@ export function CityPlanView() {
           <div className="bar"><i style={{ width: Math.max(3, b.progress * 100) + '%' }}/></div>
           <p>{b.stageName} · {Math.round(b.progress * 100)}% · ready {ago(b.readyAt)} · {b.district}</p>
           <p className="why">“{b.reason}”</p>
+          <ProjectVisit visit={buildingVisit(b)} onVisit={onVisit}/>
         </div>) : <p>Nothing under construction right now.</p>}
       </div>
       <div className="mind-now-next">
@@ -73,6 +77,7 @@ export function CityPlanView() {
       <div className="record-date"><span>{b.kindLabel} · {b.district}</span><span>opened {when(b.builtAt)}</span></div>
       <h2>{b.name}</h2>
       <p>“{b.reason}”</p>
+      <ProjectVisit visit={buildingVisit(b)} onVisit={onVisit}/>
       <small>For his {b.origin === 'hobby' ? 'hobby' : 'interest in'} {b.interestLabel}. Started {when(b.startedAt)}.</small>
     </article>)}</div> : <div className="empty">Nothing finished yet.</div>}
 
@@ -91,7 +96,15 @@ export function CityPlanView() {
         <h3>{item.kind==='ship' ? ['','Lake survey','New inlet','Sailing ship'][item.stage] : item.kind==='architecture' ? 'Roof remodel' : ({paint:'Repaint',graffiti:'Street art',stencil:'Stencil',banner:'Banner',awning:'Rain shelter'})[item.kind]}</h3>
         <p>{item.result}</p>
         <p>{item.reason}</p>
+        <ProjectVisit visit={wardVisit(item)} onVisit={onVisit}/>
         {item.url && <a href={item.url} target="_blank" rel="noopener noreferrer">{item.title}</a>}
+      </li>)}</ol>
+    </section>}
+    {fieldBuilds.length>0 && <section>
+      <h2 className="mind-heading">Projects outside</h2>
+      <ol className="decision-feed">{[...fieldBuilds].reverse().map(item=><li key={item.id}>
+        <h3>{item.kind[0].toUpperCase()+item.kind.slice(1)}</h3><p>Near {placeOf(item.location)?.name ?? 'the ward'}</p>
+        <ProjectVisit visit={fieldVisit(item)} onVisit={onVisit}/>
       </li>)}</ol>
     </section>}
     {log.length > 0 && <>

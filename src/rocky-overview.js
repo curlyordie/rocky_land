@@ -1,3 +1,4 @@
+import { buildingVisit, fieldVisit, tuneVisit, wardVisit, workshopVisit } from './project-destination.js';
 import { WORLD_SLOT_MS } from './life-world.js';
 import { placeOf } from './world-config.js';
 
@@ -26,14 +27,14 @@ export function rockyOverview({snapshot, live, progress, drawings=[]}) {
   const newest=gallery.filter(item=>item.builtAt && slotAt(item.builtAt)<=world?.slot)
     .sort((a,b)=>slotAt(b.builtAt)-slotAt(a.builtAt))[0];
   const works=[
-    drawing && {slot:drawing.slot,title:drawing.topic,place:drawing.slot===world?.slot ? 'Rocky’s Chalk Wall' : 'Rocky’s House · artwork on the wall',page:'studio'},
-    project && {slot:project.slot,title:project.title,place:'Relay Net Café · Arcade',page:'studio'},
-    tune && (tune.slot!==world?.slot || !activeCreation) && {slot:tune.slot,title:tune.title,place:'The Last Light pub · Jukebox',page:'studio'},
+    drawing && {slot:drawing.slot,title:drawing.topic,place:drawing.slot===world?.slot ? 'Rocky’s Chalk Wall' : 'Rocky’s House · artwork on the wall',page:'studio',visit:drawing.slot===world?.slot ? {location:'wall'} : {location:'home',room:'home',drawingId:drawing.id,title:drawing.topic}},
+    project && {slot:project.slot,title:project.title,place:'Relay Net Café · Arcade',page:'studio',visit:workshopVisit(project)},
+    tune && (tune.slot!==world?.slot || !activeCreation) && {slot:tune.slot,title:tune.title,place:'The Last Light pub · Jukebox',page:'studio',visit:tuneVisit(tune)},
     field && {slot:field.at,title:field.kind[0].toUpperCase()+field.kind.slice(1),
-      place:'Near '+placeOf(field.location)?.name,page:'in-progress'},
-    ward && {slot:ward.at,title:titles[ward.kind] ?? ward.title,place:placeOf(ward.target)?.name,page:'city'},
-    ship?.stage===3 && (ship.at!==world?.slot || !activeCreation) && {slot:ship.at,title:'Sailing ship',place:'Mercury Lake',page:'city'},
-    newest && {slot:slotAt(newest.builtAt),title:newest.name,place:newest.district,page:'city'}
+      place:'Near '+placeOf(field.location)?.name,page:'in-progress',visit:fieldVisit(field)},
+    ward && {slot:ward.at,title:titles[ward.kind] ?? ward.title,place:placeOf(ward.target)?.name,page:'city',visit:wardVisit(ward)},
+    ship?.stage===3 && (ship.at!==world?.slot || !activeCreation) && {slot:ship.at,title:'Sailing ship',place:'Mercury Lake',page:'city',visit:{location:'lake'}},
+    newest && {slot:slotAt(newest.builtAt),title:newest.name,place:newest.district,page:'city',visit:buildingVisit(newest)}
   ].filter(Boolean).sort((a,b)=>b.slot-a.slot);
   return {
     now:live?.rocky ?? null,

@@ -41,9 +41,10 @@ function Lights({ visit }) {
   </section>;
 }
 
-function VenueShowcase({ room }) {
+function VenueShowcase({ room, selection }) {
   const {data,error}=useGallery();
-  const tune=data?.tunes?.[0], drawing=data?.drawings?.[0];
+  const tune=selection?.title ? data?.tunes?.find(item=>selection.tuneId!=null ? item.id===selection.tuneId : item.title===selection.title) : data?.tunes?.[0];
+  const drawing=selection?.drawingId!=null ? data?.drawings?.find(item=>item.id===selection.drawingId) : data?.drawings?.[0];
   return <section className="thought-card">
     <span className="thought-where">{room==='pub' ? 'On the jukebox' : 'On Rocky’s wall'}</span>
     {room==='pub' && tune ? <Tune tune={tune}/> : room==='home' && drawing ? <>
@@ -53,13 +54,13 @@ function VenueShowcase({ room }) {
   </section>;
 }
 
-export function VenueView({ collection, visit, room, workshop, onClose }) {
+export function VenueView({ collection, visit, room, workshop, selection, onClose }) {
   const [video,setVideo]=useState(null);
   return <section className="activity-panel venue-panel" aria-labelledby="venue-title">
     <header><h2 id="venue-title">{collection.title}</h2>
       <button type="button" className="icon-button" aria-label="Close collection" onClick={onClose}><X size={17}/></button></header>
     <div className="venue-items">
-      {['pub','home'].includes(room) && <VenueShowcase room={room}/>}
+      {['pub','home'].includes(room) && <VenueShowcase room={room} selection={selection}/>}
       {room==='relay' && workshop && <article className="thought-card">
         <span className="thought-where">Rocky’s game · Relay Net Café</span>
         <h3>{workshop.title}</h3><p>{workshop.note}</p>

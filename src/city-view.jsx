@@ -160,7 +160,7 @@ function readingAt(research,age) {
   return {item:findings[index],index,total:findings.length};
 }
 
-function ActivityPanel({ overview, onClose, onOpen }) {
+function ActivityPanel({ overview, onClose, onOpen, onVisit }) {
   const {now,making,learning,recent,ricky}=overview;
   const madeThisVisit=making?.finished && making.title===recent?.title;
   const destination=madeThisVisit ? recent.place : making?.destination;
@@ -180,7 +180,7 @@ function ActivityPanel({ overview, onClose, onOpen }) {
       <Hammer size={17}/><span><small>{madeThisVisit ? 'Made this visit' : making.finished ? 'Worked on this visit' : making.kind==='Planned' ? 'Planned' : 'Making'}</small>
         <strong>{making.title}</strong>{destination && <span>{destination}</span>}</span><ChevronRight size={14}/>
     </button>}
-    {recent && !madeThisVisit && <button type="button" className="overview-row" onClick={()=>onOpen(recent.page)}>
+    {recent && !madeThisVisit && <button type="button" className="overview-row" onClick={()=>recent.visit && onVisit ? onVisit(recent.visit) : onOpen(recent.page)}>
       <Map size={17}/><span><small>Last thing he made</small><strong>{recent.title}</strong>{recent.place && <span>{recent.place}</span>}</span><ChevronRight size={14}/>
     </button>}
     {ricky && <button type="button" className="overview-ricky" onClick={()=>onOpen('ricky')}><PawPrint size={14}/> <span>Ricky · {ricky.label}</span><ChevronRight size={13}/></button>}
@@ -205,13 +205,23 @@ export function CityView({ snapshot, status, initialPage=null }) {
   const [context,setContext]=useState({ room:null, near:null, walking:false, follow:false, followRicky:false, canTalk:false, nearDog:false, nearWall:false, plaque:null, bedtime:'awake',atLake:false,atGarden:false,rowing:false });
   const [openVenue,setOpenVenue]=useState(null);
   const { room,near,walking,follow,followRicky,canTalk,nearDog,nearWall,plaque,bedtime,rowing }=context;
-  useEffect(()=>setOpenVenue(null),[room]);
+  const pendingProject=useRef(null);
+  const [shownProject,setShownProject]=useState(null);
+  const [visitError,setVisitError]=useState('');
+  useEffect(()=>{
+    const pending=pendingProject.current;
+    const chosen=room && pending?.room===room ? pending : null;
+    if(chosen) pendingProject.current=null;
+    setShownProject(chosen);
+    setOpenVenue(chosen ? room : null);
+  },[room]);
   const refocus=()=>requestAnimationFrame(()=>surface.current?.focus({preventScroll:true}));
   const closeActivity=()=>{
     setActivityOpen(false);
     activityButton.current?.focus({preventScroll:true});
   };
   function openPhone(page='home') {
+    setVisitError('');
     setPhonePage(page);
     history.replaceState(null,'',page==='home' ? '/' : '/'+page);
   }
@@ -219,6 +229,20 @@ export function CityView({ snapshot, status, initialPage=null }) {
     setPhonePage(null);
     history.replaceState(null,'','/');
     refocus();
+  }
+  function visitProject(destination) {
+    if(!scene.current?.visitProject(destination)) {
+      setVisitError('I couldn’t find a walkable way to that spot.');
+      return;
+    }
+    pendingProject.current=destination.room && destination.room!==room ? destination : null;
+    if(destination.room && destination.room===room) {
+      setShownProject(destination);
+      setOpenVenue(room);
+    }
+    setVisitError('');
+    setActivityOpen(false);
+    closePhone();
   }
   // Rocky's own buildings, registered before anything below looks a place up.
   const cityKey=(snapshot?.city?.buildings ?? []).map(b=>b.id+':'+b.stage).join(',');
@@ -371,7 +395,7 @@ export function CityView({ snapshot, status, initialPage=null }) {
   const progress=activityOpen || phonePage==='in-progress' || phonePage==='home' ? inProgressReport({resident:residentState,city:snapshot?.city,age,
     liveDrawing,location,walking,workshop:snapshot?.workshop},live) : null;
   const collection=room ? venueResources(placeOf(room),Math.floor(now/600000)) : null;
-  const overview=activityOpen ? rockyOverview({snapshot,live,progress,drawings}) : null;
+  const overview=activityOpen || phonePage==='home' ? rockyOverview({snapshot,live,progress,drawings}) : null;
   const venueVisit=snapshot?.resident?.life?.venueVisits?.find(item=>item.location===room);
   return <section className={`game-view${room ? ' game-interior' : ''}`} aria-label="Playable city">
     <div className="city-surface" ref={surface} role="region" tabIndex={0} aria-label="First-person city. Move with WASD, drag or use the left and right arrows to look, and interact with E."/>
@@ -398,8 +422,9 @@ export function CityView({ snapshot, status, initialPage=null }) {
         onClick={()=>setOpenVenue(openVenue===room ? null : room)}><Images size={16}/> {collection.game ? 'Arcade' : room==='pub' ? 'Jukebox' : room==='home' ? 'Artwork' : 'Collection'}</button>}
       {room && <button className="hud-button hud-text" type="button" onClick={()=>scene.current?.exit()}><ArrowLeft size={16}/> Outside</button>}
     </div>
-    {collection && openVenue===room && <VenueView key={room} collection={collection} visit={venueVisit} room={room} workshop={snapshot?.workshop?.find(item=>item.type!=='zine')} onClose={()=>setOpenVenue(null)}/>}
-    {activityOpen && (!room || openVenue!==room) && <ActivityPanel onClose={closeActivity} overview={overview} onOpen={openPhone}/>}
+    {collection && openVenue===room && <VenueView key={room} collection={collection} visit={venueVisit} room={room} selection={shownProject}
+      workshop={snapshot?.workshop?.find(item=>item.type!=='zine' && (shownProject?.slot==null || item.slot===shownProject.slot))} onClose={()=>setOpenVenue(null)}/>}
+    {activityOpen && (!room || openVenue!==room) && <ActivityPanel onClose={closeActivity} overview={overview} onOpen={openPhone} onVisit={ready ? visitProject : null}/>}
     <button className="mini-map" type="button" aria-label="Open map" onClick={()=>setMapOpen(true)} hidden={!!room}>
       <canvas ref={minimap} width={192} height={118} aria-hidden="true"/>
     </button>
@@ -407,8 +432,9 @@ export function CityView({ snapshot, status, initialPage=null }) {
     {!ready && !unavailable && <p className="loading-city" role="status">Loading…</p>}
     <Phone page={phonePage} setPage={openPhone} onClose={closePhone} snapshot={snapshot} status={status}
       rockyNow={rockyNow} rickyNow={rickyNow} activity={activity} reading={!walking && !sleepLine && research ? reading : null}
-      progress={progress}
+      progress={progress} recent={overview?.recent} onVisit={ready ? visitProject : null} visitError={visitError}
       thought={currentThought} dogNow={dogNow} slot={world?.slot} now={now}/>
+    {visitError && phonePage===null && <p className="dog-note" role="status">{visitError}</p>}
     {ready && <>
       {dogNote && <p className="dog-note" key={dogNote.key} role="status">{dogNote.text}</p>}
       {plaque && !room && <Plaque place={placeOf(plaque)}/>}

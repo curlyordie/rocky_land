@@ -1,3 +1,4 @@
+import { ProjectVisit } from './project-visit.jsx';
 import { currentWardSlot, mothPrint, wardRecap } from './ward-life.js';
 import { venueResources } from './venue-resources.js';
 import { celebrations } from './seasons.js';
@@ -309,17 +310,19 @@ function RickyPage({ chats, fallback, dog, status, threads=[] }) {
   </div>;
 }
 
-function ProjectDetails({ project }) {
+function ProjectDetails({ project,onVisit }) {
   const {reason,inspiration,url,destination}=project;
   return <>
     <p><strong>Why</strong> · {reason || 'Rocky hasn’t recorded a reason yet.'}</p>
     {inspiration && <p><strong>Inspiration</strong> · {inspiration}</p>}
     <p><strong>Where it’s going</strong> · {destination || 'Rocky hasn’t picked a site yet.'}</p>
+    <ProjectVisit visit={project.visit} onVisit={onVisit}/>
+    {project.read && <a href={project.read} target="_blank" rel="noopener noreferrer">Read zine <ArrowUpRight size={12}/></a>}
     {url && <a href={url} target="_blank" rel="noopener noreferrer">Source <ArrowUpRight size={12}/></a>}
   </>;
 }
 
-function InProgressPage({ report }) {
+function InProgressPage({ report,onVisit }) {
   const { now, creation, walking, finished, projects=[] }=report ?? {};
   return <div className="phone-page thoughts-page">
     <section className="thought-card" aria-label="Rocky right now" aria-live="polite">
@@ -328,7 +331,7 @@ function InProgressPage({ report }) {
       {now?.place && <p>{now.place}</p>}
       {creation ? <>
         {(walking || finished || !now?.label.includes(creation.title)) && <p><strong>{finished ? 'Worked on this visit' : walking ? 'On this visit' : creation.kind}</strong> · {creation.title}</p>}
-        <ProjectDetails project={creation}/>
+        <ProjectDetails project={creation} onVisit={onVisit}/>
       </> : <>
         {now?.detail && <p>{now.detail}</p>}
         {now?.source && <a href={now.source} target="_blank" rel="noopener noreferrer">{now.sourceName ?? 'Source'} <ArrowUpRight size={12}/></a>}
@@ -337,12 +340,12 @@ function InProgressPage({ report }) {
     {projects.map(project => <article className="thought-card soft" key={project.kind+project.title}>
       <span className="thought-where">{project.kind}</span>
       <h3>{project.title}</h3>
-      <ProjectDetails project={project}/>
+      <ProjectDetails project={project} onVisit={onVisit}/>
     </article>)}
   </div>;
 }
 
-function Home({ state, rockyNow, rickyNow, open, recap, returning, creation }) {
+function Home({ state, rockyNow, rickyNow, open, recap, returning, creation, recent, onVisit }) {
   return <div className="phone-home">
     <section className="home-widget" aria-label="Right now">
       <div className="home-row"><StatusBubble status={rockyNow} who="rocky"/><div><b>{rocky.name}</b><span>{rockyNow?.label ?? 'Getting started'}</span></div></div>
@@ -350,6 +353,11 @@ function Home({ state, rockyNow, rickyNow, open, recap, returning, creation }) {
       <p>{feeling(state)}</p>
       {creation && <button type="button" className="hud-button hud-text" onClick={()=>open('in-progress')}>{creation.title} <ArrowUpRight size={13}/></button>}
     </section>
+    {recent && <section className="thought-card soft">
+      <span className="thought-where">Last thing he made</span>
+      <h3>{recent.title}</h3>{recent.place && <p>{recent.place}</p>}
+      <ProjectVisit visit={recent.visit} onVisit={onVisit}/>
+    </section>}
     {recap.length>0 && <section className="thought-card soft">
       <span className="thought-where">{returning ? 'Since you last visited' : 'Around the ward'}</span>
       {recap.map(item=><p key={item.at+item.text}>{item.text}</p>)}
@@ -362,7 +370,7 @@ function Home({ state, rockyNow, rickyNow, open, recap, returning, creation }) {
 }
 
 // The phone: a popup over the game. page is null when closed, 'home' for the app grid, otherwise an app id.
-export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rickyNow, activity, reading, thought, progress }) {
+export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rickyNow, activity, reading, thought, progress, recent, onVisit, visitError }) {
   const ref = useRef(null);
   const state = snapshot?.resident;
   const [talked, setTalked] = useState(false);
@@ -415,13 +423,13 @@ export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rick
       case 'wishlist': return <WishlistPage list={state?.life?.wishlist}/>;
       case 'after-hours': return <CafeChatsPage room={state?.life?.cafeChat}/>;
       case 'ricky': return <RickyPage chats={snapshot?.rickyChats} fallback={state?.life?.exchange} dog={state?.life?.dog} status={rickyNow} threads={state?.life?.companionThreads}/>;
-      case 'in-progress': return <InProgressPage report={progress}/>;
-      case 'studio': return <StudioView projects={snapshot?.workshop}/>;
-      case 'city': return <CityPlanView/>;
+      case 'in-progress': return <InProgressPage report={progress} onVisit={onVisit}/>;
+      case 'studio': return <StudioView projects={snapshot?.workshop} onVisit={onVisit}/>;
+      case 'city': return <CityPlanView fieldBuilds={state?.life?.fieldBuilds} onVisit={onVisit}/>;
       case 'journal': return <JournalView snapshot={snapshot} status={status}/>;
       default: return null;
     }
-  }, [page, state, snapshot, status, rockyNow, rickyNow, activity, reading, thought, progress]);
+  }, [page, state, snapshot, status, rockyNow, rickyNow, activity, reading, thought, progress, onVisit]);
 
   return <dialog ref={ref} className="phone-dialog" aria-label="Rocky’s phone"
     onCancel={event => { event.preventDefault(); onClose(); }}
@@ -436,7 +444,8 @@ export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rick
         <button type="button" className="phone-close" onClick={onClose} aria-label="Close phone"><X size={18}/></button>
       </header>
       <div className="phone-body">
-        {page === 'home' && <Home state={state} rockyNow={rockyNow} rickyNow={rickyNow} open={setPage} recap={recap} returning={previousVisit!=null} creation={progress?.creation}/>}
+        {visitError && <p className="phone-empty" role="status">{visitError}</p>}
+        {page === 'home' && <Home state={state} rockyNow={rockyNow} rickyNow={rickyNow} open={setPage} recap={recap} returning={previousVisit!=null} creation={progress?.creation} recent={recent} onVisit={onVisit}/>}
         {body}
         {talked && <div className="talk-page" hidden={page !== 'talk'}><RockyChat open={isOpen && page === 'talk'} embedded onClose={onClose}/></div>}
       </div>
