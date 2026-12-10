@@ -39,7 +39,7 @@ export function wardRecap({snapshot, since, slot, featured}) {
   const life=snapshot?.resident?.life;
   const items=[
     ...(snapshot?.city?.log ?? []).map(item=>({text:item.text,at:Math.floor(Date.parse(item.at)/WORLD_SLOT_MS)})),
-    ...(snapshot?.workshop?.slice(0,1).map(item=>({at:item.slot,text:`Rocky’s “${item.title}” is on the Relay terminal.`})) ?? []),
+    ...(snapshot?.workshop?.filter(item=>item.type!=='zine').slice(0,1).map(item=>({at:item.slot,text:`Rocky’s “${item.title}” is playable in the Arcade at Relay Net Café.`})) ?? []),
     ...(life?.dog?.completed ?? []).slice(0,1).map(item=>({at:item.at,text:`Ricky finished: ${item.title.toLowerCase()}.`})),
     ...((life?.dog?.cache ? [{at:life.dog.cache.at,text:'Ricky left a ball by the Lakeside Garden path.'}] : [])),
     ...(featured ? [{at:galleryChangedAt(slot),text:`Afterimage Gallery put “${featured.title}” in the front display.`}] : []),

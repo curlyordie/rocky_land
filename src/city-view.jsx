@@ -1,3 +1,4 @@
+import { rockyOverview } from './rocky-overview.js';
 import { venueResources } from './venue-resources.js';
 import { VenueView } from './venue-view.jsx';
 import { dogAgenda, STUDY_END, thoughtAt, worldSeconds } from './life-world.js';
@@ -14,7 +15,7 @@ import { rickyStatus, rockyStatus } from './status.js';
 import { strokesToSvg } from './drawings.js';
 import { look } from './look.js';
 import { drawingProgress } from './wall.js';
-import { currentActivity, inProgressReport, makingReport } from './current-activity.js';
+import { currentActivity, inProgressReport } from './current-activity.js';
 
 const placeIcons = { gallery: Images, garden: Sprout, lake: Waves, relay: Monitor, university: GraduationCap, kitchen: Utensils, pub: Music2, diner: Coffee, market: ShoppingCart, home: House, wall: Palette, lookout: Compass, playpark: PawPrint };
 const placeClass = id => `place-${id}`;
@@ -159,27 +160,30 @@ function readingAt(research,age) {
   return {item:findings[index],index,total:findings.length};
 }
 
-function ActivityPanel({ activities, making, onClose }) {
-  return <section className="activity-panel" id="current-activity" aria-labelledby="activity-title">
-    <header><h2 id="activity-title">Right now</h2>
-      <button type="button" className="icon-button" aria-label="Close activity" onClick={onClose}><X size={16}/></button>
+function ActivityPanel({ overview, onClose, onOpen }) {
+  const {now,making,learning,recent,ricky}=overview;
+  const madeThisVisit=making?.finished && making.title===recent?.title;
+  const destination=madeThisVisit ? recent.place : making?.destination;
+  return <section className="activity-panel rocky-overview" id="current-activity" aria-labelledby="activity-title">
+    <header><h2 id="activity-title">Rocky at a glance</h2>
+      <button type="button" className="icon-button" aria-label="Hide overview" onClick={onClose}><X size={16}/></button>
     </header>
-    <div className="activity-panel-content" aria-live="polite">
-      {activities ? Object.entries(activities).map(([who, item])=><article key={who}>
-        <span aria-hidden="true"><StatusBubble status={item} who={who}/></span>
-        <div>
-          <h3>{who==='rocky' ? rocky.name : pet.name}</h3>
-          <p>{item.label}</p>
-          {item.detail && <p className="activity-detail">{item.detail}</p>}
-          {item.place && <small>{item.place}</small>}
-          {item.source && <a href={item.source} target="_blank" rel="noopener noreferrer">{item.sourceName} <ArrowUpRight size={12}/></a>}
-        </div>
-      </article>) : <p>Waiting for the next world update.</p>}
+    <div className="overview-now">
+      <StatusBubble status={now} who="rocky"/>
+      <div><span>Right now</span><strong>{now?.label ?? 'Waiting for a world update'}</strong>{now?.place && <small>{now.place}</small>}</div>
     </div>
-    {making.length>0 && <section className="activity-making" aria-label="What Rocky is making">
-      <h3>Making &amp; building</h3>
-      {making.map(({title,label},index)=><div key={title+index}><strong>{title}</strong><small>{label}</small></div>)}
-    </section>}
+    {learning && <button type="button" className="overview-row" onClick={()=>onOpen('learning')}>
+      <GraduationCap size={17}/><span><small>{learning.active ? 'Learning now' : 'Last researched'}</small><strong>{learning.title}</strong>
+        {learning.summary && <span className="overview-takeaway">{learning.summary}</span>}</span><ChevronRight size={14}/>
+    </button>}
+    {making && <button type="button" className="overview-row" onClick={()=>onOpen('in-progress')}>
+      <Hammer size={17}/><span><small>{madeThisVisit ? 'Made this visit' : making.finished ? 'Worked on this visit' : making.kind==='Planned' ? 'Planned' : 'Making'}</small>
+        <strong>{making.title}</strong>{destination && <span>{destination}</span>}</span><ChevronRight size={14}/>
+    </button>}
+    {recent && !madeThisVisit && <button type="button" className="overview-row" onClick={()=>onOpen(recent.page)}>
+      <Map size={17}/><span><small>Last thing he made</small><strong>{recent.title}</strong>{recent.place && <span>{recent.place}</span>}</span><ChevronRight size={14}/>
+    </button>}
+    {ricky && <button type="button" className="overview-ricky" onClick={()=>onOpen('ricky')}><PawPrint size={14}/> <span>Ricky · {ricky.label}</span><ChevronRight size={13}/></button>}
   </section>;
 }
 
@@ -194,7 +198,7 @@ export function CityView({ snapshot, status, initialPage=null }) {
   const latest=useRef({world,resident:snapshot?.resident});
   // The phone: null when closed, 'home' or an app id when open. Old page addresses open straight onto their app.
   const [phonePage,setPhonePage]=useState(initialPage);
-  const [activityOpen,setActivityOpen]=useState(false);
+  const [activityOpen,setActivityOpen]=useState(true);
   const [mapOpen,setMapOpen]=useState(false);
   const [ready,setReady]=useState(false);
   const [unavailable,setUnavailable]=useState(false);
@@ -364,9 +368,10 @@ export function CityView({ snapshot, status, initialPage=null }) {
 
   const live=activityOpen || phonePage==='in-progress' ? currentActivity({resident:residentState,age,
     place:place?.name,reading,liveDrawing,dog:dogNow,walking,bedtime,rowing}) : null;
-  const progress=phonePage==='in-progress' || phonePage==='home' ? inProgressReport({resident:residentState,city:snapshot?.city,age,
+  const progress=activityOpen || phonePage==='in-progress' || phonePage==='home' ? inProgressReport({resident:residentState,city:snapshot?.city,age,
     liveDrawing,location,walking,workshop:snapshot?.workshop},live) : null;
   const collection=room ? venueResources(placeOf(room),Math.floor(now/600000)) : null;
+  const overview=activityOpen ? rockyOverview({snapshot,live,progress,drawings}) : null;
   const venueVisit=snapshot?.resident?.life?.venueVisits?.find(item=>item.location===room);
   return <section className={`game-view${room ? ' game-interior' : ''}`} aria-label="Playable city">
     <div className="city-surface" ref={surface} role="region" tabIndex={0} aria-label="First-person city. Move with WASD, drag or use the left and right arrows to look, and interact with E."/>
@@ -381,7 +386,7 @@ export function CityView({ snapshot, status, initialPage=null }) {
       </button>
       <button className="hud-button hud-text" type="button" ref={activityButton} aria-expanded={activityOpen}
         aria-controls={activityOpen ? 'current-activity' : undefined} onClick={()=>setActivityOpen(open=>!open)}>
-        <Activity size={16}/> Now
+        <Activity size={16}/> Overview
       </button>
       <button className="hud-button" type="button" disabled={!ready} aria-pressed={follow} aria-label={follow ? 'Stop following Rocky' : 'Find Rocky'} title={follow ? 'Stop following' : 'Find Rocky'} onClick={()=>scene.current?.focus()}>
         <Crosshair size={19}/>
@@ -394,7 +399,7 @@ export function CityView({ snapshot, status, initialPage=null }) {
       {room && <button className="hud-button hud-text" type="button" onClick={()=>scene.current?.exit()}><ArrowLeft size={16}/> Outside</button>}
     </div>
     {collection && openVenue===room && <VenueView key={room} collection={collection} visit={venueVisit} room={room} workshop={snapshot?.workshop?.find(item=>item.type!=='zine')} onClose={()=>setOpenVenue(null)}/>}
-    {activityOpen && <ActivityPanel onClose={closeActivity} making={makingReport(residentState,snapshot?.city,age)} activities={live}/>}
+    {activityOpen && (!room || openVenue!==room) && <ActivityPanel onClose={closeActivity} overview={overview} onOpen={openPhone}/>}
     <button className="mini-map" type="button" aria-label="Open map" onClick={()=>setMapOpen(true)} hidden={!!room}>
       <canvas ref={minimap} width={192} height={118} aria-hidden="true"/>
     </button>

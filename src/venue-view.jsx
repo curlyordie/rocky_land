@@ -61,7 +61,7 @@ export function VenueView({ collection, visit, room, workshop, onClose }) {
     <div className="venue-items">
       {['pub','home'].includes(room) && <VenueShowcase room={room}/>}
       {room==='relay' && workshop && <article className="thought-card">
-        <span className="thought-where">Rocky’s work on this terminal</span>
+        <span className="thought-where">Rocky’s game · Relay Net Café</span>
         <h3>{workshop.title}</h3><p>{workshop.note}</p>
         <a href={workshop.play} target="_blank" rel="noopener noreferrer">Open {workshop.format} <ArrowUpRight size={13}/></a>
       </article>}

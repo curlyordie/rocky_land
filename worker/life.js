@@ -702,7 +702,7 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue, cafeExchang
 export function publicLife(life) {
   if(!life) return null;
   const stamp=slot=>new Date(slot*WORLD_SLOT_MS).toISOString();
-  return {mood:life.mood, traits:life.traits, bond:life.bond,
+  return {mood:life.mood, traits:life.traits, bond:life.bond,lesson:life.lesson,
     thought:life.thought ? {...life.thought,at:stamp(life.thought.at)} : null,
     exchange:life.exchange ? {...life.exchange,at:stamp(life.exchange.at)} : null,
     habits:Object.entries(life.habits ?? {}).map(([id,habit])=>({id,...habit,at:stamp(habit.at)})).sort((a,b)=>b.at.localeCompare(a.at)),
