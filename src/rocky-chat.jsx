@@ -56,6 +56,16 @@ export function RockyChat({ open, onClose, embedded = false }) {
       .then(response=>{if(!response.ok) throw new Error(); return response.json();})
       .then(data=>setStatus(data.state))
       .catch(()=>{if(!controller.signal.aborted) setStatus('unavailable');});
+    fetch('/api/chat?history=1',{signal:controller.signal,cache:'no-store'})
+      .then(response=>response.ok ? response.json() : null)
+      .then(data=>{
+        if (controller.signal.aborted || !data?.turns?.length) return;
+        setMessages(rows=>rows.length ? rows : data.turns.flatMap(turn=>[
+          {role:'visitor',text:turn.message},
+          {role:'rocky',text:turn.reply,mode:'memory'}
+        ]));
+      })
+      .catch(()=>{});
     return ()=>{
       controller.abort();
       microphone.current?.abort();
@@ -87,7 +97,7 @@ export function RockyChat({ open, onClose, embedded = false }) {
       });
       if(!response.ok) throw new Error();
       const result=await response.json();
-      setMessages(rows=>[...rows,{role:'rocky',text:result.reply,source:result.source,sources:result.sources,mode:result.mode,searched:result.searched||result.mode==='web',steering:result.steering,why:result.why}]);
+      setMessages(rows=>[...rows,{role:'rocky',text:result.reply,source:result.source,sources:result.sources,mode:result.mode,searched:result.searched||result.mode==='web',steering:result.steering,why:result.why,saved:result.saved}]);
       if(result.providers?.includes('Brave Search')) setUsedBrave(true);
       if(result.mode==='live') setStatus('ready');
     } catch {
@@ -144,9 +154,10 @@ export function RockyChat({ open, onClose, embedded = false }) {
       {!messages.length ? <div className="chat-intro">
         <p>Ask me what I’ve been reading around the ward.</p>
         <div>{suggestions.map(question=><button key={question} type="button" onClick={()=>send(question)}>{question}</button>)}</div>
-      </div> : messages.map(({role,text,source,sources,mode,searched,steering,why},i)=><div className={`chat-message ${role}`} key={i}>
-        <span>{role==='visitor' ? 'You' : (mode==='live' ? 'Rocky · Live AI' : mode==='web' ? 'Rocky · Web search' : 'Rocky · Notebook')+(searched && mode==='live' ? ' + web' : '')}</span>
+      </div> : messages.map(({role,text,source,sources,mode,searched,steering,why,saved},i)=><div className={`chat-message ${role}`} key={i}>
+        <span>{role==='visitor' ? 'You' : (mode==='memory' ? 'Rocky · Earlier chat' : mode==='live' ? 'Rocky · Live AI' : mode==='web' ? 'Rocky · Web search' : 'Rocky · Notebook')+(searched && mode==='live' ? ' + web' : '')}</span>
         <p>{text}</p>
+        {saved && i===messages.length-1 && <p className="chat-steer">Saved to Rocky’s memory</p>}
         {(Array.isArray(steering)?steering:steering?[steering]:[]).map(item=><p className="chat-steer" key={item.kind+item.topic}>{item.kind==='avoid' ? 'Steering clear of ' : 'Will look into '}<strong>{item.topic}</strong>{item.reason ? ' · ' + item.reason : ''} · <a href="/interests">see Interests</a></p>)}
         {role==='rocky' && mode!=='live' && whyNotLive[why] && <p className="chat-steer chat-why">{whyNotLive[why]}</p>}
         {(source || (role==='rocky' && speaker)) && <div className="chat-source">

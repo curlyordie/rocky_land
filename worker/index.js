@@ -1,3 +1,4 @@
+import { readTalk, talkSession } from './talk-memory.js';
 import { saveWishDecision } from './wishlist.js';
 import { usesAutonomy } from './life.js';
 import { noticeVisitor } from './presence.js';
@@ -98,10 +99,16 @@ export default {
     if (!pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
     if (pathname === '/api/chat') {
       try {
-        if (request.method === 'GET') return json(await chatStatus(env));
+        if (request.method === 'GET') {
+          if (usesAutonomy(env) && new URL(request.url).searchParams.has('history')) {
+            const {token,cookie}=talkSession(request);
+            return json({turns:cookie ? [] : (await readTalk(env.DB,token)).reverse()});
+          }
+          return json(await chatStatus(env));
+        }
         if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405, { Allow: 'GET, POST' });
-        const result = await answerChat(request, env);
-        return result.error ? json({ error: result.error }, result.status) : json(result);
+        const {memoryCookie,...result} = await answerChat(request, env);
+        return result.error ? json({ error: result.error }, result.status) : json(result,200,memoryCookie ? {'Set-Cookie':memoryCookie} : {});
       } catch (error) {
         console.error('Rocky chat failed', error?.name);
         return json({ error: 'Rocky is temporarily unavailable' }, 503);

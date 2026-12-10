@@ -94,14 +94,14 @@ const tangents = [['Bog body', 'bog bodies', 'history'], ['Tardigrade', 'tardigr
   ['Clockwork', 'clockwork', 'tech'], ['Sundial', 'sundials', 'science'], ['Mirage', 'mirages', 'science'], ['Standing stones', 'standing stones', 'history'], ['Loch Ness', 'Loch Ness', 'places']];
 
 // What made him wonder, in his words.
-export const kindNames = { followup: 'Follow-up', branch: 'Branched off', interest: 'Interest', experience: 'From his day', hobby: 'Hobby', ricky: 'Ricky', tangent: 'Random tangent', skim: 'Skimmed' };
+export const kindNames = { visitor:'From a conversation', followup: 'Follow-up', branch: 'Branched off', interest: 'Interest', experience: 'From his day', hobby: 'Hobby', ricky: 'Ricky', tangent: 'Random tangent', skim: 'Skimmed' };
 
 const pickFrom = (items, slot, salt) => items.length ? items[Math.floor(roll(slot, salt) * items.length)] : null;
 const lower = text => String(text ?? '').toLowerCase();
 
 // Choose what to learn this session from his own life: open questions, links out of things he knows, his interests,
 // what he just did, his hobbies, Ricky, or a random tangent. Deterministic for a slot so a retried tick picks the same thing.
-export function chooseCuriosity({ slot, open = [], topics = [], recent = [], lastAction = null, seasonal = [], hobbies = [], interests = [], branches = [], traits = {} }) {
+export function chooseCuriosity({ slot, open = [], topics = [], recent = [], lastAction = null, seasonal = [], visitors = [], hobbies = [], interests = [], branches = [], traits = {} }) {
   const recentSet = new Set(recent.map(lower));
   const fresh = ([title, label]) => !recentSet.has(lower(title)) && !recentSet.has(lower(label));
   const known = new Map(topics.map(topic => [lower(topic.name), topic]));
@@ -123,6 +123,12 @@ export function chooseCuriosity({ slot, open = [], topics = [], recent = [], las
   if (interestPool.length) add(2, () => { const [title, label, area, areaLabel] = pickFrom(interestPool, slot, 403);
     return { kind: 'interest', title, label, area, question: pickFrom([`What’s the real story behind ${label}?`, `What don’t I know about ${label}?`, `Why should anyone care about ${label}?`], slot, 404), reason: `I’m into ${areaLabel}, and I’ve never properly looked at ${label}.` }; });
 
+  const ideas=visitors.filter(item=>fresh([item.topic,item.topic]));
+  if(ideas.length) add(1.15,()=>{
+    const item=pickFrom(ideas,slot,466);
+    return {kind:'visitor',title:item.topic,label:topicLabel(item.topic),area:item.area,
+      question:`What’s worth knowing about ${item.topic}?`,reason:'It came up in a chat. I was curious enough to look into it.'};
+  });
   const timely=seasonal.filter(event=>fresh([event.topic,event.topic]));
   if(timely.length) add(1.6,()=>{
     const event=pickFrom(timely,slot,465);

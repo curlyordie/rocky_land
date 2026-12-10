@@ -1,3 +1,4 @@
+import { talkTopics } from './talk-memory.js';
 import { publicReading } from './public-reading.js';
 import { celebrations } from '../src/seasons.js';
 import { communityReading, readingKey } from './community-reading.js';
@@ -75,8 +76,9 @@ async function curiosityInputs(db, slot) {
 export async function planLearning(db, { slot, previous, profile, life, question }) {
   if (!await ensureLearning(db)) return null;
   const inputs = await curiosityInputs(db, slot);
+  const visitors=question ? [] : (await talkTopics(db,slot)).map(topic=>({topic,area:classifyArea({title:topic})}));
   const pick = question ?? chooseCuriosity({
-    slot, ...inputs, lastAction: slot-(life?.fetchObservedAt ?? -Infinity)<18 ? 'watchFetch' : previous?.experience?.action ?? null, traits: life?.traits,
+    slot, ...inputs, visitors,lastAction: slot-(life?.fetchObservedAt ?? -Infinity)<18 ? 'watchFetch' : previous?.experience?.action ?? null, traits: life?.traits,
     seasonal:[...(life?.seasonNotices ?? []).filter(notice=>slot-notice.at<432).map(notice=>celebrations[notice.id]).filter(Boolean),
       ...(life?.weather?.notices ?? []).filter(notice=>slot-notice.at<288),
       ...(life?.venueVisits ?? []).filter(visit=>visit.topic && slot-visit.at<288)
@@ -220,6 +222,7 @@ export async function learningSession(env, { slot, plan, learning, life, request
   saveLesson(slug, pick.kind, { ...pick, source: source.source, url: source.url }, lesson, parentSlug);
   link(parentSlug, slug); link(slug, parentSlug);
   for (const lead of source.related ?? []) link(slug, slugify(lead));
+  if(pick.kind==='visitor') add('UPDATE rocky_talk_memory SET used_slot=? WHERE suggestion=? COLLATE NOCASE AND used_slot IS NULL',slot,pick.title);
   if (pick.questionId) add("UPDATE rocky_questions SET status = 'answered', answered_slot = ? WHERE id = ?", slot, pick.questionId);
   if (lesson.next) add("INSERT OR IGNORE INTO rocky_questions (topic, question, asked_slot) VALUES (?, ?, ?)", slug, lesson.next, slot);
   add(`UPDATE rocky_questions SET status = 'dropped' WHERE status = 'open' AND id NOT IN
