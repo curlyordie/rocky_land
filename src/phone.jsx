@@ -312,14 +312,14 @@ function ProjectDetails({ project }) {
 }
 
 function InProgressPage({ report }) {
-  const { now, creation, walking, projects=[] }=report ?? {};
+  const { now, creation, walking, finished, projects=[] }=report ?? {};
   return <div className="phone-page thoughts-page">
     <section className="thought-card" aria-label="Rocky right now" aria-live="polite">
       <span className="thought-where">Right now</span>
       <h3>{now?.label ?? 'Waiting for the next world update'}</h3>
       {now?.place && <p>{now.place}</p>}
       {creation ? <>
-        {(walking || !now?.label.includes(creation.title)) && <p><strong>{walking ? 'On this visit' : creation.kind}</strong> · {creation.title}</p>}
+        {(walking || finished || !now?.label.includes(creation.title)) && <p><strong>{finished ? 'Worked on this visit' : walking ? 'On this visit' : creation.kind}</strong> · {creation.title}</p>}
         <ProjectDetails project={creation}/>
       </> : <>
         {now?.detail && <p>{now.detail}</p>}
@@ -334,12 +334,13 @@ function InProgressPage({ report }) {
   </div>;
 }
 
-function Home({ state, rockyNow, rickyNow, open, recap, returning }) {
+function Home({ state, rockyNow, rickyNow, open, recap, returning, creation }) {
   return <div className="phone-home">
     <section className="home-widget" aria-label="Right now">
       <div className="home-row"><StatusBubble status={rockyNow} who="rocky"/><div><b>{rocky.name}</b><span>{rockyNow?.label ?? 'Getting started'}</span></div></div>
       <div className="home-row"><StatusBubble status={rickyNow} who="ricky"/><div><b>{pet.name}</b><span>{rickyNow?.label ?? 'Getting started'}</span></div></div>
       <p>{feeling(state)}</p>
+      {creation && <button type="button" className="hud-button hud-text" onClick={()=>open('in-progress')}>{creation.title} <ArrowUpRight size={13}/></button>}
     </section>
     {recap.length>0 && <section className="thought-card soft">
       <span className="thought-where">{returning ? 'Since you last visited' : 'Around the ward'}</span>
@@ -427,7 +428,7 @@ export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rick
         <button type="button" className="phone-close" onClick={onClose} aria-label="Close phone"><X size={18}/></button>
       </header>
       <div className="phone-body">
-        {page === 'home' && <Home state={state} rockyNow={rockyNow} rickyNow={rickyNow} open={setPage} recap={recap} returning={previousVisit!=null}/>}
+        {page === 'home' && <Home state={state} rockyNow={rockyNow} rickyNow={rickyNow} open={setPage} recap={recap} returning={previousVisit!=null} creation={progress?.creation}/>}
         {body}
         {talked && <div className="talk-page" hidden={page !== 'talk'}><RockyChat open={isOpen && page === 'talk'} embedded onClose={onClose}/></div>}
       </div>

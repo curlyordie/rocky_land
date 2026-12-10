@@ -243,7 +243,7 @@ test('In Progress shows the current project rationale and destination alongside 
   const [game,building]=inProgressProjects({resident,city,workshop,age:120});
   assert.deepEqual([game.title,game.reason,game.destination],['Mercury Signal Box',workshop[0].note,'Studio · Workshop']);
   assert.deepEqual([building.title,building.reason,building.destination],['Salt Observatory',city.underConstruction[0].reason,'Eastside']);
-  assert.deepEqual(inProgressProjects({resident,city,workshop,age:250}),[building]);
+  assert.deepEqual(inProgressProjects({resident,city,workshop,age:250}),[game,building]);
 });
 
 test('In Progress uses Rocky’s artwork intent and the actual ward work site',()=>{
@@ -252,13 +252,13 @@ test('In Progress uses Rocky’s artwork intent and the actual ward work site',(
   const [art]=inProgressProjects({resident,age:120,liveDrawing:true});
   assert.equal(art.reason,resident.experience.drawing.why);
   assert.equal(art.destination,'Chalk Wall');
-  assert.deepEqual(inProgressProjects({resident,age:280,liveDrawing:false}),[]);
+  assert.deepEqual(inProgressProjects({resident,age:280,liveDrawing:false}),[art]);
   resident.experience={action:'craftWard',wardTarget:'lake',pursuit:{title:'Rigging the sailing ship',reason:'I want a boat I can turn under sail.'}};
   resident.life={ward:{lake:{stage:2}}};
   const current=inProgressProjects({resident,age:120});
   assert.equal(current.length,1);
   assert.equal(current[0].destination,'Mercury Lake');
-  assert.equal(inProgressProjects({resident,age:590})[0].title,'Mercury Lake sailing ship');
+  assert.equal(inProgressProjects({resident,age:590})[0].title,'Rigging the sailing ship');
 });
 
 test('the phone follows Rocky’s current activity and separates it from ongoing projects',()=>{
@@ -274,9 +274,27 @@ test('the phone follows Rocky’s current activity and separates it from ongoing
   assert.equal(report(100).now.label,'Composing “Last Light”');
   assert.equal(report(100).creation.reason,resident.experience.composing.why);
   assert.deepEqual(report(100).projects.map(item=>item.title),['Salt Observatory']);
-  assert.equal(report(200).creation,null);
+  assert.equal(report(200).creation.title,'Last Light');
+  assert.equal(report(200).finished,true);
+  assert.equal(report(601).creation,null);
   assert.equal(report(200).now.label,'Taking a breather');
   assert.equal(report(601).now,null);
   resident.experience={action:'compose',intent:'I wanted to try a quieter melody.'};
   assert.equal(report(100).creation.reason,resident.experience.intent);
+});
+
+
+test('the hammer stops when Rocky takes a break, while his project details stay visible',()=>{
+  const resident=rested(10000);
+  resident.experience={action:'make',project:{title:'Signal Box',why:'I wanted to see if the pattern still worked in reverse.'}};
+  const working={resident,age:100,place:'Rocky’s House'};
+  const resting={...working,age:300};
+  assert.equal(rockyStatus(resident,working).icon,'make');
+  assert.equal(rockyStatus(resident,resting).icon,'rest');
+  const live=currentActivity(resting);
+  assert.equal(live.rocky.icon,'rest');
+  const phone=inProgressReport(resting,live);
+  assert.equal(phone.creation.title,'Signal Box');
+  assert.equal(phone.creation.reason,resident.experience.project.why);
+  assert.equal(phone.finished,true);
 });

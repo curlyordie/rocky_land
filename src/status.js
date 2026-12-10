@@ -1,4 +1,4 @@
-import { activityPhase } from './life-world.js';
+import { activityPhase, activityWindows, STUDY_END, WORLD_SLOT_MS } from './life-world.js';
 
 // What Rocky and Ricky are doing, and what they need, read straight from the simulation's own state.
 // Nothing here is a control: the visitor can look, but never decide. Shared by the Worker (chat prompts) and the browser (bubbles).
@@ -42,8 +42,15 @@ export const learningLabel = topic => {
   return text.length <= 34 ? text : text.slice(0, 33).replace(/\s+\S*$/, '') + '…';
 };
 
+export function activityFinished(action, age, liveDrawing) {
+  if (!Number.isFinite(age)) return false;
+  if (age>=WORLD_SLOT_MS/1000) return true;
+  if (action==='draw' && liveDrawing!=null) return !liveDrawing;
+  return action!=='draw' && age>=(activityWindows[action]?.[1] ?? (action==='study' ? STUDY_END : 65));
+}
+
 // context: { walking, bedtime, rowing } come from the scene (where he physically is right now).
-export function rockyStatus(resident, { walking = false, bedtime = 'awake', rowing = false, showNeeds = true } = {}) {
+export function rockyStatus(resident, { walking = false, bedtime = 'awake', rowing = false, showNeeds = true, age, liveDrawing } = {}) {
   if (!resident) return null;
   const action = resident.experience?.action;
   if (bedtime === 'toKennel' || bedtime === 'tuckingIn' || bedtime === 'waking' || bedtime === 'collecting') return { icon: 'walkdog', label: 'Seeing to Ricky', kind: 'activity' };
@@ -53,6 +60,7 @@ export function rockyStatus(resident, { walking = false, bedtime = 'awake', rowi
   if (need && (walking || !relief[need.kind]?.includes(action))) return { icon: need.kind, label: need.label, kind: 'need' };
   if (rowing) return { icon: 'row', label: resident.experience?.sailing ? 'Sailing' : 'Rowing', kind: 'activity' };
   if (walking) return { icon: 'walk', label: 'Walking', kind: 'activity' };
+  if (activityFinished(action,age,liveDrawing)) return {icon:'rest',label:'Taking a breather',kind:'activity'};
   if (action === 'study' && resident.experience?.learning?.topic) return { icon: 'read', label: learningLabel(resident.experience.learning.topic), kind: 'activity' };
   const [icon, label] = doing[action] ?? ['think', 'Thinking'];
   return { icon, label, kind: 'activity' };

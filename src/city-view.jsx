@@ -355,7 +355,7 @@ export function CityView({ snapshot, status, initialPage=null }) {
     : residentState?.experience?.action==='row' && age>=270 ? 'Back on dry land.'
     : drawingVisit && !liveDrawing ? 'Finished drawing at the Chalk Wall.' : visit);
   // What the bubbles show comes straight from the simulation's state and where they physically are. Nothing here is a control.
-  const rockyNow=useMemo(()=>rockyStatus(residentState,{walking,bedtime,rowing}),[residentState,walking,bedtime,rowing]);
+  const rockyNow=useMemo(()=>rockyStatus(residentState,{walking,bedtime,rowing,age,liveDrawing}),[residentState,walking,bedtime,rowing,age,liveDrawing]);
   const rickyNow=useMemo(()=>{
     const status=rickyStatus(residentState,{bedtime,age,rowing:rowing && dogNow?.mode==='together',dogMode:dogNow?.mode});
     return status?.kind==='activity' && bedtime==='awake' && dogNow?.activity ? {...status,label:dogNow.activity} : status;
@@ -364,7 +364,7 @@ export function CityView({ snapshot, status, initialPage=null }) {
 
   const live=activityOpen || phonePage==='in-progress' ? currentActivity({resident:residentState,age,
     place:place?.name,reading,liveDrawing,dog:dogNow,walking,bedtime,rowing}) : null;
-  const progress=phonePage==='in-progress' ? inProgressReport({resident:residentState,city:snapshot?.city,age,
+  const progress=phonePage==='in-progress' || phonePage==='home' ? inProgressReport({resident:residentState,city:snapshot?.city,age,
     liveDrawing,location,walking,workshop:snapshot?.workshop},live) : null;
   const collection=room ? venueResources(placeOf(room),Math.floor(now/600000)) : null;
   const venueVisit=snapshot?.resident?.life?.venueVisits?.find(item=>item.location===room);
