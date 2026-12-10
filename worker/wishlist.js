@@ -71,7 +71,7 @@ export function updateWish(life, plan, slot, lesson, roll, cafeExchange) {
   let noteThought=null;
   if (atDesk && list.noteReadAt==null) {
     list.noteReadAt=slot;
-    noteThought='Euan says I can sketch something I want, find one thing that makes the plan better, then ask him to approve it. The reward is seeing it go up in the ward.';
+    noteThought='Euan left a note. Sketch something I want, find one thing that makes the plan better, then ask him to approve it. The reward is seeing it go up in the ward.';
   }
   const active=list.active;
   const step=plan.free?.wish;
