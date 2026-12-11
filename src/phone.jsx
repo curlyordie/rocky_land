@@ -197,7 +197,8 @@ function WishReview({ wish }) {
 const wishStatuses={exploring:'Thinking it through',ready:'Ready for your decision',accepted:'Approved',building:'Building',added:'Added to the ward',declined:'Declined',parked:'Set aside'};
 function WishlistPage({ list }) {
   if (!list) return <p className="phone-empty">Rocky hasn’t found the Wishbook at home yet.</p>;
-  const wish=list.active;
+  const wish=list.active?.craft.kind==='graffiti' ? null : list.active;
+  const sketches=list.sketches.filter(item=>item.craft.kind!=='graffiti');
   return <div className="phone-page thoughts-page">
     <details className="thought-card soft" open={!wish}>
       <summary>Note inside the cover</summary>
@@ -215,9 +216,9 @@ function WishlistPage({ list }) {
       {wish.change && wish.evidence?.text!==wish.change && <p>{wish.change}</p>}
       {wish.status==='ready' && <WishReview key={wish.id} wish={wish}/>}
     </section> : <p className="phone-empty">Rocky has room on his desk for his next idea.</p>}
-    {list.sketches.length>0 && <section className="thought-card soft">
+    {sketches.length>0 && <section className="thought-card soft">
       <span className="thought-where">Sketches he’s set aside</span>
-      <ul>{list.sketches.map(item=><li key={item.id}>{item.title}</li>)}</ul>
+      <ul>{sketches.map(item=><li key={item.id}>{item.title}</li>)}</ul>
     </section>}
     {list.archive.length>0 && <section className="thought-card soft">
       <span className="thought-where">Past wishes</span>
@@ -324,7 +325,7 @@ function InProgressPage({ report,onVisit,state,recent,recap,returning,open }) {
       {idea?.title ? <><h3>{idea.title}</h3>{idea.design && <p>{idea.design}</p>}</>
         : plan ? <><h3>{plan.title}</h3><ProjectDetails project={plan} onVisit={onVisit}/></>
         : <p>{state?.want ?? 'He hasn’t settled on anything yet.'}</p>}
-      {wish && <button type="button" className="phone-text-link" onClick={()=>open('wishlist')}>{wish.title} · {wishStatuses[wish.status]} <ChevronRight size={13}/></button>}
+      {wish && wish.craft.kind!=='graffiti' && <button type="button" className="phone-text-link" onClick={()=>open('wishlist')}>{wish.title} · {wishStatuses[wish.status]} <ChevronRight size={13}/></button>}
     </section>
     <section className="thought-card" aria-label="Rocky right now" aria-live="polite">
       <span className="thought-where">Right now</span>
@@ -370,7 +371,7 @@ function Home({ state, rockyNow, open }) {
     </section>}
     <ul className="phone-sections">{apps.map(({ id,label,icon:Icon,tint,detail })=>{
       const hint=id==='after-hours' && !state?.life?.cafeChat ? 'Rocky hasn’t discovered it yet'
-        : id==='wishlist' && state?.life?.wishlist?.active?.status==='ready' ? 'A wish is ready for your decision' : detail;
+        : id==='wishlist' && state?.life?.wishlist?.active?.status==='ready' && state.life.wishlist.active.craft.kind!=='graffiti' ? 'A wish is ready for your decision' : detail;
       return <li key={id}><button type="button" onClick={()=>open(id)} style={{'--tint':tint}}>
         <span className="phone-section-icon"><Icon size={20}/></span>
         <span><strong>{label}</strong><small>{hint}</small></span><ChevronRight size={15}/>

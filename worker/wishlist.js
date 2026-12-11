@@ -8,22 +8,16 @@ const ideas = {
   architecture:['A different roofline','Gable','What makes a roof’s shape readable from the street?',/roof|silhouette|gable|slope/i,
     'At pavement height the roof is mostly a silhouette. I’d change one section and keep the walking space below clear.'],
   paint:['A new coat of paint','Color contrast','Which colours can I still pick out in shade?',/contrast|light|colour|color/i,
-    'The glass is already doing plenty. I’d use the colour on one solid panel where it can actually be seen.'],
-  graffiti:['A piece out in the street','Street art','How can lettering stay readable from across the street?',/letter|stencil|wall|readab/i,
-    'People see the wall on the move. I’d start with one short mark on the part that faces the street.']
+    'The glass is already doing plenty. I’d use the colour on one solid panel where it can actually be seen.']
 };
 const fulfilled = (life, craft) => craft.kind==='ship'
   ? !!life.ward?.lake : life.ward?.works?.some(work=>work.kind===craft.kind && work.target===craft.target && work.origin===craft.origin);
 
 function firstWish(life,list,slot,roll) {
   if(list.noteReadAt==null || slot-list.noteReadAt<4 || list.active || list.sketches.length || list.archive.length) return null;
-  const gallery=life.venueVisits?.find(item=>item.style);
-  const kind=gallery || life.favorite ? 'graffiti' : 'banner';
-  const target=gallery ? 'gallery' : roll(slot,860)<.5 ? 'relay' : 'pub';
-  const reason=gallery ? `After seeing “${gallery.title}”, I’d like one piece of my own that can stay outside.`
-    : life.favorite?.title ? `I keep coming back to ${life.favorite.title}. I’d like to leave a trace of it somewhere.`
-    : 'I want something of my own hanging where I pass it on the way out.';
-  return {kind,target,title:ideas[kind][0],reason,color:landmarks[target].color,origin:'wishbook-first'};
+  const target=roll(slot,860)<.5 ? 'relay' : 'pub';
+  const reason='I want something of my own hanging where I pass it on the way out.';
+  return {kind:'banner',target,title:ideas.banner[0],reason,color:landmarks[target].color,origin:'wishbook-first'};
 }
 
 export function wishOptions(life, slot, roll, crafts) {
@@ -33,14 +27,24 @@ export function wishOptions(life, slot, roll, crafts) {
   const add=(action,location,activity,thought,wish,weight,extra={})=>{
     options.push([{action,location,interest:'places',activity,thought,wish,...extra},weight]);
   };
-  if (!list || slot-(list.lastNote ?? -Infinity)<9) return options;
-  const visible = crafts.map(([plan])=>plan.craft).filter(craft=>!craft.edit && craft.stage!==2 && craft.stage!==3);
+  if (!list) return options;
+  const streetArt=[active,...list.sketches].filter(item=>item?.craft.kind==='graffiti');
+  for (const item of streetArt) {
+    if (fulfilled(life,item.craft) || slot-(life.ward?.last ?? -Infinity)<9) continue;
+    const craft=item.craft;
+    add('craftWard',craft.target,'Painting street art on '+landmarks[craft.target].name,craft.reason,
+      {kind:'paint',id:item.id},2.4,{craft,interest:'art'});
+  }
+  if (slot-(list.lastNote ?? -Infinity)<9) return options;
+  const visible = crafts.map(([plan])=>plan.craft).filter(craft=>ideas[craft.kind] && !craft.edit && craft.stage!==2 && craft.stage!==3);
   const used = new Set([active,...list.sketches,...list.archive].filter(Boolean).map(item=>item.craft.origin));
   const idea=visible.find(craft=>!used.has(craft.origin)) ?? firstWish(life,list,slot,roll);
   if (idea && list.sketches.length<4) add('wishDesk','home','Writing a wish in the Wishbook','One sketch and one useful finding. If Euan approves it, the reward is getting to put it in the ward.',
     {kind:'sketch',craft:idea},active ? 1.2 : 6.2);
-  if (!active && list.sketches.length) add('wishDesk','home','Picking up an old sketch','That one’s been sitting here a while.',
-    {kind:'open',id:list.sketches[Math.floor(roll(slot,714)*list.sketches.length)].id},2.8);
+  const sketches=list.sketches.filter(item=>item.craft.kind!=='graffiti');
+  if ((!active || active.craft.kind==='graffiti') && sketches.length) add('wishDesk','home','Picking up an old sketch','That one’s been sitting here a while.',
+    {kind:'open',id:sketches[Math.floor(roll(slot,714)*sketches.length)].id},2.8);
+  if (active?.craft.kind==='graffiti') return options;
   if (active?.status==='exploring' && slot-active.touched>=6) {
     if (slot-active.touched>=36) add('wishDesk','home','Putting a wish aside','I can come back to it if it still matters.',
       {kind:'park'},1.55);
@@ -79,17 +83,25 @@ export function updateWish(life, plan, slot, lesson, roll, cafeExchange) {
     list.archive=[{...active,status:'added',touched:slot},...list.archive].slice(0,8);
     list.active=null;
   }
-  if (!step) return noteThought;
+  const painted=[list.active,...list.sketches].filter(item=>item?.craft.kind==='graffiti' && fulfilled(life,item.craft));
+  if (painted.length) {
+    if (painted.includes(list.active)) list.active=null;
+    list.sketches=list.sketches.filter(item=>!painted.includes(item));
+    list.archive=[...painted.map(item=>({...item,status:'added',touched:slot})),...list.archive].slice(0,8);
+  }
+  if (!step || step.kind==='paint') return noteThought;
   if (step.kind==='sketch') {
     const craft=step.craft;
+    if (!ideas[craft.kind]) return null;
     const [title,,question]=ideas[craft.kind];
     const note={id:slot,craft,title,question,status:'exploring',touched:slot};
     if (list.active) list.sketches=[...list.sketches,note];
     else list.active=note;
   } else if (step.kind==='open') {
     const sketch=list.sketches.find(item=>item.id===step.id);
-    if (!sketch || active) return null;
+    if (!sketch || (list.active && list.active.craft.kind!=='graffiti')) return null;
     list.sketches=list.sketches.filter(item=>item.id!==step.id);
+    if (list.active) list.sketches.push(list.active);
     list.active={...sketch,status:sketch.change ? 'ready' : 'exploring',touched:slot};
   } else if (step.kind==='park' && active) {
     list.active=null;
@@ -138,6 +150,7 @@ export async function saveWishDecision(db,id,choice) {
   const saved=await db.prepare(`INSERT OR IGNORE INTO wish_decisions(id,choice) SELECT ?,?
     WHERE EXISTS(SELECT 1 FROM (SELECT state FROM resident_memory ORDER BY slot DESC LIMIT 1)
       WHERE json_extract(state,'$.life.wishlist.active.id')=?
+        AND json_extract(state,'$.life.wishlist.active.craft.kind')<>'graffiti'
         AND json_extract(state,'$.life.wishlist.active.status')='ready') RETURNING id`).bind(id,choice,id).first();
   return !!saved || await wishDecision(db,id)===choice;
 }

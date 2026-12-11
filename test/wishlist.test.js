@@ -78,3 +78,22 @@ test('Rocky can sketch a wish after reading the note even without a matching res
   updateWish(life,{free:suggestion},105,null,roll);
   assert.equal(life.wishlist.active.status,'exploring');
 });
+
+test('street art stays out of new wishes, and a legacy mural can be painted without approval',()=>{
+  const life={mood:{kind:'Settled'}};
+  const mural={kind:'graffiti',target:'gallery',title:'Street lettering',reason:'I want to try a stencil.',origin:90};
+  updateWish(life,{location:'home',action:'diary'},100,null,roll);
+  life.venueVisits=[{title:'Street lettering',style:'stencil'}];
+  const [[suggestion]]=wishOptions(life,105,roll,[[{craft:mural},3]]);
+  assert.equal(suggestion.wish.craft.kind,'banner');
+
+  const oldWish={id:105,craft:mural,title:mural.title,status:'ready',touched:105};
+  life.wishlist={...life.wishlist,active:oldWish,lastNote:105};
+  const [action]=wishOptions(life,106,roll,[]).find(([option])=>option.action==='craftWard');
+  assert.equal(action.craft,mural);
+  finishWardCraft(life,action.craft,106);
+  updateWish(life,{free:action},106,null,roll);
+  assert.equal(life.wishlist.active,null);
+  assert.equal(life.wishlist.archive[0].status,'added');
+  assert.ok(wishOptions(life,120,roll,[]).every(([option])=>option.action!=='craftWard'));
+});
