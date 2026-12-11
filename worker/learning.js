@@ -150,18 +150,60 @@ export async function reserveLesson(db, id, day, policy = learningPolicy) {
   return row?.request_id === id;
 }
 
+const groqDailyCalls = 12;
+
+async function groqTakeaway(env, prompt, source, request) {
+  if (!await reserveBudget(env.DB, 'groq-learning', groqDailyCalls)) return null;
+  try {
+    const response = await request('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(5000),
+      headers: { Authorization: 'Bearer ' + env.GROQ_API_KEY.trim(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'llama-3.1-8b-instant',
+        messages: [
+          {role:'system',content:'Return one JSON object with summary, confidence (a number), next, branch, and reaction. Use empty strings if needed.'},
+          {role:'user',content:prompt}
+        ],
+        response_format: {type:'json_object'},
+        temperature: 0.5,
+        max_completion_tokens: learningPolicy.maxTokens
+      })
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      console.warn('Groq learning request unavailable', response.status);
+      return null;
+    }
+    const output = await response.json();
+    return validLesson(JSON.parse(output.choices?.[0]?.message?.content ?? 'null'), source);
+  } catch {
+    // A transport error can still count against the provider's quota, so keep the reservation.
+    console.warn('Groq learning request failed');
+    return null;
+  }
+}
+
 // Distill the page: reuse an earlier answer to the same question, else one small AI call if the share allows, else free.
-async function distill(env, { pick, source, sources, slot }) {
+async function distill(env, { pick, source, sources, slot, cafe, request }) {
   const db = env.DB;
   const cached = sources.length === 1 && await db.prepare('SELECT summary, confidence, reaction FROM rocky_learnings WHERE url = ? AND question = ? AND ai = 1 ORDER BY id DESC LIMIT 1')
     .bind(source.url, pick.question).first().catch(() => null);
   if (cached) return { ...extractLesson(pick, source, slot), summary: cached.summary, confidence: cached.confidence, reaction: cached.reaction, ai: false, cached: true };
   const free = extractLesson(pick, source, slot);
-  if (env.AI_MODE !== 'cloudflare' || availability(env) !== 'ready') return free;
+  if (env.AI_MODE !== 'cloudflare') return free;
   const prompt = lessonPrompt(pick, source, sources);
   if (new TextEncoder().encode(prompt).length > learningPolicy.maxPromptBytes) return free;
   const day = new Date(Date.now()).toISOString().slice(0, 10);
   if (day !== stamp(slot).slice(0, 10)) return free;
+  const merge = lesson => lesson ? { ...free, ...lesson, next: lesson.next ?? free.next,
+    branch: lesson.branch ?? free.branch, reaction: lesson.reaction ?? free.reaction } : free;
+  if (cafe && typeof env.GROQ_API_KEY === 'string' && env.GROQ_API_KEY.trim()) {
+    const groq = await groqTakeaway(env, prompt, source, request);
+    if (groq) return merge(groq);
+  }
+  if (availability(env) !== 'ready') return free;
   const id = 'learn-' + slot;
   if (!await reserveLesson(db, id, day)) return free;
   try {
@@ -169,7 +211,7 @@ async function distill(env, { pick, source, sources, slot }) {
     const lesson = validLesson(structuredValue(result), source);
     await db.prepare("UPDATE chat_usage SET status = 'complete', reserved = COALESCE(?, reserved) WHERE request_id = ?")
       .bind(neuronsFor(result?.usage), id).run();
-    return lesson ? { ...free, ...lesson, next: lesson.next ?? free.next, branch: lesson.branch ?? free.branch, reaction: lesson.reaction ?? free.reaction } : free;
+    return merge(lesson);
   } catch (error) {
     // Charged in full but never left 'uncertain': a failed lesson must not pause visitor chat for the day.
     console.warn('Lesson distill failed', error?.name);
@@ -221,7 +263,7 @@ export async function learningSession(env, { slot, plan, learning, life, request
     } catch (error) { console.warn('Café follow-up skipped', error?.message); }
   }
   const sources = [source,...supporting].filter(page => page.url && page.extract);
-  const lesson = source.extract ? await distill(env, { pick, source, sources, slot }) : extractLesson(pick, source, slot);
+  const lesson = source.extract ? await distill(env, { pick, source, sources, slot, cafe, request }) : extractLesson(pick, source, slot);
   const slug = slugify(pick.title);
   const parent = pick.parent ? inputs.topics.find(topic => topic.name === pick.parent) ?? null : null;
   const grown = growFromLesson({ slot, pick, lesson, topic: topics.get(slug) ?? null, parent, life });

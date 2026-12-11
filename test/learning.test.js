@@ -307,3 +307,37 @@ test('a café visit saves related excerpts and compares them on one budgeted cal
   assert.ok(note.sources.every(page=>page.excerpt && page.url));
   assert.ok(profile.recent.some(item=>item.kind==='skim'));
 });
+
+test('café research uses Groq first and falls back to Cloudflare on errors or the daily cap', async t => {
+  const now = Date.parse('2026-12-09T12:00:05Z');
+  const slot = Math.floor(now / SLOT_MS);
+  t.mock.method(Date, 'now', () => now);
+  const DB = clocked(db.CAFE, '2026-12-09 12:00:05');
+  const wiki = fakeWiki();
+  let groqCalls = 0;
+  let fallbackCalls = 0;
+  const result = summary => ({summary, confidence:.8, next:'What happens at neap tide?', branch:'', reaction:'That explains the difference.'});
+  const request = async (url, options) => {
+    if (url !== 'https://api.groq.com/openai/v1/chat/completions') return wiki.request(url);
+    groqCalls++;
+    assert.equal(options.headers.Authorization, 'Bearer test-secret');
+    assert.equal(options.redirect, 'error');
+    if (groqCalls===2) return new Response(null,{status:429});
+    return Response.json({choices:[{message:{content:JSON.stringify(result('Groq compared the sources on tides.'))}}]});
+  };
+  const AI = {run:async ()=>{ fallbackCalls++; return {response:result('Cloudflare compared the sources on tides.')}; }};
+  const visit = (offset,location='relay') => learningSession(
+    {DB,AI,GROQ_API_KEY:'test-secret',AI_MODE:'cloudflare',AI_ACCOUNT_POLICY:'dedicated-free-ledger-only',RESEARCH_MODE:'live'},
+    {slot:slot+offset,request,plan:{location},life:lifeState(null,slot),learning:{inputs:{topics:[]},
+      pick:{kind:'interest',title:'Tide',label:'tides',area:'science',question:'Why are there tides?'}}}
+  );
+  assert.match((await visit(0)).lesson.summary,/^Groq/);
+  assert.equal(fallbackCalls,0);
+  assert.match((await visit(1)).lesson.summary,/^Cloudflare/);
+  assert.equal(groqCalls,2);
+  assert.match((await visit(3,'university')).lesson.summary,/^Cloudflare/);
+  assert.equal(groqCalls,2);
+  await DB.prepare("UPDATE research_budget SET used=12 WHERE provider='groq-learning'").run();
+  assert.match((await visit(2)).lesson.summary,/^Cloudflare/);
+  assert.equal(groqCalls,2);
+});
