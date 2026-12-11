@@ -45,3 +45,7 @@
 .learn-subject-control { display:flex; align-items:center; justify-content:space-between; gap:8px; color:#e8dcef; font-size:13px }
 .learn-subject-control select { max-width:75%; min-height:36px; padding:5px 9px; border:1px solid #ffffff26; border-radius:9px; background:#332842; color:#fff3ec; font:inherit }
 .learn-overview[open] summary { margin-bottom:8px }
+
+.learn-sources > div { margin-top:9px }
+.learn-sources a { color:var(--cyan) }
+.learn-sources p { margin:3px 0 0 }

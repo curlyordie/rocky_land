@@ -50,9 +50,16 @@ function Lesson({ item, now = false }) {
       <div><dt>His takeaway</dt><dd>{item.summary}</dd></div>
     </dl>
     {item.reaction && item.kind !== 'skim' && <p className="learn-reaction">{item.reaction}</p>}
+    {item.sources?.length > 1 && <details className="learn-overview learn-sources">
+      <summary>{item.sources.length} sources he read</summary>
+      {item.sources.map(page=><div key={page.url}>
+        <a href={page.url} target="_blank" rel="noopener noreferrer">{page.source ?? page.title} <ArrowUpRight size={11}/></a>
+        <p>{page.excerpt}</p>
+      </div>)}
+    </details>}
     <footer>
       {item.parent && <span><GitBranch size={11}/> from {item.parent}</span>}
-      {item.url && <a href={item.url} target="_blank" rel="noopener noreferrer">{item.source?.split(' · ')[0] ?? 'Source'} <ArrowUpRight size={11}/></a>}
+      {item.url && !(item.sources?.length > 1) && <a href={item.url} target="_blank" rel="noopener noreferrer">{item.source?.split(' · ')[0] ?? 'Source'} <ArrowUpRight size={11}/></a>}
     </footer>
   </article>;
 }

@@ -3,7 +3,7 @@ import { publicReading } from './public-reading.js';
 import { celebrations } from '../src/seasons.js';
 import { communityReading, readingKey } from './community-reading.js';
 // Rocky's learning loop: the parts that touch D1, Wikipedia and Workers AI. The pure logic lives in learning-core.js.
-// A session: pick a question himself, read a page about it, distill what he learned (AI when the learning share allows,
+// A session: pick a question himself, read about it, distill what he learned (AI when the learning share allows,
 // otherwise for free), save it to his knowledge store, then let it change him.
 import { landmarks, cityLocation } from '../src/world-config.js';
 import { STUDY_END, WORLD_SLOT_MS } from '../src/life-world.js';
@@ -21,6 +21,9 @@ import {
 
 const SLOT_MS = WORLD_SLOT_MS;
 const RECENT_LIMIT = 60;
+const sourceTable = `CREATE TABLE IF NOT EXISTS rocky_learning_sources (
+  slot INTEGER NOT NULL, topic TEXT NOT NULL, position INTEGER NOT NULL, title TEXT NOT NULL,
+  url TEXT NOT NULL, source TEXT, excerpt TEXT NOT NULL, PRIMARY KEY (slot, topic, position))`;
 const stamp = slot => new Date(slot * SLOT_MS).toISOString();
 const schema = [
   `CREATE TABLE IF NOT EXISTS rocky_topics (slug TEXT PRIMARY KEY, name TEXT NOT NULL, label TEXT, area TEXT, depth INTEGER NOT NULL DEFAULT 0,
@@ -96,7 +99,7 @@ const leadOk = title => title && !/^(List of|Index of|Outline of|Timeline of|Glo
 
 // One page about the topic plus a handful of pages like it, from Wikipedia. Two or three requests at most.
 // A follow-up searches with the question itself and skips pages he has already read, so deepening finds something new.
-export async function readSource(env, title, request = fetch, { query = null, avoid = new Set() } = {}) {
+export async function readSource(env, title, request = fetch, { query = null, avoid = new Set(), leads = true } = {}) {
   if (env.RESEARCH_MODE !== 'live') return null;
   const guarded = async (url, options) => {
     if (new URL(url).hostname !== 'en.wikipedia.org' || !await reserveLookup(env.DB, 'wiki')) throw new Error('Research allowance reached');
@@ -120,7 +123,7 @@ export async function readSource(env, title, request = fetch, { query = null, av
   }
   if (!found) return null;
   let related = [];
-  try {
+  if (leads) try {
     const like = await wikiJson(guarded, { list: 'search', srsearch: 'morelike:' + found.title, srlimit: '8', srnamespace: '0', srprop: '' });
     related = (like?.query?.search ?? []).map(item => item.title).filter(item => leadOk(item) && item !== found.title).slice(0, 5);
   } catch { /* leads are a bonus */ }
@@ -148,14 +151,14 @@ export async function reserveLesson(db, id, day, policy = learningPolicy) {
 }
 
 // Distill the page: reuse an earlier answer to the same question, else one small AI call if the share allows, else free.
-async function distill(env, { pick, source, slot }) {
+async function distill(env, { pick, source, sources, slot }) {
   const db = env.DB;
-  const cached = await db.prepare('SELECT summary, confidence, reaction FROM rocky_learnings WHERE url = ? AND question = ? AND ai = 1 ORDER BY id DESC LIMIT 1')
+  const cached = sources.length === 1 && await db.prepare('SELECT summary, confidence, reaction FROM rocky_learnings WHERE url = ? AND question = ? AND ai = 1 ORDER BY id DESC LIMIT 1')
     .bind(source.url, pick.question).first().catch(() => null);
   if (cached) return { ...extractLesson(pick, source, slot), summary: cached.summary, confidence: cached.confidence, reaction: cached.reaction, ai: false, cached: true };
   const free = extractLesson(pick, source, slot);
   if (env.AI_MODE !== 'cloudflare' || availability(env) !== 'ready') return free;
-  const prompt = lessonPrompt(pick, source);
+  const prompt = lessonPrompt(pick, source, sources);
   if (new TextEncoder().encode(prompt).length > learningPolicy.maxPromptBytes) return free;
   const day = new Date(Date.now()).toISOString().slice(0, 10);
   if (day !== stamp(slot).slice(0, 10)) return free;
@@ -183,24 +186,42 @@ export async function learningSession(env, { slot, plan, learning, life, request
   const { pick, inputs } = learning;
   const where = landmarks[plan.location]?.name ?? null;
   let source = null;
+  const cafe = plan.location === 'relay' && env.RESEARCH_MODE === 'live';
+  const supporting = [];
+  let branchPage = null;
   const avoid = new Set(pick.kind === 'followup' ? ((await db.prepare('SELECT DISTINCT url FROM rocky_learnings WHERE topic = ? AND url IS NOT NULL').bind(slugify(pick.title)).all()).results ?? []).map(row => row.url) : []);
   try { source = await readSource(env, pick.title, request, pick.kind === 'followup' ? { query: questionQuery(pick.question, pick.title), avoid } : {}); } catch (error) { console.warn('Learning lookup failed', error?.message); }
   // Revisit some questions through people's accounts as well as reference material.
-  if (env.RESEARCH_MODE === 'live' && (!source || slot % 2 === 0 || (pick.kind === 'followup' && slot % 3 === 0))) {
+  if (env.RESEARCH_MODE === 'live' && (cafe || !source || slot % 2 === 0 || (pick.kind === 'followup' && slot % 3 === 0))) {
     const query = questionQuery(pick.question,pick.title).slice(0,100);
-    const alternate = !source || slot % 7!==0;
-    const extra = alternate ? await publicReading({interest:pick.area,slot:Math.floor(slot/2),query,topic:pick.title,request,seen:avoid,
+    const seen = new Set([...avoid, ...[source?.url].filter(Boolean)]);
+    const alternate = cafe || !source || slot % 7!==0;
+    const extra = alternate ? await publicReading({interest:pick.area,slot:Math.floor(slot/2),query,topic:pick.title,request,seen,
       reserve:()=>reserveBudget(db,'reading-public',24)}) : null;
-    const useCommunity = !source || (pick.kind === 'followup' && slot % 3 === 0);
-    const post = extra ?? (useCommunity ? await communityReading({ interest:pick.area, slot, request, seen:new Set([...avoid].map(readingKey)),
+    const useCommunity = cafe || !source || (pick.kind === 'followup' && slot % 3 === 0);
+    const post = extra ?? (useCommunity ? await communityReading({ interest:pick.area, slot, request, seen:new Set([...seen].map(readingKey)),
       query, reserve:provider=>reserveBudget(db,'reading-'+provider,36) }) : null);
-    if (post) source = { title:post.title, url:post.url, source:post.source, extract:post.observation, related:source?.related ?? [] };
+    if (post && !seen.has(post.url)) {
+      const page = {title:post.title,url:post.url,source:post.source,extract:post.observation,related:source?.related ?? []};
+      if (cafe && source) supporting.push(page);
+      else source = page;
+    }
   }
   source ??= offlineNote(pick);
   // Back on a page he has read before: he reads on past the part he already knows.
   if (source.url && avoid.has(source.url)) source = { ...source, extract: laterSentences(source.extract, 2) };
-  const lesson = source.extract ? await distill(env, { pick, source, slot }) : extractLesson(pick, source, slot);
   const topics = new Map(inputs.topics.map(topic => [topic.slug, topic]));
+  if (cafe && source.extract) {
+    const lead = source.related?.find(title => title !== pick.title && !topics.has(slugify(title)));
+    try {
+      if (lead) branchPage = await readSource(env, lead, request, {leads:false});
+      if (branchPage?.extract && ![source,...supporting].some(page => readingKey(page.url) === readingKey(branchPage.url)) &&
+          slugify(branchPage.title) !== slugify(pick.title)) supporting.push(branchPage);
+      else branchPage = null;
+    } catch (error) { console.warn('Café follow-up skipped', error?.message); }
+  }
+  const sources = [source,...supporting].filter(page => page.url && page.extract);
+  const lesson = source.extract ? await distill(env, { pick, source, sources, slot }) : extractLesson(pick, source, slot);
   const slug = slugify(pick.title);
   const parent = pick.parent ? inputs.topics.find(topic => topic.name === pick.parent) ?? null : null;
   const grown = growFromLesson({ slot, pick, lesson, topic: topics.get(slug) ?? null, parent, life });
@@ -220,6 +241,13 @@ export async function learningSession(env, { slot, plan, learning, life, request
   const parentSlug = parent?.slug ?? null;
   saveTopic(grown.topic, parentSlug);
   saveLesson(slug, pick.kind, { ...pick, source: source.source, url: source.url }, lesson, parentSlug);
+  if (sources.length > 1) {
+    await db.prepare(sourceTable).run();
+    for (const [position,page] of sources.entries()) {
+      add('INSERT OR IGNORE INTO rocky_learning_sources VALUES (?,?,?,?,?,?,?)',
+        slot,slug,position,page.title,page.url,page.source,page.extract.replace(/\s+/g,' ').trim().slice(0,600));
+    }
+  }
   link(parentSlug, slug); link(slug, parentSlug);
   for (const lead of source.related ?? []) link(slug, slugify(lead));
   if(pick.kind==='visitor') add('UPDATE rocky_talk_memory SET used_slot=? WHERE suggestion=? COLLATE NOCASE AND used_slot IS NULL',slot,pick.title);
@@ -230,9 +258,10 @@ export async function learningSession(env, { slot, plan, learning, life, request
 
   // A quick free skim of the lead he wants to follow: stored as a shallow lesson, so the map branches between sessions.
   let skim = null;
-  if (lesson.branch && source.extract && !topics.has(slugify(lesson.branch))) {
+  const skimTitle = cafe ? branchPage?.title : lesson.branch;
+  if (skimTitle && source.extract && !topics.has(slugify(skimTitle))) {
     try {
-      const page = await readSource({ ...env }, lesson.branch, request);
+      const page = branchPage ?? await readSource(env, skimTitle, request);
       if (page?.extract) {
         const label = topicLabel(page.title, page.description);
         const skimPick = { kind: 'skim', title: page.title, label, area: pick.area, question: `What is ${label}?`, reason: `Came up while learning about ${pick.label}.`, parent: pick.title };
@@ -272,7 +301,7 @@ export async function afterLearning(db, session, slot, now) {
 }
 
 async function learningNotebook(db, slotNow) {
-  const [recent, topics, questions, growth, links, counts, spend] = await Promise.all([
+  const [recent, topics, questions, growth, links, counts, spend, sources] = await Promise.all([
     db.prepare(`SELECT l.*, t.name, t.label, t.depth, t.area FROM rocky_learnings l LEFT JOIN rocky_topics t ON t.slug = l.topic ORDER BY l.slot DESC, l.id DESC LIMIT ?`).bind(RECENT_LIMIT).all(),
     db.prepare('SELECT * FROM rocky_topics ORDER BY last_slot DESC LIMIT 120').all(),
     db.prepare(`SELECT q.question, q.asked_slot, t.label, t.name FROM rocky_questions q LEFT JOIN rocky_topics t ON t.slug = q.topic WHERE q.status = 'open' ORDER BY q.id DESC LIMIT 6`).all(),
@@ -280,7 +309,13 @@ async function learningNotebook(db, slotNow) {
     db.prepare('SELECT a, b FROM rocky_topic_links WHERE a IN (SELECT slug FROM rocky_topics) AND b IN (SELECT slug FROM rocky_topics)').all(),
     db.prepare(`SELECT COUNT(*) AS lessons, SUM(CASE WHEN slot > ? THEN 1 ELSE 0 END) AS today, SUM(CASE WHEN slot > ? AND ai = 1 THEN 1 ELSE 0 END) AS ai_today,
       COUNT(DISTINCT CASE WHEN slot > ? THEN slot END) AS sessions FROM rocky_learnings`).bind(slotNow - 144, slotNow - 144, slotNow - 144).first(),
-    db.prepare("SELECT COALESCE(SUM(reserved),0) AS used FROM chat_usage WHERE utc_day = date('now') AND visitor = ?").bind(learningPolicy.visitor).first().catch(() => null)
+    db.prepare("SELECT COALESCE(SUM(reserved),0) AS used FROM chat_usage WHERE utc_day = date('now') AND visitor = ?").bind(learningPolicy.visitor).first().catch(() => null),
+    db.prepare(`SELECT s.* FROM rocky_learning_sources s JOIN
+      (SELECT slot,topic FROM rocky_learnings ORDER BY slot DESC,id DESC LIMIT ?) l USING(slot,topic)
+      ORDER BY s.position`).bind(RECENT_LIMIT).all().catch(error => {
+        if (!/no such table: (?:main\.)?rocky_learning_sources/i.test(error?.message ?? '')) throw error;
+        return {results:[]};
+      })
   ]);
   const rows = recent.results ?? [];
   const linked = new Map();
@@ -290,8 +325,15 @@ async function learningNotebook(db, slotNow) {
     parent: topic.parent, links: (linked.get(topic.slug) ?? []).length, lastAt: stamp(topic.last_slot) }));
   const byStrength = (a, b) => b.strength - a.strength || b.depth - a.depth;
   const names = new Map(all.map(topic => [topic.slug, topic.label]));
+  const sourceLists = new Map();
+  for (const {slot,topic,title,url,source,excerpt} of sources.results ?? []) {
+    const key = slot + ':' + topic;
+    if (!sourceLists.has(key)) sourceLists.set(key, []);
+    sourceLists.get(key).push({title,url,source,excerpt});
+  }
   const shape = row => ({ id: row.id, slot: row.slot, at: stamp(row.slot), topic: row.label ?? row.name ?? row.topic, area:row.area, depth: row.depth ?? 1, kind: row.kind, kindLabel: kindNames[row.kind] ?? row.kind,
     question: row.question, summary: row.summary, reaction: row.reaction, reason: row.reason, source: row.source, url: row.url, confidence: row.confidence,
+    sources: sourceLists.get(row.slot + ':' + row.topic),
     place: row.place, ai: !!row.ai, parent: row.parent && row.parent !== row.topic ? names.get(row.parent) ?? row.parent.replace(/_/g, ' ') : null });
   return {
     recent: rows.map(shape),

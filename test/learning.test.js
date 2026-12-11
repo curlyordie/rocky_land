@@ -5,14 +5,14 @@ import { readFile, readdir } from 'node:fs/promises';
 import { Miniflare } from 'miniflare';
 import worker from '../worker/index.js';
 import { chooseCuriosity, extractLesson, fadedTopics, growFromLesson, learningPolicy, learnSpot, validLesson } from '../worker/learning-core.js';
-import { ensureLearning, learningProfile, reserveLesson } from '../worker/learning.js';
+import { ensureLearning, learningProfile, learningSession, reserveLesson } from '../worker/learning.js';
 import { runTick, SLOT_MS } from '../worker/simulation.js';
 import { neuronsFor } from '../worker/ai.js';
 import { chooseFreeLife, lifeState, learnWeight } from '../worker/life.js';
 import { beginning } from '../worker/resident.js';
 import { rockyStatus } from '../src/status.js';
 
-const names = ['DAY', 'AI', 'SHARE', 'HISTORY'];
+const names = ['DAY', 'AI', 'SHARE', 'HISTORY', 'CAFE'];
 const runtime = new Miniflare({
   cf: false, enableDevRegistry: false, telemetry: { enabled: false },
   workers: [{ config: { name: 'learning-tests', compatibilityDate: '2025-11-01',
@@ -270,4 +270,40 @@ test('an overdue question and unread cover note compete with repeated outings',(
   assert.ok(picked.has('wishDesk'));
   assert.ok(picked.has('study'));
   assert.ok(picked.has('walkDog'),'a walk is still a choice');
+});
+
+
+test('a café visit saves related excerpts and compares them on one budgeted call', async t => {
+  const now = Date.parse('2026-12-08T12:00:05Z');
+  const slot = Math.floor(now / SLOT_MS);
+  t.mock.method(Date, 'now', () => now);
+  const raw = db.CAFE;
+  const DB = clocked(raw, '2026-12-08 12:00:05');
+  const wiki = fakeWiki();
+  const request = async (url,options) => url.startsWith('https://www.youtube.com/feeds/')
+    ? new Response('<entry><yt:videoId>abcdefghijk</yt:videoId><title>Why the tide changes</title>' +
+      '<media:description>The tide rises and falls across the day. This video compares observations at two different harbours.</media:description></entry>',
+      {headers:{'content-type':'application/atom+xml'}})
+    : wiki.request(url,options);
+  let calls = 0;
+  const AI = {run: async (_, body) => {
+    calls++;
+    const prompt = JSON.parse(body.messages[0].content);
+    assert.equal(prompt.sources.length, 3);
+    assert.ok(prompt.sources[2][1].includes('Tide in culture'));
+    assert.ok(new TextEncoder().encode(body.messages[0].content).length <= learningPolicy.maxPromptBytes);
+    return {response:{summary:'The two pages look at different sides of the same question.',confidence:.7,reaction:'I’d start with the mechanism.'},
+      usage:{prompt_tokens:260,completion_tokens:60}};
+  }};
+  const pick={kind:'interest',title:'Tide',label:'tides',area:'science',question:'Why are there tides?'};
+  const session = await learningSession({DB,AI, AI_MODE:'cloudflare', AI_ACCOUNT_POLICY:'dedicated-free-ledger-only', RESEARCH_MODE:'live'},
+    {slot,plan:{location:'relay'},learning:{pick,inputs:{topics:[]}},life:lifeState(null,slot),request});
+  await DB.batch(session.statements);
+  assert.equal(calls,1);
+  assert.equal(session.lesson.ai,true);
+  const profile=await learningProfile(DB,now);
+  const note=profile.recent.find(item=>item.kind==='interest');
+  assert.deepEqual(note.sources.map(page=>page.title),['Tide','Why the tide changes','Tide in culture']);
+  assert.ok(note.sources.every(page=>page.excerpt && page.url));
+  assert.ok(profile.recent.some(item=>item.kind==='skim'));
 });
