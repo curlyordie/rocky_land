@@ -258,8 +258,9 @@ export async function runTick(env, timestamp) {
   const drawingReady=plan.action==='draw' && await ensureDrawings(db);
   const artVoice=artVisit && drawingReady ? await decide(env,tick,resident,session,true,visitor,plan.free?.pursuit) : null;
   let drawing = null;
-  if(artVisit && drawingReady) {
-    const {record,drawing:picture}=makePainting(resident,{brief:artVoice?.painting,referenceId:plan.free?.pursuit?.referenceId,reading:await recentReading(db,3)});
+  const painting=artVoice?.painting && makePainting(resident,{brief:artVoice.painting,referenceId:plan.free?.pursuit?.referenceId});
+  if(painting) {
+    const {record,drawing:picture}=painting;
     resident.life.paintings=[...resident.life.paintings,record].slice(-6);
     if(record.style) {
       const study=resident.art?.[record.style] ?? {source:picture.url,practices:0};
@@ -267,6 +268,9 @@ export async function runTick(env, timestamp) {
       resident.interests.art=Math.min(30,resident.interests.art+1);
     }
     drawing=picture;
+  } else if(artVisit) {
+    plan.activity='Thinking through a piece at the Chalk Wall';
+    resident.experience={...resident.experience,activity:plan.activity};
   } else if(drawingReady) {
     const [reading, drawn] = await Promise.all([recentReading(db), recentDrawings(db)]);
     // His active hobbies (and strongest interests) steer what goes on the wall: each hobby carries a few things worth drawing.

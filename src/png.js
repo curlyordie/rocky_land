@@ -1,7 +1,7 @@
 // Rocky's drawings as real PNG files. Pure JavaScript: runs in the Worker (no canvas there) and in Node for tests.
 // The picture is rasterised from the stored strokes with anti-aliased round-capped lines, then written as an
 // 8-bit palette PNG (zlib-compressed by the platform's CompressionStream). Same strokes in, same bytes out.
-import { INK, SHEET } from './drawings.js';
+import { INK, SHEET, strokeInk } from './drawings.js';
 
 export const PNG_SCALE = 5;
 export const PNG_BACKGROUND = '#16172b';
@@ -41,22 +41,21 @@ async function deflate(bytes) {
 // Colour index per pixel: 0 is the paper, 1.. are the chalk colours. Anti-aliasing blends toward the stroke colour in
 // a few steps, so the palette holds background, each ink, and each ink mixed with the background at 3 strengths.
 const STEPS = 4;
-function palette() {
+function palette(inks) {
   const bg = hex(PNG_BACKGROUND);
   const colours = [bg];
-  INK.forEach(ink => {
+  inks.forEach(ink => {
     const rgb = hex(ink);
     for (let s = 1; s <= STEPS; s++) colours.push(bg.map((b, i) => Math.round(b + (rgb[i] - b) * s / STEPS)));
   });
   return colours;
 }
 
-function fillPolygon(pixels,width,height,stroke,scale) {
+function fillPolygon(pixels,width,height,stroke,scale,colour) {
   const points=stroke.p.map(([x,y])=>[x*scale,y*scale]);
   const rows=points.map(([,y])=>y);
   const first=Math.max(0,Math.ceil(Math.min(...rows)-.5));
   const last=Math.min(height,Math.ceil(Math.max(...rows)-.5));
-  const colour=(stroke.c+1)*STEPS;
   const intersections=[];
   for(let y=first;y<last;y++) {
     intersections.length=0;
@@ -79,9 +78,13 @@ export function rasterise(strokes, scale = PNG_SCALE) {
   const pixels = new Uint8Array(width * height);
   const cover = new Uint8Array(width * height);
   const layered=strokes.some(stroke=>stroke.f);
+  const custom=strokes.some(stroke=>stroke.hex);
+  const inks=custom ? [...new Set(strokes.map(strokeInk))] : INK;
+  const indexes=new Map(inks.map((ink,index)=>[ink,index]));
   for (const stroke of strokes) {
+    const base=(custom ? indexes.get(strokeInk(stroke)) : stroke.c)*STEPS;
     if(stroke.f) {
-      fillPolygon(pixels,width,height,stroke,scale);
+      fillPolygon(pixels,width,height,stroke,scale,base+STEPS);
       continue;
     }
     const radius = Math.max(.6, stroke.w * scale / 2);
@@ -115,7 +118,6 @@ export function rasterise(strokes, scale = PNG_SCALE) {
       }
     }
     if (x1 < x0) continue;
-    const base = 1 + stroke.c * STEPS - 1;
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
         const at = y * width + x, level = cover[at];
@@ -127,15 +129,15 @@ export function rasterise(strokes, scale = PNG_SCALE) {
       }
     }
   }
-  return { width, height, pixels };
+  return { width, height, pixels, inks };
 }
 
 // strokes -> PNG bytes. text: optional tEXt metadata (ASCII/Latin-1 only), e.g. { Title, Description }.
 export async function strokesToPng(strokes, { scale = PNG_SCALE, text = {} } = {}) {
-  const { width, height, pixels } = rasterise(strokes, scale);
+  const { width, height, pixels, inks } = rasterise(strokes, scale);
   const raw = new Uint8Array((width + 1) * height);
   for (let y = 0; y < height; y++) raw.set(pixels.subarray(y * width, (y + 1) * width), y * (width + 1) + 1);
-  const colours = palette();
+  const colours = palette(inks);
   const plte = new Uint8Array(colours.length * 3);
   colours.forEach((rgb, i) => plte.set(rgb, i * 3));
   const header = new Uint8Array([...u32(width), ...u32(height), 8, 3, 0, 0, 0]);

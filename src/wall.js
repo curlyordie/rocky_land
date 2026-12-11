@@ -1,4 +1,4 @@
-import { INK, SHEET } from './drawings.js';
+import { SHEET, strokeInk } from './drawings.js';
 
 // How long Rocky takes over a picture, measured from the start of his ten-minute visit. Everyone sees the same stroke at the same time.
 export const DRAW_START_MS = 25000;
@@ -48,7 +48,7 @@ export function revealStrokes(strokes, progress) {
         left = 0;
       }
     }
-    if (points.length > 1) shown.push(budget>=need ? stroke : { c:stroke.c, w:stroke.f ? .45 : stroke.w, p:points });
+    if (points.length > 1) shown.push(budget>=need ? stroke : { c:stroke.c, hex:stroke.hex, w:stroke.f ? .45 : stroke.w, p:points });
     tip = points[points.length - 1];
     budget = 0;
   }
@@ -60,11 +60,11 @@ function chalkLine(ctx, stroke, scale, ox, oy, weight) {
   ctx.beginPath();
   stroke.p.forEach(([x, y], i) => (i ? ctx.lineTo(ox + x * scale, oy + y * scale) : ctx.moveTo(ox + x * scale, oy + y * scale)));
   if(stroke.f) {
-    ctx.fillStyle=INK[stroke.c] ?? INK[0];
+    ctx.fillStyle=strokeInk(stroke);
     ctx.fill('evenodd');
     return;
   }
-  ctx.strokeStyle = INK[stroke.c] ?? INK[0];
+  ctx.strokeStyle = strokeInk(stroke);
   ctx.lineWidth = Math.max(1.2, stroke.w * weight);
   ctx.stroke();
 }

@@ -1,5 +1,3 @@
-import { paintComposition } from '../src/paintings.js';
-import { artStyles } from '../src/art-studies.js';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
@@ -9,7 +7,7 @@ import { runTick, SLOT_MS } from '../worker/simulation.js';
 import { beginning, planResident } from '../worker/resident.js';
 import { chooseSubject, drawingStatements, ensureDrawings, listDrawings, makeDrawing } from '../worker/drawings.js';
 import { GALLERY_LIMIT, validStrokes, strokesToSvg } from '../src/drawings.js';
-import { makePainting, validPaintingBrief } from '../worker/paintings.js';
+import { makePainting, paintingRequest, validPaintingBrief } from '../worker/paintings.js';
 import { lifeState } from '../worker/life.js';
 import { isPng, strokesToPng } from '../src/png.js';
 import { landmarks } from '../src/world-config.js';
@@ -150,24 +148,34 @@ test('practicing different techniques changes the strokes, and revisions keep th
   for(const drawing of [first,revised,geometric]) assert.ok(validStrokes(drawing.strokes));
 });
 
-const brief={title:'The Unfinished Arch',intent:'I put the rocks from my reading under Neon Ward’s streetlights.',
-  critique:'The violet shadow needs more air.',scene:'street',subject:'custom',palette:'violet',framing:'wide',
-  marks:'warm:29,50 36,27 46,23 50,28 43,31 39,50',change:'light'};
+const brief={title:'The Unfinished Arch',intent:'I put the rocks from my reading under the streetlights.',
+  critique:'The violet shadow needs more air.',style:'Stained-glass noir',
+  marks:'f a83bd2 29,50 36,27 46,23 50,28 43,31 39,50;e fc8 64,15 4,8;l 3f4 .6 8,9 9,11 12,9'};
 
-test('an original silhouette and its critique can carry through a revision',()=>{
+test('Rocky authors every mark and can build on an earlier piece',async()=>{
   const slot=180004;
   const state={...beginning,slot,life:lifeState(null,slot)};
-  assert.equal(validPaintingBrief({...brief,marks:'light:0,0 2,2 4,4'}),null);
+  assert.equal(validPaintingBrief({...brief,marks:'f red 0,0 2,2 4,4'}),null);
+  assert.equal(validPaintingBrief({...brief,marks:'l abc 1 1,2 3,99'}),null);
+  const {schema}=paintingRequest(state);
+  assert.equal(schema.properties.style.enum,undefined);
+  assert.equal(schema.properties.subject,undefined);
+  assert.equal(schema.properties.scene,undefined);
+  assert.equal(makePainting(state),null);
   const first=makePainting(state,{brief:validPaintingBrief(brief)});
+  assert.equal(first.drawing.strokes.length,3);
+  assert.equal(first.drawing.strokes[0].hex,'#a83bd2');
+  assert.match(strokesToSvg(first.drawing.strokes),/fill="#a83bd2"/);
+  const png=await strokesToPng(first.drawing.strokes);
+  assert.ok(isPng(png));
+  // First full-strength foreground color in the PNG palette.
+  assert.deepEqual([...png.slice(53,56)],[0xa8,0x3b,0xd2]);
   const life={...state.life,paintings:[first.record]};
   const follow=makePainting({...state,life,slot:slot+10},
-    {brief:validPaintingBrief({...brief,title:'The Same Arch After Dark',revisit:true,marks:''})});
+    {brief:validPaintingBrief({...brief,revisit:true,marks:'l fff 1 1,1 3,3'})});
   assert.equal(follow.record.revision,2);
-  assert.equal(follow.record.seed,first.record.seed);
-  assert.deepEqual(follow.record.marks,first.record.marks);
-  assert.notEqual(follow.record.palette,first.record.palette,'the saved light critique changes the palette');
-  assert.notDeepEqual(first.drawing.strokes,follow.drawing.strokes);
-  assert.match(strokesToSvg(first.drawing.strokes),/fill-rule="evenodd"/);
+  assert.deepEqual(follow.drawing.strokes.slice(0,3),first.drawing.strokes);
+  assert.equal(follow.drawing.strokes.length,4);
 });
 
 test('an autonomous draw visit saves an AI-authored painting and renders it through Studio',async t=>{
@@ -200,37 +208,5 @@ test('an autonomous draw visit saves an AI-authored painting and renders it thro
   const studio=await (await worker.fetch(new Request('https://x.test/api/rocky/gallery'),env)).json();
   assert.equal(studio.drawings[0].painting,true);
   assert.equal(studio.drawings[0].why,brief.intent);
-});
-
-test('the same composition changes its mark structure across studied media and each saves as PNG', async()=>{
-  const composition={scene:'lake',subject:'boat',palette:'violet',framing:'close',revision:1,seed:175};
-  const signatures=new Set();
-  for (const style of Object.keys(artStyles)) {
-    const marks=paintComposition({...composition,style});
-    assert.ok(validStrokes(marks),style);
-    assert.ok(isPng(await strokesToPng(marks)),style);
-    signatures.add(marks.map(mark=>mark.f ? 'fill' : mark.w>2 ? 'dab' : 'line').join(','));
-  }
-  assert.equal(signatures.size,Object.keys(artStyles).length);
-});
-
-test('a run of similar briefs gives way to different subjects, layouts and learned media',()=>{
-  const slot=180004;
-  const state={...beginning,slot,life:lifeState(null,slot),art:{
-    charcoal:{practices:2},ukiyo:{practices:2},pointillism:{practices:2}
-  }};
-  const repeated={...brief,marks:'',scene:'street',subject:'lantern',framing:'wide'};
-  const first=makePainting(state,{brief:validPaintingBrief(repeated)});
-  const next=makePainting({...state,slot:slot+10,life:{...state.life,paintings:[first.record]}},
-    {brief:validPaintingBrief({...repeated,title:'The Same Lamp in Another Colour',palette:'silver'})});
-  assert.notEqual(next.record.subject,first.record.subject);
-  const records=[];
-  for(let index=0;index<15;index++) {
-    const result=makePainting({...state,slot:slot+100+index*10,life:{...state.life,paintings:records.slice(-6)}});
-    assert.ok(validStrokes(result.drawing.strokes));
-    records.push(result.record);
-  }
-  assert.ok(new Set(records.map(item=>item.subject)).size>=5);
-  assert.ok(new Set(records.map(item=>item.scene)).size>=2);
-  assert.ok(new Set(records.map(item=>item.style)).size>=3);
+  assert.equal(studio.drawings[0].study.style,brief.style);
 });

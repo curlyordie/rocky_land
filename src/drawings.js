@@ -263,10 +263,12 @@ export function composeDrawing({ topic = '', interest = '', seed = 1, motif = nu
   return { motif: name, topic: subject, interest: String(interest || ''), caption, strokes: shaky };
 }
 
+export const strokeInk = stroke => /^#[0-9a-f]{6}$/i.test(stroke.hex ?? '') ? stroke.hex : INK[stroke.c] ?? INK[0];
+
 export const strokeCount = strokes => strokes.reduce((n, s) => n + s.p.length, 0);
 export function strokesToSvg(strokes, { background = '#16172b', width = 400 } = {}) {
   const paths = strokes.map(s => {
-    const colour=INK[s.c] ?? INK[0];
+    const colour=strokeInk(s);
     const coordinates=s.p.map(([x,y])=>`${x} ${y}`).join(' L');
     return s.f ? `<path d="M${coordinates} Z" fill="${colour}" fill-rule="evenodd"/>` :
       `<path d="M${coordinates}" stroke="${colour}" stroke-width="${s.w}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -276,7 +278,7 @@ export function strokesToSvg(strokes, { background = '#16172b', width = 400 } = 
 export function validStrokes(strokes) {
   return Array.isArray(strokes) && strokes.length > 0 && strokes.length <= 140 && strokes.every(s => s &&
     Number.isInteger(s.c) && s.c >= 0 && s.c < INK.length && Number.isFinite(s.w) && s.w>=0 && s.w<=16 &&
-    (s.f===undefined || s.f===true) && Array.isArray(s.p) && s.p.length >= (s.f ? 3 : 2) && s.p.length <= 90 &&
+    (s.hex===undefined || /^#[0-9a-f]{6}$/i.test(s.hex)) && (s.f===undefined || s.f===true) && Array.isArray(s.p) && s.p.length >= (s.f ? 3 : 2) && s.p.length <= 90 &&
     s.p.every(pt => Array.isArray(pt) && pt.length === 2 && pt.every(n=>Number.isFinite(n) && Math.abs(n)<=200)));
 }
 
