@@ -1,3 +1,4 @@
+import { listDrawings } from './drawings.js';
 import { readTalk, relevantTalk, rememberTalk, talkSession } from './talk-memory.js';
 import { wishbookNote } from '../src/wishbook-note.js';
 import { learningPolicy } from './learning-core.js';
@@ -391,6 +392,7 @@ function factsFor(info, question, { self, note, steering }) {
   if (self) {
     const bits = [info.place && 'at ' + info.place, info.resident?.disposition && 'mood ' + info.resident.disposition, info.resident?.experience?.activity && 'doing: ' + info.resident.experience.activity.slice(0, 70),
       info.resident && rickyStatus(info.resident)].filter(Boolean);
+    if (aboutDog(question) || wardArt.test(question)) lines.push('Rocky makes his ward art. Ricky explores and digs up relics that can inspire him.');
     if (bits.length) lines.push('Now: ' + bits.join('; '));
     const hobbies = info.hints?.hobbies?.length ? info.hints.hobbies : null;
     const likes = info.hints?.likes?.length ? info.hints.likes : info.resident?.interests?.slice(0, 3).map(item => item.name);
@@ -418,6 +420,7 @@ function factsFor(info, question, { self, note, steering }) {
   if (steering) {
     const bits = [...steering.suggestions.filter(item => item.status === 'active').map(item => 'asked to look into ' + item.topic),
       ...steering.avoiding.map(item => 'steering clear of ' + item.topic + (item.reason ? ' (' + item.reason.slice(0, 40) + ')' : ''))];
+    if (aboutDog(question) || wardArt.test(question)) lines.push('Rocky makes his ward art. Ricky explores and digs up relics that can inspire him.');
     if (bits.length) lines.push('Visitors have steered you: ' + bits.slice(0, 5).join('; '));
   }
   return lines.length ? 'FACTS (use only if relevant):\n' + lines.join('\n') : '';
@@ -495,10 +498,46 @@ export async function answerChat(request, env) {
   return {...result,saved,memoryCookie:saved ? cookie : undefined};
 }
 
+const wardArt = /\b(?:street art|chalk wall|graffiti|murals?|stencils?|drawings?|sketches?|paintings?)\b/i;
+const wardActors = /\b(?:you|your|rocky|ricky|who|he|nice|love|like|thanks)\b/i;
+const whatRockyDoes = /\bwhat (?:else )?(?:do you do(?=\s*(?:(?:then|here|all day|instead)\b)?[?!.]*\s*$)|are you (?:doing|working on|making|building)|(?:did|have) you (?:actually )?(?:do|done|make|made|build|built|try|tried))\b/i;
+const whoMadeIt = /\b(?:who (?:did|made|painted|drew|built)|did (?:you|ricky|rocky|he) (?:make|paint|draw|build|do))\b/i;
+
+async function worldWorkReply(db,question,turns) {
+  const priorVisitorMessages=turns.filter(turn=>turn.role==='user');
+  const previous=priorVisitorMessages.at(-1)?.content ?? '';
+  const asksRocky=whatRockyDoes.test(question) && !/\bmake of\b/i.test(question);
+  const asksArt=(wardArt.test(question) && wardActors.test(question)) ||
+    (whoMadeIt.test(question) && wardArt.test(previous));
+  if (!asksArt && !asksRocky) return null;
+  const state=await residentMemory(db);
+  const life=state?.life;
+  if (asksArt) {
+    const [drawing]=await listDrawings(db,1);
+    const wallWork=life?.ward?.works?.find(work=>['stencil','graffiti'].includes(work.kind));
+    const work=wallWork && (!drawing || wallWork.at>=drawing.slot) ? wallWork : drawing;
+    const attribution='I make the Chalk Wall drawings. The murals and stencils in my work record are mine too. Ricky digs up things that sometimes give me an idea.';
+    return personalReply(work ? attribution+' One piece in my record is “'+(work.title ?? work.topic ?? work.kind)+'”.' : attribution);
+  }
+  const direction=life?.direction;
+  const results=direction?.results?.length ? direction.results : life?.directionHistory;
+  const recent=results?.at(-1)?.text;
+  if (direction) {
+    const next=direction.steps[0]?.doing;
+    return personalReply([recent,next ? 'Next: '+next.replace(/[.!?]+$/,'')+'.' : direction.want].filter(Boolean).join(' '));
+  }
+  const current=state?.experience?.activity;
+  return personalReply(current ? 'Here’s what I’ve been up to: '+current+'.' : 'I haven’t got a recent visit to tell you about yet.');
+}
+
 async function replyToTalk(request,env,question,context,turns,remembered) {
   // Older clients send one previous question as context instead of turns.
   if (!turns.length && context) turns = [{ role: 'user', content: context.slice(0, bounds.turn) }];
   const previousQuestion = [...turns].reverse().find(turn => turn.role === 'user')?.content ?? '';
+  if (usesAutonomy(env)) {
+    const worldReply=await worldWorkReply(env.DB,question,turns);
+    if (worldReply) return worldReply;
+  }
   const info = await knowledge(env.DB, question, context);
   const day0 = new Date(Date.now()).toISOString().slice(0, 10);
   const visitor0 = await visitorKey(request, day0);
@@ -554,7 +593,7 @@ async function replyToTalk(request,env,question,context,turns,remembered) {
   // A steering message is an instruction, not a question to look up. A follow-up like "how old is he?" is searched with the topic before it.
   const followUp = question.split(/\s+/).length <= 6 && /\b(he|she|it|they|them|him|her|that|there|those|this one)\b/i.test(question) && previousQuestion;
   const searchText = followUp ? previousQuestion + ' ' + question : question;
-  const web = !plainSteer.length && !aboutDog(question) && wantsWeb(question, info) ? await searchWeb(env, searchText, { visitor: visitor0 }) : { results: [] };
+  const web = !plainSteer.length && !aboutDog(question) && (!autonomy || !selfy(question)) && wantsWeb(question, info) ? await searchWeb(env, searchText, { visitor: visitor0 }) : { results: [] };
   if (web.results.length) {
     fallback = webReply(web.results);
     if(!autonomy) await learnFromChat(env.DB, web.results, noteLearning);

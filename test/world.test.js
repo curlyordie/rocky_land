@@ -1016,7 +1016,19 @@ test('Rocky follows an authored direction at night, edits occupied ground, and k
   assert.equal(state.life.direction.results.length,3);
   assert.equal(state.life.direction.results.at(-1).text,steps[2].subject);
   assert.equal(await DB.prepare('SELECT body FROM diary WHERE slot=?').bind(firstSlot+3).first('body'),steps[2].subject);
-  assert.equal(calls,1);
+  const talk=async (message,history=[])=>(await worker.fetch(new Request('https://local.test/api/chat',{
+    method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({message,history})
+  }),env)).json();
+  const art=await talk('Did Ricky paint the murals?');
+  assert.match(art.reply,/I make the Chalk Wall drawings/);
+  assert.equal(art.source,null);
+  const work=await talk('if he did them then what do you do?',[
+    {role:'visitor',text:'Nice murals.'},
+    {role:'rocky',text:'Ricky painted those. I only watch people.'}
+  ]);
+  assert.match(work.reply,/The marker was too square to the windows/);
+  assert.equal(work.source,null);
+  assert.equal(calls,1,'attribution and activity answers use the world record without model calls');
   assert.equal(await DB.prepare("SELECT COUNT(*) AS n FROM ai_usage WHERE status='complete'").first('n'),1);
   assert.equal(readDirection({want,why,steps:[{...steps[0],x:999}]},firstSlot),null);
   assert.equal(readDirection({want,why,steps:[{...steps[0],parts:[['box',0,0,0,99,1,1,'#223344']]}]},firstSlot),null);
