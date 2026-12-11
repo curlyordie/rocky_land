@@ -213,3 +213,24 @@ test('the same composition changes its mark structure across studied media and e
   }
   assert.equal(signatures.size,Object.keys(artStyles).length);
 });
+
+test('a run of similar briefs gives way to different subjects, layouts and learned media',()=>{
+  const slot=180004;
+  const state={...beginning,slot,life:lifeState(null,slot),art:{
+    charcoal:{practices:2},ukiyo:{practices:2},pointillism:{practices:2}
+  }};
+  const repeated={...brief,marks:'',scene:'street',subject:'lantern',framing:'wide'};
+  const first=makePainting(state,{brief:validPaintingBrief(repeated)});
+  const next=makePainting({...state,slot:slot+10,life:{...state.life,paintings:[first.record]}},
+    {brief:validPaintingBrief({...repeated,title:'The Same Lamp in Another Colour',palette:'silver'})});
+  assert.notEqual(next.record.subject,first.record.subject);
+  const records=[];
+  for(let index=0;index<15;index++) {
+    const result=makePainting({...state,slot:slot+100+index*10,life:{...state.life,paintings:records.slice(-6)}});
+    assert.ok(validStrokes(result.drawing.strokes));
+    records.push(result.record);
+  }
+  assert.ok(new Set(records.map(item=>item.subject)).size>=5);
+  assert.ok(new Set(records.map(item=>item.scene)).size>=2);
+  assert.ok(new Set(records.map(item=>item.style)).size>=3);
+});

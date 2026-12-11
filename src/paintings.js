@@ -174,8 +174,44 @@ function moth({fill,line,oval}) {
   oval(warm,13,-16,1.8,1.5,12);
 }
 
-const scenes={lake,street,room,dream};
-const subjects={boat,dog,cup,lantern,blooms,stones,moth};
+function study({ fill, oval, sun }) {
+  // An open ground for a close study or a composition made from Rocky’s own shapes.
+  oval(shadow,sun,36,29,24);
+  fill(mist,[[0,63],[100,51],[100,64],[0,64]]);
+}
+
+function sail({ fill, line }) {
+  fill(ink,[[-24,-5],[25,-6],[18,0],[-17,0]]);
+  fill(light,[[-2,-35],[-2,-8],[-22,-8]]);
+  fill(warm,[[1,-29],[19,-10],[1,-8]]);
+  line(ink,.85,[[0,0],[0,-36]]);
+  line(mist,.6,[[-23,3],[17,3],[27,1]]);
+}
+
+function fern({ fill, line, rand }) {
+  line(warm,.7,[[-18,0],[-8,-10],[7,-19],[23,-31]]);
+  for (let i=0;i<8;i++) {
+    const x=-16+i*5,y=-3-i*3.7;
+    const reach=7+rand()*5-i*.42;
+    fill(cool,[[x,y],[x-8,y-reach],[x-3,y-reach-2],[x+3,y-3]]);
+    fill(light,[[x,y],[x+8,y+reach*.55],[x+12,y+reach*.34],[x+5,y-1]]);
+  }
+}
+
+function skyline({ fill, line, rand }) {
+  let x=-35;
+  while (x<30) {
+    const width=4+rand()*7;
+    const top=-8-rand()*27;
+    fill(rand()<.5 ? shadow : ink,[[x,0],[x,top],[x+width,top-3],[x+width,0]]);
+    for(let y=top+4;y<-3;y+=5) line(warm,.52,[[x+2,y],[x+width-1,y]]);
+    x+=width+1.8;
+  }
+  line(mist,.7,[[-36,0],[35,0]]);
+}
+
+const scenes={lake,street,room,dream,study};
+const subjects={boat,dog,cup,lantern,blooms,stones,moth,sail,fern,skyline};
 export const paintingChoices={
   scene:Object.keys(scenes),subject:[...Object.keys(subjects),'custom'],palette:Object.keys(palettes),
   framing:['wide','close','off-center']
@@ -199,11 +235,13 @@ export function paintComposition({scene,subject,palette,framing,style,revision,s
   const sun=50+side*(15+rand()*11);
   const horizon=framing==='close' ? 29 : 34+Math.floor(rand()*4);
   fill(middle,[[0,0],[100,0],[100,64],[0,64]]);
-  fill(shadow,[[0,0],[100,0],[100,12],[83,14],[46,11],[7,15],[0,13]]);
-  fill(mist,[[0,horizon-6],[26,horizon-8],[44,horizon-5],[80,horizon-9],[100,horizon-7],[100,horizon+3],[0,horizon+3]]);
-  for(let i=0;i<10;i++) {
-    const x=rand()*100,y=5+rand()*(horizon-10);
-    line(i%4===0 ? cool : middle,.17+rand()*.19,[[x,y],[x+1+rand()*8,y-.2]]);
+  if (scene!=='study') {
+    fill(shadow,[[0,0],[100,0],[100,12],[83,14],[46,11],[7,15],[0,13]]);
+    fill(mist,[[0,horizon-6],[26,horizon-8],[44,horizon-5],[80,horizon-9],[100,horizon-7],[100,horizon+3],[0,horizon+3]]);
+    for(let i=0;i<10;i++) {
+      const x=rand()*100,y=5+rand()*(horizon-10);
+      line(i%4===0 ? cool : middle,.17+rand()*.19,[[x,y],[x+1+rand()*8,y-.2]]);
+    }
   }
   scenes[scene]({fill,line,oval,rand,horizon,sun});
   const x=50-side*(framing==='off-center' ? 20 : 10);
@@ -217,6 +255,7 @@ export function paintComposition({scene,subject,palette,framing,style,revision,s
     rand
   };
   const foreground=strokes.length;
+  for (const {color,points} of marks) fill(paintInks.indexOf(color),points);
   subjects[subject]?.(detail);
 
   if(style==='ukiyo') {
@@ -239,7 +278,5 @@ export function paintComposition({scene,subject,palette,framing,style,revision,s
     const weight=style==='pointillism' ? .3+(b/64)*(.32+Math.min(revision,4)*.06) : .2;
     line(colour,weight,[[a,b],[a+(style==='pointillism' ? .03 : rand()*1.3),b+.04]]);
   }
-  const rendered=renderMedium(style,strokes,{rand,start,x,y,side,horizon,sun,foreground});
-  const signature=marks.map(({color,points})=>({c:start+paintInks.indexOf(color),w:0,p:points,f:true}));
-  return [...rendered.slice(0,140-signature.length),...signature];
+  return renderMedium(style,strokes,{rand,start,x,y,side,horizon,sun,foreground}).slice(0,140);
 }
