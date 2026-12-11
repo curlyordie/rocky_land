@@ -12,7 +12,7 @@ import { chooseFreeLife, lifeState, learnWeight } from '../worker/life.js';
 import { beginning } from '../worker/resident.js';
 import { rockyStatus } from '../src/status.js';
 
-const names = ['DAY', 'AI', 'SHARE', 'HISTORY', 'CAFE'];
+const names = ['DAY', 'AI', 'SHARE', 'HISTORY', 'CAFE', 'GROQ'];
 const runtime = new Miniflare({
   cf: false, enableDevRegistry: false, telemetry: { enabled: false },
   workers: [{ config: { name: 'learning-tests', compatibilityDate: '2025-11-01',
@@ -312,7 +312,7 @@ test('café research uses Groq first and falls back to Cloudflare on errors or t
   const now = Date.parse('2026-12-09T12:00:05Z');
   const slot = Math.floor(now / SLOT_MS);
   t.mock.method(Date, 'now', () => now);
-  const DB = clocked(db.CAFE, '2026-12-09 12:00:05');
+  const DB = clocked(db.GROQ, '2026-12-09 12:00:05');
   const wiki = fakeWiki();
   let groqCalls = 0;
   let fallbackCalls = 0;
