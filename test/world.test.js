@@ -8,13 +8,15 @@ import { collectVisitResearch, reserveLookup, studyVisit, topicAt } from '../wor
 import { reserveChat } from '../worker/chat.js';
 import { normalizeResults, resetWebSearch, searchWeb, topicQuery, wantsWeb, webLimits } from '../worker/websearch.js';
 import { reserve, routine, runTick as advanceWorld, SLOT_MS, validateDecision } from '../worker/simulation.js';
+import { resetProfileCache } from '../worker/interests.js';
+import { lifeState } from '../worker/life.js';
 import { operator } from '../worker/operator.js';
 import { beginning, disposition, planResident, publicResident, remember, rested, rickyRested } from '../worker/resident.js';
 import { isNight, landmarks as places, sleepNightId } from '../src/world-config.js';
 import { pickPosters } from '../src/posters.js';
 
 const runTick=(env,time)=>advanceWorld({LIFE_MODE:'legacy',...env},time);
-const names = ['RICKY', 'TICKS', 'BUDGET', 'FAIL', 'MISSING', 'ROUTES', 'SUCCESS', 'AUTONOMY', 'CHAT', 'BOOT', 'WEB', 'WEB2', 'WEB3', 'RANDOM', 'LEARN', 'INTEREST', 'BUDGETAPI', 'SLEEP'];
+const names = ['RICKY', 'TICKS', 'BUDGET', 'FAIL', 'MISSING', 'ROUTES', 'SUCCESS', 'AUTONOMY', 'INTENTIONS', 'CHAT', 'BOOT', 'WEB', 'WEB2', 'WEB3', 'RANDOM', 'LEARN', 'INTEREST', 'BUDGETAPI', 'SLEEP'];
 const runtime = new Miniflare({
   cf: false,
   enableDevRegistry: false,
@@ -906,4 +908,58 @@ test('follow-ups follow Wikipedia\'s related articles, falling back to unread to
   assert.deepEqual(result.findings.map(item => item.title), ['Aperture', 'Aperture II', 'Aperture II II']);
   assert.ok(calls.includes('morelike:Aperture'));
   assert.ok(result.findings.every(item => item.fixture === 0));
+});
+
+test('unattended ticks persist intentions and turn early interests into different visible results', async () => {
+  resetProfileCache();
+  const DB = databases.INTENTIONS;
+  const start = Date.parse('2026-12-07T20:50:00Z') / SLOT_MS;
+  const life = lifeState(null,start);
+  life.free = ['walkDog','lookout','quiet'];
+  life.opinions = [
+    {title:'Chiaroscuro',text:'I want to see what happens if I leave the brightest edge alone.',interest:'art',stance:'try',at:start},
+    {title:'Wildflowers and pollinators',text:'The garden could give insects a place to land.',interest:'nature',stance:'try',at:start}
+  ];
+  life.idea = {title:'A switchboard study',design:'Try a board where each switch affects its neighbors.',type:'circuit',at:start};
+  await DB.batch([
+    DB.prepare('INSERT INTO ticks VALUES (?,?,?)').bind(start,'home',new Date(start*SLOT_MS).toISOString()),
+    DB.prepare('CREATE TABLE resident_memory (slot INTEGER PRIMARY KEY REFERENCES ticks(slot), state TEXT NOT NULL)'),
+    DB.prepare('INSERT INTO resident_memory VALUES (?,?)').bind(start,JSON.stringify({...beginning,slot:start,life}))
+  ]);
+  const env = {DB,AI_MODE:'mock'};
+  const snapshot = async () => (await worker.fetch(new Request('https://local.test/api/snapshot'),env)).json();
+  const tick = slot => advanceWorld(env,slot*SLOT_MS);
+  assert.equal(await tick(start+1),true);
+  const night = await snapshot();
+  assert.ok(night.resident.asleep);
+  const intentions = night.resident.life.intentions;
+  assert.equal(intentions.length,3);
+  assert.ok(intentions.every(item=>item.next && item.reason && !item.results.length));
+  assert.deepEqual((await snapshot()).resident.life.intentions,intentions);
+
+  const observed = new Map();
+  for (let slot=start+31; slot<start+110; slot++) {
+    await tick(slot);
+    const current = await DB.prepare('SELECT state FROM resident_memory WHERE slot=?').bind(slot).first('state');
+    for (const item of JSON.parse(current).life.intentions) {
+      if (item.results.length) observed.set(item.subject,item);
+    }
+    if (observed.get('Chiaroscuro')?.results.length >= 2 &&
+        observed.get('Wildflowers and pollinators')?.results.length >= 2 &&
+        observed.get('A switchboard study')?.results.length) break;
+  }
+  const sketch = observed.get('Chiaroscuro');
+  const planting = observed.get('Wildflowers and pollinators');
+  const prototype = observed.get('A switchboard study');
+  assert.equal(sketch?.results[0].destination,'wall');
+  assert.match(sketch.results[1]?.text ?? '',/showed Ricky/);
+  assert.equal(planting?.results[0].destination,'garden');
+  assert.match(planting.results[1]?.text ?? '',/went back/);
+  assert.ok(planting.results[1].at-planting.results[0].at >= 18);
+  assert.ok(prototype?.results[0].link);
+  const download = await worker.fetch(new Request('https://local.test'+prototype.results[0].link),env);
+  assert.equal(download.status,200);
+  assert.match(await download.text(),/A switchboard study/);
+  const motif = await DB.prepare('SELECT motif FROM drawings WHERE topic = ?').bind('Chiaroscuro').first('motif');
+  assert.match(motif,/^study-chiaroscuro-/);
 });

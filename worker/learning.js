@@ -79,7 +79,10 @@ async function curiosityInputs(db, slot) {
 export async function planLearning(db, { slot, previous, profile, life, question }) {
   if (!await ensureLearning(db)) return null;
   const inputs = await curiosityInputs(db, slot);
-  const visitors=question ? [] : (await talkTopics(db,slot)).map(topic=>({topic,area:classifyArea({title:topic})}));
+  const savedLeads = new Set((life?.intentions ?? []).filter(item=>item.source==='chat').map(item=>item.id));
+  const visitors=question ? [] : (await talkTopics(db,slot))
+    .filter(topic=>!savedLeads.has(topic.trim().toLowerCase()))
+    .map(topic=>({topic,area:classifyArea({title:topic})}));
   const pick = question ?? chooseCuriosity({
     slot, ...inputs, visitors,lastAction: slot-(life?.fetchObservedAt ?? -Infinity)<18 ? 'watchFetch' : previous?.experience?.action ?? null, traits: life?.traits,
     seasonal:[...(life?.seasonNotices ?? []).filter(notice=>slot-notice.at<432).map(notice=>celebrations[notice.id]).filter(Boolean),
@@ -263,7 +266,7 @@ export async function learningSession(env, { slot, plan, learning, life, request
     } catch (error) { console.warn('Café follow-up skipped', error?.message); }
   }
   const sources = [source,...supporting].filter(page => page.url && page.extract);
-  const lesson = source.extract ? await distill(env, { pick, source, sources, slot, cafe, request }) : extractLesson(pick, source, slot);
+  const lesson = source.extract && !plan.free?.intention ? await distill(env, { pick, source, sources, slot, cafe, request }) : extractLesson(pick, source, slot);
   const slug = slugify(pick.title);
   const parent = pick.parent ? inputs.topics.find(topic => topic.name === pick.parent) ?? null : null;
   const grown = growFromLesson({ slot, pick, lesson, topic: topics.get(slug) ?? null, parent, life });

@@ -1,3 +1,4 @@
+import { considerIntentions } from './intentions.js';
 import { chooseFreeLife, lifeState, publicLife, restoredLife } from './life.js';
 import { pet, sleepNightId } from '../src/world-config.js';
 import { thresholds } from '../src/status.js';
@@ -86,7 +87,7 @@ export function applyVisitorFeeds(state, feeds = {}) {
   return state;
 }
 
-export function planResident(previous, slot, { night = false, feeds, affinity = {}, built = [], autonomous = false, profile } = {}) {
+export function planResident(previous, slot, { night = false, feeds, affinity = {}, built = [], autonomous = false, profile, visitorTopic } = {}) {
   const base=previous ?? beginning;
   const elapsed=previous ? Math.min(12,Math.max(1,slot-previous.slot)) : 1;
   // Asleep, everyone burns through food and water far more slowly.
@@ -104,6 +105,7 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
   };
   if(autonomous) {
     state.life=lifeState(base,slot);
+    considerIntentions(state,profile,visitorTopic);
     const current=profile?.deepDive?.current;
     if(current?.topic && !state.life.favorite) state.life.favorite={title:current.topic,url:current.url};
   }

@@ -99,3 +99,16 @@ test('Rocky keeps a distinct takeaway for each subject even when a proposed repl
   assert.equal(new Set(opinions).size,3);
   assert.ok(!opinions.includes(repeated));
 });
+
+test('visitor leads can fade while Rocky keeps his own work and takes care of his needs',()=>{
+  const life = lifeState(null,baseline.slot);
+  life.idea={title:'A ward puzzle',design:'Leave one route open through the lights.',at:baseline.slot,type:'circuit'};
+  const plan=planResident({...baseline,life},baseline.slot+1,{autonomous:true,visitorTopic:'Tin whistles',night:true});
+  assert.equal(plan.action,'sleep');
+  assert.equal(plan.state.life.intentions.find(item=>item.source==='chat').step,'learn');
+  const later=planResident(plan.state,baseline.slot+38,{autonomous:true,night:true});
+  const intentions=publicResident(later.state).life.intentions;
+  assert.equal(intentions.find(item=>item.subject==='Tin whistles').status,'faded');
+  assert.equal(intentions.find(item=>item.subject==='A ward puzzle').status,'considering');
+  assert.ok(intentions.every(item=>!item.results.length));
+});

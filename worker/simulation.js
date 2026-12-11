@@ -1,3 +1,5 @@
+import { finishIntention, intentionDialogue, intentionDrawing } from './intentions.js';
+import { talkTopics } from './talk-memory.js';
 import { applyWishDecision, wishDecision } from './wishlist.js';
 import { cafeConversation } from './cafe-chat.js';
 import { lifeImpulses, liveVisit, usesAutonomy } from './life.js';
@@ -180,18 +182,19 @@ export async function runTick(env, timestamp) {
   }
   // His own buildings: he studies in the ones that match what he is reading about.
   const buildings = await loadBuildings(db,{create:true});
-  const plan = planResident(previous,tick.slot,{night:isNight(tick.slot*SLOT_MS),feeds,autonomous,profile,affinity:affinity(autonomous && profile ? {...profile,guidance:null} : profile),built:visitable(buildings,tick.slot)});
+  const visitorTopic = autonomous && tick.slot%12===0 ? (await talkTopics(db,tick.slot))[0] : null;
+  const plan = planResident(previous,tick.slot,{night:isNight(tick.slot*SLOT_MS),feeds,autonomous,profile,visitorTopic,affinity:affinity(autonomous && profile ? {...profile,guidance:null} : profile),built:visitable(buildings,tick.slot)});
   if(autonomous) plan.depth=1+Number(tick.slot%3===0);
   plan.deep = (profile?.interests.find(item=>item.id===plan.interest)?.score ?? 0) >= 3;
   // A learning session: he picks the question from his own notebook and life, and the place to think it through.
   let learning = null;
   if (autonomous && plan.free?.learn) {
-    learning = await planLearning(db,{slot:tick.slot,previous,profile,life:plan.state.life,question:plan.free.wishPick}).catch(error=>{ console.warn('Learning plan skipped',error?.message); return null; });
+    learning = await planLearning(db,{slot:tick.slot,previous,profile,life:plan.state.life,question:plan.free.intentionPick ?? plan.free.wishPick}).catch(error=>{ console.warn('Learning plan skipped',error?.message); return null; });
     if (learning) {
       const area = selectable.includes(learning.pick.area) ? learning.pick.area : plan.interest;
       plan.free = {...plan.free,location:learning.location,interest:area,activity:learning.activity,thought:learning.pick.reason};
       Object.assign(plan,{location:learning.location,interest:area,activity:learning.activity,want:learning.activity,place:null});
-    } else plan.free = null; // nothing to plan from: an ordinary reading visit instead
+    } else if (!plan.free.intention) plan.free = null;
   }
   tick.location = plan.location;
   const claim = await db.prepare(
@@ -256,10 +259,15 @@ export async function runTick(env, timestamp) {
   }
   const artVisit=autonomous && plan.action==='draw';
   const drawingReady=plan.action==='draw' && await ensureDrawings(db);
-  const artVoice=artVisit && drawingReady ? await decide(env,tick,resident,session,true,visitor,plan.free?.pursuit) : null;
+  const intention=plan.free?.intention;
+  const artVoice=artVisit && drawingReady && !intention ? await decide(env,tick,resident,session,true,visitor,plan.free?.pursuit) : null;
   let drawing = null;
   const painting=artVoice?.painting && makePainting(resident,{brief:artVoice.painting,referenceId:plan.free?.pursuit?.referenceId});
-  if(painting) {
+  if (drawingReady && intention) {
+    const study = intentionDrawing(intention,resident.art);
+    drawing = makeDrawing({topic:intention.subject,interest:intention.area,why:intention.reason,url:intention.url},tick.slot,study);
+    if (study) resident.art={...resident.art,[study.style]:{source:study.source,practices:study.practices+1}};
+  } else if(painting) {
     const {record,drawing:picture}=painting;
     resident.life.paintings=[...resident.life.paintings,record].slice(-6);
     if(record.style) {
@@ -306,7 +314,7 @@ export async function runTick(env, timestamp) {
     if(autonomous && !tune) resident.view='I knocked a few ideas together on the bench. I’m still finding the one worth keeping.';
     if (tune) resident.experience = { ...resident.experience, composing:{ title:tune.title, interest:tune.interest, mood:tune.mood, why:tune.why,artefact:phrasing?.id } };
   }
-  const voice=artVisit ? artVoice : autonomous && !onBreak && !lessonRun && !['talkDog','cafeChat'].includes(plan.action) ? await decide(env,tick,resident,session,true,visitor) : null;
+  const voice=artVisit ? artVoice : autonomous && !intention && !onBreak && !lessonRun && !['talkDog','cafeChat'].includes(plan.action) ? await decide(env,tick,resident,session,true,visitor) : null;
   const decision=autonomous || onBreak ? null : await decide(env,tick,resident,session);
   if (decision?.reflection && !drawing && !session?.artStyle) {
     resident.view=decision.reflection;
@@ -324,14 +332,18 @@ export async function runTick(env, timestamp) {
     ? await makeProject(env,resident,profile,plan.free,tick.time,voice).catch(error=>{console.warn('Workshop visit skipped',error?.name);return null;})
     : null;
   if(workshop) {
+    resident.life.lastWorkshop=tick.slot;
     resident.view=workshop.project.note;
     resident.experience={...resident.experience,project:{title:workshop.project.title,slot:tick.slot,why:workshop.project.note,topic:workshop.project.topic,url:workshop.project.source}};
     plan.activity='Made “'+workshop.project.title+'”';
   }
-  const dialogue=autonomous && plan.action==='talkDog' ? await companionDialogue(env,resident,tick.slot,tick.location,{allowChange:true}) : null;
+  const dialogue=autonomous && plan.action==='talkDog'
+    ? intention ? intentionDialogue(intention) : await companionDialogue(env,resident,tick.slot,tick.location,{allowChange:true})
+    : null;
   const cafeExchange=autonomous && plan.action==='cafeChat' ? await cafeConversation(env,resident,tick.slot,plan.free?.wish?.kind==='ask' ? resident.life.wishlist.active : null) : null;
   const diary=autonomous ? liveVisit(plan,evidence,{voice,visitor,dialogue,cafeExchange}) : null;
-  if(workshop) resident.life.idea=null;
+  if (intention) finishIntention(resident,plan,{drawing,workshop,lesson:lessonRun?.lesson,dialogue});
+  if(workshop && (!intention || resident.life.idea?.title===intention.subject)) resident.life.idea=null;
   if(autonomous && resident.life.thought) resident.view=resident.life.thought.text;
   let kind = plan.action==='study' ? 'learn' : plan.action==='row' ? 'row' : 'life';
   const where = landmarks[tick.location]?.name ?? placeName(tick.location,buildings) ?? 'Neon Ward';
@@ -386,7 +398,7 @@ export async function runTick(env, timestamp) {
   changes.push(...city.statements);
   if (city.news.length) sentence += ' ' + city.news.join(' ');
   if (autonomous) {
-    const chat=await prepareRickyChat(db,{env,slot:tick.slot,resident,action:plan.action,location:tick.location});
+    const chat=await prepareRickyChat(db,{env:intention ? null : env,slot:tick.slot,resident,action:plan.action,location:tick.location});
     if(chat) changes.push(chat);
   }
   add('INSERT INTO resident_memory VALUES (?, ?)',JSON.stringify(resident));

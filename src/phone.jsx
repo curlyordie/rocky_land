@@ -357,13 +357,24 @@ function ProjectDetails({ project,onVisit }) {
 
 function InProgressPage({ report,onVisit,state,recent,recap,returning,open }) {
   const { now, creation, walking, finished, projects=[] }=report ?? {};
+  const intentions=state?.life?.intentions ?? [];
   const idea=state?.life?.idea;
   const wish=state?.life?.wishlist?.active;
   const plan=projects.find(item=>item.kind==='Planned');
   return <div className="phone-page thoughts-page">
     <section className="thought-card" aria-label="Plans and ideas">
       <span className="thought-where">What he’s thinking of doing</span>
-      {idea?.title ? <><h3>{idea.title}</h3>{idea.design && <p>{idea.design}</p>}</>
+      {intentions.length ? intentions.map(item=><article key={item.id}>
+        <h3>{item.subject}</h3>
+        <p>{item.reason}</p>
+        {item.next && <p>{item.next}</p>}
+        {item.results.map(result=><div key={result.at}>
+          <p>{result.text}</p>
+          {result.link && <a href={result.link} target="_blank" rel="noopener noreferrer">Open prototype <ArrowUpRight size={12}/></a>}
+          {result.destination && <ProjectVisit visit={{location:result.destination}} onVisit={onVisit}/>}
+        </div>)}
+        {item.status==='faded' && <p>Rocky let this idea go.</p>}
+      </article>) : idea?.title ? <><h3>{idea.title}</h3>{idea.design && <p>{idea.design}</p>}</>
         : plan ? <><h3>{plan.title}</h3><ProjectDetails project={plan} onVisit={onVisit}/></>
         : <p>{state?.want ?? 'He hasn’t settled on anything yet.'}</p>}
       {wish && wish.craft.kind!=='graffiti' && <button type="button" className="phone-text-link" onClick={()=>open('wishlist')}>{wish.title} · {wishStatuses[wish.status]} <ChevronRight size={13}/></button>}

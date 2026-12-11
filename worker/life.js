@@ -1,3 +1,4 @@
+import { gardenApplication, intentionOptions, publicIntentions } from './intentions.js';
 import { archaeologyAt, artefactChat, artefactOption, checkLake, digStop, rememberArtefact } from './artefacts.js';
 import { freeBuildOption } from './free-build.js';
 import { weatherAt } from '../src/sky-clock.js';
@@ -75,7 +76,7 @@ export function lifeState(previous, slot) {
     mood: strength ? {...felt,strength} : {kind:'Settled',strength:0,reason:'Had a moment to settle.',at:slot},
     traits:{...traits,...memory?.traits}, habits:{...memory?.habits}, journal:memory?.journal ?? [],
     impulse:memory?.impulse ?? null, idea:memory?.idea ?? null, encounter:memory?.encounter ?? null,
-    free:memory?.free ?? [], favorite:memory?.favorite ?? null, ward:memory?.ward ?? null, wishlist:memory?.wishlist ? {...memory.wishlist} : null, cafeChat:memory?.cafeChat ?? null, rockBookSeenAt:memory?.rockBookSeenAt, fetchObservedAt:memory?.fetchObservedAt, garden:memory?.garden ?? [],
+    free:memory?.free ?? [], intentions:memory?.intentions ?? [], lastIntention:memory?.lastIntention, lastWorkshop:memory?.lastWorkshop, favorite:memory?.favorite ?? null, ward:memory?.ward ?? null, wishlist:memory?.wishlist ? {...memory.wishlist} : null, cafeChat:memory?.cafeChat ?? null, rockBookSeenAt:memory?.rockBookSeenAt, fetchObservedAt:memory?.fetchObservedAt, garden:memory?.garden ?? [],
     bond:memory?.bond ?? {talks:0}, thought:memory?.thought ?? null, exchange:memory?.exchange ?? null, dog:memory?.dog ?? null,
     asides:memory?.asides ?? [], recentAsides:memory?.recentAsides ?? memory?.asides?.map(aside=>aside.text) ?? [],
     turningPoints:memory?.turningPoints ?? [], pursuits:memory?.pursuits ?? [], lastDive:memory?.lastDive, lastVoice:memory?.lastVoice, lastDiary:memory?.lastDiary,
@@ -151,23 +152,6 @@ const pursuits = {
   science: ['row','lake','Comparing the ripples with and without the oars','I gave the water one stroke and waited. The ripples coming off the shore were still there when mine had gone.']
 };
 
-function gardenApplication(view) {
-  const text = view.title + ' ' + view.text;
-  if (/\b(pollinat\w*|wildflowers?|butterfl\w*|bees)\b/i.test(text)) return {
-    kind:'planter', design:'wildflowers', title:'Planting a patch for pollinators',
-    result:'I left a patch of flowers instead of filling the bed with stone. I want to see what turns up.'
-  };
-  if (/\b(light pollution|dark skies|nocturnal|night sky|astronom\w*)\b/i.test(text)) return {
-    kind:'lantern', design:'shielded', title:'Putting in a downlight at the lakeside',
-    result:'I pointed the light where I put my feet. The lake can have its dark back.'
-  };
-  if (/\b(tree canopy|urban heat|heat islands?|shade trees?|canopy cover)\b/i.test(text)) return {
-    kind:'tree', design:'shade', title:'Planting a shade tree by the lake',
-    result:'I picked a spot where there’s nowhere to sit out of the sun. It’ll take time, but we can come back.'
-  };
-  return null;
-}
-
 export function chooseFreeLife(state, profile, built=[]) {
   const life=state.life, slot=state.slot;
   const mood=life.mood.kind;
@@ -181,11 +165,12 @@ export function chooseFreeLife(state, profile, built=[]) {
     ...(life.wishlist?.archive ?? []).filter(item=>item.status==='declined')].filter(Boolean);
   const houses=[...cottagePlaces,...built];
   const room=pick(houses,slot,751);
-  const onRepeat=last.slice(0,3).filter(key=>['quiet','lookout','walkDog'].includes(key)).length>=2;
+  const onRepeat=last.slice(0,3).filter(key=>['quiet','lookout','walkDog','study','learn'].includes(key)).length>=2;
   const wandering=onRepeat ? .42 : 1;
   const cafeWeight=cafeChatWeight(life,slot,{company:pressingNeeds(state).rocky?.kind==='company',repetitive:onRepeat});
   const lookInside=cafeDiscoveryVisit(life,slot);
   const candidates=[
+    ...intentionOptions(state,onRepeat),
     [option('wishDesk','home','places','Looking through the notebook','I wondered what was on the inside cover.'),
       life.wishlist && life.wishlist.noteReadAt==null ? 1.7 : 0],
     ...wishOptions(life,slot,roll,crafts),
@@ -228,8 +213,8 @@ export function chooseFreeLife(state, profile, built=[]) {
       interest:lesson.area,title:lesson.topic,text:lesson.summary,url:lesson.url,at:lesson.at
     });
     for (const view of views) {
-      if (acted.has(view.at) || view.stance==='pass' || slot-view.at>=144) continue;
-      const application=gardenApplication(view);
+      if (life.intentions?.some(item=>item.subject===view.title) || acted.has(view.at) || view.stance==='pass' || slot-view.at>=144) continue;
+      const application=gardenApplication(view.title, view.text);
       if (application && life.garden.length<gardenPlots.length && !life.garden.some(item=>item.design===application.design)) {
         const pursuit={title:application.title,subject:view.title,reason:view.text,url:view.url,opinionAt:view.at};
         candidates.push([{...option('garden','garden','nature',application.title,application.result),pursuit,application},5]);
@@ -255,6 +240,7 @@ export function chooseFreeLife(state, profile, built=[]) {
   for(const [item,value] of weights) {
     needle-=value;
     if(needle<0) {
+      if (item?.intention) return item;
       if (['quiet','lookout','draw'].includes(item?.action) && !item.pursuit && roll(slot,819)<.52) {
         const followUp=artefactOption(life,slot,roll) ?? companionOuting(life,slot,roll);
         if(followUp) return followUp;
@@ -760,6 +746,6 @@ export function publicLife(life) {
     garden:life.garden, ward:life.ward, wishlist:life.wishlist, cafeChat:life.cafeChat, rockBookSeenAt:life.rockBookSeenAt, dog:life.dog ? {...life.dog,archaeology:life.dog.archaeology ? {knows:life.dog.archaeology.knows,digs:life.dog.archaeology.digs,
       pending:activeDig ? {at:life.dog.slot,point:activeDig.point} : null} : undefined,
       stops:life.dog.stops?.map(({relic,...stop})=>stop)} : null,
-    artefacts:Object.values(life.artefacts ?? {}),fieldBuilds:life.fieldBuilds ?? [], asides:life.asides ?? [], favorite:life.favorite,
+    intentions:publicIntentions(life.intentions), artefacts:Object.values(life.artefacts ?? {}),fieldBuilds:life.fieldBuilds ?? [], asides:life.asides ?? [], favorite:life.favorite,
     companionThreads:(life.companionThreads ?? []).slice(0,4), venueVisits:(life.venueVisits ?? []).slice(0,8), seasonNotices:(life.seasonNotices ?? []).slice(0,4), weatherNotices:(life.weather?.notices ?? []).slice(0,3), turningPoints:(life.turningPoints ?? []).slice(0,3), pursuits:(life.pursuits ?? []).slice(0,4), opinions:(life.opinions ?? []).slice(0,4)};
 }

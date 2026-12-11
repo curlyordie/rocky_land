@@ -1,3 +1,4 @@
+import { workshopCooldown } from './intentions.js';
 import { builtInRules, customRules, designGame, gameButtons, validGame } from './workshop-games.js';
 import { roll } from './life.js';
 
@@ -51,7 +52,7 @@ export async function makeProject(env, state, profile, free, date, voice) {
   const db=env.DB;
   await db.prepare(schema).run();
   const recent=await workshopRows(db);
-  if(recent[0] && state.slot-recent[0].slot<8) return null;
+  if(recent[0] && state.slot-recent[0].slot<workshopCooldown) return null;
   const hobby=free?.hobby?.evidence;
   const remembered=state.life.favorite;
   const current=profile?.deepDive?.current;
@@ -61,18 +62,21 @@ export async function makeProject(env, state, profile, free, date, voice) {
   const candidates=[hobby,remembered,fascination,ward].filter(Boolean);
   const unused=candidates.filter(candidate=>!recent.slice(0,2).some(item=>item.topic===candidate.title));
   const choices=unused.length ? unused : candidates;
-  const subject=choices[Math.floor(roll(state.slot,243)*choices.length)];
+  const subject=free?.intention ? {title:free.intention.subject,url:free.intention.url} : choices[Math.floor(roll(state.slot,243)*choices.length)];
   const topic=clean(subject?.title,88) || 'Neon Ward';
   const oldIdea=state.life.idea;
   const idea=voice?.idea ? {type:voice.idea,title:voice.title,design:voice.design} :
     oldIdea && state.slot-oldIdea.at<14 ? oldIdea : null;
-  const proposed=formats.includes(idea?.type) ? idea.type : null;
+  const prototype=free?.intention;
+  const prototypeType=formats.includes(prototype?.format) && prototype.format!=='custom' ? prototype.format :
+    ({music:'rhythm',tech:'circuit',networks:'circuit',science:'circuit',places:'supply'}[prototype?.area] ?? 'zine');
+  const proposed=prototype ? prototypeType : formats.includes(idea?.type) ? idea.type : null;
   const game=(!proposed || proposed==='custom') ? await designGame(env,{slot:state.slot,idea,memory:activity,topic,recent,date}) : null;
   const available=formats.filter(type=>type!=='custom');
   const fresh=available.filter(type=>!recent.slice(0,2).some(item=>item.type===type));
   const options=fresh.length ? fresh : available;
-  const type=game ? 'custom' : options.includes(proposed) ? proposed : options[Math.floor(roll(state.slot,245)*options.length)];
-  const proposal=type===proposed || game ? clean(idea?.title,85) : '';
+  const type=game ? 'custom' : prototype ? proposed : options.includes(proposed) ? proposed : options[Math.floor(roll(state.slot,245)*options.length)];
+  const proposal=!prototype && (type===proposed || game) ? clean(idea?.title,85) : '';
   const sequence=recent.filter(item=>item.topic===topic && item.type===type).length;
   const title=proposal && !recent.some(item=>item.title===proposal) ? proposal :
     topic+' · '+suffix[type]+(sequence ? ' '+(sequence+1) : '');
@@ -81,7 +85,7 @@ export async function makeProject(env, state, profile, free, date, voice) {
     rhythm:'I made a short phrase you can try to play back in order.',
     zine:'I wanted to keep a bit of what caught my attention, right next to the things I’m still wondering about.',
     custom:game?.scenes[0].text}[type];
-  const project={slot:state.slot,type,title,topic,note:clean(type===proposed || game ? idea?.design : null,240) || detail,
+  const project={slot:state.slot,type,title,topic,note:clean(!prototype && (type===proposed || game) ? idea?.design : null,240) || detail,
     source:wiki(subject?.url),created_at:date,game};
   const statements=[db.prepare('INSERT INTO rocky_workshop VALUES (?,?,?,?,?,?,?)').bind(project.slot,type,topic,title,project.note,project.source,date)];
   if(game) {
