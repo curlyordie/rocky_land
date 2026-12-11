@@ -1,3 +1,4 @@
+import { directedVisit } from './self-direction.js';
 import { considerIntentions } from './intentions.js';
 import { chooseFreeLife, lifeState, publicLife, restoredLife } from './life.js';
 import { pet, sleepNightId } from '../src/world-config.js';
@@ -87,7 +88,7 @@ export function applyVisitorFeeds(state, feeds = {}) {
   return state;
 }
 
-export function planResident(previous, slot, { night = false, feeds, affinity = {}, built = [], autonomous = false, profile, visitorTopic } = {}) {
+export function planResident(previous, slot, { night = false, feeds, affinity = {}, built = [], autonomous = false, selfDirected = false, profile, visitorTopic } = {}) {
   const base=previous ?? beginning;
   const elapsed=previous ? Math.min(12,Math.max(1,slot-previous.slot)) : 1;
   // Asleep, everyone burns through food and water far more slowly.
@@ -105,7 +106,8 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
   };
   if(autonomous) {
     state.life=lifeState(base,slot);
-    considerIntentions(state,profile,visitorTopic);
+    if (!selfDirected) considerIntentions(state,profile,visitorTopic);
+    state.life.selfDirected=selfDirected;
     const current=profile?.deepDive?.current;
     if(current?.topic && !state.life.favorite) state.life.favorite={title:current.topic,url:current.url};
   }
@@ -123,7 +125,7 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
   let action, free;
   const { pantry } = state;
   // Bedtime and exhaustion start a sleep visit. Once in bed, he stays until rested.
-  if (night || state.energy < thresholds.sleep || (asleep && state.energy < 90)) action='sleep';
+  if ((!selfDirected && night) || state.energy < thresholds.sleep || (asleep && state.energy < 90)) action='sleep';
   else if (state.hydration < 20) action='water';
   else if (state.ricky.fullness < 20) action=pantry.dogFood>0 ? 'feed' : 'shop';
   else if (state.fullness < 15) action=pantry.dogFood<3 ? 'shop' : 'soup';
@@ -133,9 +135,9 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
   else if (state.fullness < 38) {
     const curiosity=Math.max(-.23,Math.min(.23,(state.interests.cooking-state.interests.coffee)*.017));
     action=pantry.dogFood<3 ? 'shop' : chosen>.44+curiosity ? 'burger' : 'soup';
-  } else if (pantry.dogFood <= 1 || (pantry.treats <= 0 && chosen>.5)) action='shop';
+  } else if (pantry.dogFood <= 1 || (!selfDirected && pantry.treats <= 0 && chosen>.5)) action='shop';
   else if (autonomous) {
-    free=chooseFreeLife(state,profile,built);
+    free=selfDirected ? directedVisit(state,base,built) : chooseFreeLife(state,profile,built);
     action=free?.action ?? 'study';
   }
   else if (state.energy < 58 && chosen>.68) action='coffee';
@@ -168,7 +170,7 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
   // His own buildings: he usually reads in the one he built for the subject, and now and then wanders over to one just
   // because he built it, picking up that building's subject while he's there.
   let place=null;
-  if (action==='study' && built.length) {
+  if (action==='study' && !selfDirected && built.length) {
     const own=built.filter(item=>item.area===interest);
     const proud=random(slot,84)<.15 ? built[Math.floor(random(slot,85)*built.length)] : null;
     const chosenPlace=own.length && random(slot,83)<.6 ? own[Math.floor(random(slot,86)*own.length)] : proud;
@@ -248,7 +250,7 @@ export function remember(plan, evidence, session) {
     dog && rickyHungry(dog) ? (pantry?.dogFood>0 ? `Get ${pet.name} fed.` : `Pick up kibble for ${pet.name}.`) :
     state.fullness<41 ? 'Get something to eat.' :
     pantry && pantry.dogFood<=1 ? `Grab more kibble for ${pet.name}.` : `See where ${names[top[0][0]]} leads next.`;
-  state.experience={action,interest,activity,...(free?.thought && ['draw','compose','make'].includes(action) ? {intent:free.thought} : {}),...(plan.place ? {place:plan.place} : {})};
+  state.experience={action,interest,activity,...(free?.directed ? {directed:true} : {}),...(free?.site ? {site:free.site} : {}),...(free?.thought && ['draw','compose','make'].includes(action) ? {intent:free.thought} : {}),...(plan.place ? {place:plan.place} : {})};
   state.session=session ? {
     ...session,
     view:effect ? interpretations[interest] : state.view,

@@ -1,3 +1,4 @@
+import { directionPrompt, directionSchema, readDirection, recordDirection } from './self-direction.js';
 import { finishIntention, intentionDialogue, intentionDrawing } from './intentions.js';
 import { talkTopics } from './talk-memory.js';
 import { applyWishDecision, wishDecision } from './wishlist.js';
@@ -154,6 +155,38 @@ async function decide(env, tick, resident, session, autonomous=false, visitor=nu
   }
 }
 
+async function chooseDirection(env,tick,resident,profile,buildings) {
+  const life=resident.life;
+  const now=Date.now();
+  if (life.direction?.steps.length || resident.experience.action==='sleep' ||
+      tick.slot-(life.lastDirection ?? -Infinity)<9 ||
+      now<tick.slot*SLOT_MS || now-(tick.slot*SLOT_MS)>=SLOT_MS ||
+      env.AI_MODE!=='cloudflare' || availability(env)!=='ready') return;
+  const prompt=directionPrompt(resident,profile,buildings);
+  if (new TextEncoder().encode(prompt).length>operator.maxPromptBytes) return;
+  let reserved=false;
+  try {
+    await prepareChatLedger(env.DB);
+    reserved=await reserve(env.DB,tick.slot,tick.time.slice(0,10));
+    if (!reserved) return;
+    life.lastDirection=tick.slot;
+    const result=await runModel(env.AI,prompt,directionSchema,{temperature:.9,maxTokens:operator.maxTokens});
+    const direction=readDirection(structuredValue(result),tick.slot);
+    if (direction) {
+      if (life.direction?.results.length) {
+        life.directionHistory=[...life.directionHistory,...life.direction.results].slice(-4);
+      }
+      life.direction=direction;
+      resident.want=direction.want;
+    }
+    await env.DB.prepare("UPDATE ai_usage SET status='complete', reserved=COALESCE(?,reserved) WHERE decision_slot=?")
+      .bind(neuronsFor(result?.usage),tick.slot).run();
+  } catch(error) {
+    console.warn('Rocky could not choose a direction',error?.name);
+    if (reserved) await env.DB.prepare("UPDATE ai_usage SET status='uncertain' WHERE decision_slot=?").bind(tick.slot).run().catch(()=>{});
+  }
+}
+
 function validVoice(value) {
   if(typeof value?.thought!=='string') return null;
   const short=(text,length)=>typeof text==='string' ? text.trim().replace(/\s+/g,' ').slice(0,length) : '';
@@ -174,16 +207,17 @@ export async function runTick(env, timestamp) {
   const feeds = await pendingFeeds(db,{create:true});
   const profile=await cachedProfile(db);
   const autonomous=usesAutonomy(env);
-  const visitor=autonomous ? await presenceSince(db,timestamp) : null;
+  const selfDirected=env.LIFE_MODE==='self-directed';
+  const visitor=autonomous && !selfDirected ? await presenceSince(db,timestamp) : null;
   const wish=previous?.life?.wishlist?.active;
-  if (autonomous && wish?.status==='ready') {
+  if (autonomous && !selfDirected && wish?.status==='ready') {
     const choice=await wishDecision(db,wish.id);
     if (choice) previous={...previous,life:{...previous.life,wishlist:applyWishDecision(previous.life.wishlist,choice)}};
   }
   // His own buildings: he studies in the ones that match what he is reading about.
   const buildings = await loadBuildings(db,{create:true});
-  const visitorTopic = autonomous && tick.slot%12===0 ? (await talkTopics(db,tick.slot))[0] : null;
-  const plan = planResident(previous,tick.slot,{night:isNight(tick.slot*SLOT_MS),feeds,autonomous,profile,visitorTopic,affinity:affinity(autonomous && profile ? {...profile,guidance:null} : profile),built:visitable(buildings,tick.slot)});
+  const visitorTopic = autonomous && !selfDirected && tick.slot%12===0 ? (await talkTopics(db,tick.slot))[0] : null;
+  const plan = planResident(previous,tick.slot,{night:isNight(tick.slot*SLOT_MS),feeds,autonomous,selfDirected,profile,visitorTopic,affinity:affinity(autonomous && profile ? {...profile,guidance:null} : profile),built:visitable(buildings,tick.slot)});
   if(autonomous) plan.depth=1+Number(tick.slot%3===0);
   plan.deep = (profile?.interests.find(item=>item.id===plan.interest)?.score ?? 0) >= 3;
   // A learning session: he picks the question from his own notebook and life, and the place to think it through.
@@ -192,8 +226,10 @@ export async function runTick(env, timestamp) {
     learning = await planLearning(db,{slot:tick.slot,previous,profile,life:plan.state.life,question:plan.free.intentionPick ?? plan.free.wishPick}).catch(error=>{ console.warn('Learning plan skipped',error?.message); return null; });
     if (learning) {
       const area = selectable.includes(learning.pick.area) ? learning.pick.area : plan.interest;
-      plan.free = {...plan.free,location:learning.location,interest:area,activity:learning.activity,thought:learning.pick.reason};
-      Object.assign(plan,{location:learning.location,interest:area,activity:learning.activity,want:learning.activity,place:null});
+      const location=plan.free.directed ? plan.location : learning.location;
+      const activity=plan.free.directed ? plan.activity : learning.activity;
+      plan.free = {...plan.free,location,interest:area,activity,thought:learning.pick.reason};
+      Object.assign(plan,{location,interest:area,activity,want:activity,place:null});
     } else if (!plan.free.intention) plan.free = null;
   }
   tick.location = plan.location;
@@ -204,7 +240,7 @@ export async function runTick(env, timestamp) {
   if (!claim) return false;
 
   const onBreak=['sleep','row','pet','treat'].includes(plan.action);
-  const studies = (plan.action==='study' && !learning) || (!autonomous && env.AI_MODE==='mock' && !onBreak);
+  const studies = (plan.action==='study' && !learning && !selfDirected) || (!autonomous && env.AI_MODE==='mock' && !onBreak);
   let session = null, topicKind = 'curated', picked = null, diveRead = false;
   plan.now = timestamp;
   if (studies) try {
@@ -260,10 +296,13 @@ export async function runTick(env, timestamp) {
   const artVisit=autonomous && plan.action==='draw';
   const drawingReady=plan.action==='draw' && await ensureDrawings(db);
   const intention=plan.free?.intention;
-  const artVoice=artVisit && drawingReady && !intention ? await decide(env,tick,resident,session,true,visitor,plan.free?.pursuit) : null;
+  const artVoice=artVisit && drawingReady && !selfDirected && !intention ? await decide(env,tick,resident,session,true,visitor,plan.free?.pursuit) : null;
   let drawing = null;
   const painting=artVoice?.painting && makePainting(resident,{brief:artVoice.painting,referenceId:plan.free?.pursuit?.referenceId});
-  if (drawingReady && intention) {
+  if (drawingReady && plan.free?.directed) {
+    const step=plan.free.directed;
+    drawing=makeDrawing({topic:step.subject || step.doing,interest:plan.interest,why:plan.free.thought},tick.slot,null);
+  } else if (drawingReady && intention) {
     const study = intentionDrawing(intention,resident.art);
     drawing = makeDrawing({topic:intention.subject,interest:intention.area,why:intention.reason,url:intention.url},tick.slot,study);
     if (study) resident.art={...resident.art,[study.style]:{source:study.source,practices:study.practices+1}};
@@ -314,7 +353,7 @@ export async function runTick(env, timestamp) {
     if(autonomous && !tune) resident.view='I knocked a few ideas together on the bench. I’m still finding the one worth keeping.';
     if (tune) resident.experience = { ...resident.experience, composing:{ title:tune.title, interest:tune.interest, mood:tune.mood, why:tune.why,artefact:phrasing?.id } };
   }
-  const voice=artVisit ? artVoice : autonomous && !intention && !onBreak && !lessonRun && !['talkDog','cafeChat'].includes(plan.action) ? await decide(env,tick,resident,session,true,visitor) : null;
+  const voice=artVisit ? artVoice : autonomous && !selfDirected && !intention && !onBreak && !lessonRun && !['talkDog','cafeChat'].includes(plan.action) ? await decide(env,tick,resident,session,true,visitor) : null;
   const decision=autonomous || onBreak ? null : await decide(env,tick,resident,session);
   if (decision?.reflection && !drawing && !session?.artStyle) {
     resident.view=decision.reflection;
@@ -338,10 +377,17 @@ export async function runTick(env, timestamp) {
     plan.activity='Made “'+workshop.project.title+'”';
   }
   const dialogue=autonomous && plan.action==='talkDog'
-    ? intention ? intentionDialogue(intention) : await companionDialogue(env,resident,tick.slot,tick.location,{allowChange:true})
+    ? intention ? intentionDialogue(intention) : !selfDirected ? await companionDialogue(env,resident,tick.slot,tick.location,{allowChange:true}) : null
     : null;
   const cafeExchange=autonomous && plan.action==='cafeChat' ? await cafeConversation(env,resident,tick.slot,plan.free?.wish?.kind==='ask' ? resident.life.wishlist.active : null) : null;
   const diary=autonomous ? liveVisit(plan,evidence,{voice,visitor,dialogue,cafeExchange}) : null;
+  if (selfDirected) {
+    if (resident.life.direction) resident.want=resident.life.direction.want;
+    resident.location=plan.location;
+    recordDirection(resident,plan,{drawing,workshop,tune,lesson:lessonRun?.lesson,
+      dialogue:dialogue ?? {lines:resident.life.exchange?.at===tick.slot ? resident.life.exchange.lines : []},diary});
+    await chooseDirection(env,tick,resident,profile,plan.built);
+  }
   if (intention) finishIntention(resident,plan,{drawing,workshop,lesson:lessonRun?.lesson,dialogue});
   if(workshop && (!intention || resident.life.idea?.title===intention.subject)) resident.life.idea=null;
   if(autonomous && resident.life.thought) resident.view=resident.life.thought.text;
@@ -394,11 +440,11 @@ export async function runTick(env, timestamp) {
   if (dives.news.length) sentence += ' ' + dives.news.join(' ');
   if (feeds.last) changes.push(claimFeeds(db,tick.slot,feeds.last));
   // City growth: finish what's due, break ground on a settled plan, or plan something new. Procedural, zero neurons.
-  const city = await cityStep(db,{ slot:tick.slot, resident, profile, buildings, action:plan.action, autonomous });
+  const city = await cityStep(db,{ slot:tick.slot, resident, profile, buildings, action:plan.action, autonomous, selfDirected });
   changes.push(...city.statements);
   if (city.news.length) sentence += ' ' + city.news.join(' ');
   if (autonomous) {
-    const chat=await prepareRickyChat(db,{env:intention ? null : env,slot:tick.slot,resident,action:plan.action,location:tick.location});
+    const chat=await prepareRickyChat(db,{env:selfDirected || intention ? null : env,slot:tick.slot,resident,action:plan.action,location:tick.location});
     if(chat) changes.push(chat);
   }
   add('INSERT INTO resident_memory VALUES (?, ?)',JSON.stringify(resident));

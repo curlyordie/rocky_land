@@ -76,7 +76,7 @@ export function lifeState(previous, slot) {
     mood: strength ? {...felt,strength} : {kind:'Settled',strength:0,reason:'Had a moment to settle.',at:slot},
     traits:{...traits,...memory?.traits}, habits:{...memory?.habits}, journal:memory?.journal ?? [],
     impulse:memory?.impulse ?? null, idea:memory?.idea ?? null, encounter:memory?.encounter ?? null,
-    free:memory?.free ?? [], intentions:memory?.intentions ?? [], lastIntention:memory?.lastIntention, lastWorkshop:memory?.lastWorkshop, favorite:memory?.favorite ?? null, ward:memory?.ward ?? null, wishlist:memory?.wishlist ? {...memory.wishlist} : null, cafeChat:memory?.cafeChat ?? null, rockBookSeenAt:memory?.rockBookSeenAt, fetchObservedAt:memory?.fetchObservedAt, garden:memory?.garden ?? [],
+    free:memory?.free ?? [], intentions:memory?.intentions ?? [], direction:memory?.direction ?? null, directionHistory:memory?.directionHistory ?? [], lastDirection:memory?.lastDirection, lastIntention:memory?.lastIntention, lastWorkshop:memory?.lastWorkshop, favorite:memory?.favorite ?? null, ward:memory?.ward ?? null, wishlist:memory?.wishlist ? {...memory.wishlist} : null, cafeChat:memory?.cafeChat ?? null, rockBookSeenAt:memory?.rockBookSeenAt, fetchObservedAt:memory?.fetchObservedAt, garden:memory?.garden ?? [],
     bond:memory?.bond ?? {talks:0}, thought:memory?.thought ?? null, exchange:memory?.exchange ?? null, dog:memory?.dog ?? null,
     asides:memory?.asides ?? [], recentAsides:memory?.recentAsides ?? memory?.asides?.map(aside=>aside.text) ?? [],
     turningPoints:memory?.turningPoints ?? [], pursuits:memory?.pursuits ?? [], lastDive:memory?.lastDive, lastVoice:memory?.lastVoice, lastDiary:memory?.lastDiary,
@@ -539,7 +539,7 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue, cafeExchang
       life.habits[free.hobby.id]={label:free.hobby.label,count:(old?.count ?? 0)+1,activity:plan.activity,where,at:slot};
       state.interests[interest]=Math.min(30,(state.interests[interest]??0)+1);
     }
-    if(action==='quiet') state.energy=clamp(state.energy+8,0,100);
+    if(action==='quiet' || action==='observe') state.energy=clamp(state.energy+8,0,100);
     if(action==='lookout') state.energy=clamp(state.energy+4,0,100);
     if(action==='walkDog' || action==='garden') state.energy=clamp(state.energy-4,0,100);
     if(['make','draw','compose','diary'].includes(action)) changeTrait(life,'creativity',1);
@@ -691,7 +691,7 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue, cafeExchang
     thought=followUp;
     if(life.pursuits[0]?.at===slot) life.pursuits[0]={...life.pursuits[0],result:followUp};
   }
-  const wishThought=updateWish(life,plan,slot,life.lesson?.at===slot ? life.lesson : null,roll,cafeExchange);
+  const wishThought=!life.selfDirected && updateWish(life,plan,slot,life.lesson?.at===slot ? life.lesson : null,roll,cafeExchange);
   if(wishThought) thought=wishThought;
   if(visitor!=null && visitor!==life.encounter?.minute) {
     life.encounter={minute:visitor,at:slot,text:roll(slot,231)>.5
@@ -717,8 +717,12 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue, cafeExchang
     const memory={text:thought.slice(0,180),where,location,slot};
     life.artMemories=[...life.artMemories.filter(item=>item.location!==location || item.text!==memory.text),memory].slice(-12);
   }
-  const journalDue=action!=='sleep' && (action==='diary' || (!life.lastDiary && state.visits>=3) ||
-    (life.lastDiary && slot-life.lastDiary>=18));
+  if (free?.directed?.tool==='write' && free.directed.subject) {
+    life.lastDiary=slot;
+    return free.directed.subject;
+  }
+  const journalDue=action==='diary' || (!life.selfDirected && action!=='sleep' &&
+    ((!life.lastDiary && state.visits>=3) || (life.lastDiary && slot-life.lastDiary>=18)));
   let diary=null;
   if(journalDue) {
     const recent=life.journal.slice(-3);
@@ -738,7 +742,11 @@ export function publicLife(life) {
   if(!life) return null;
   const stamp=slot=>new Date(slot*WORLD_SLOT_MS).toISOString();
   const activeDig=life.dog?.stops?.find(stop=>stop.mode==='dig');
-  return {mood:life.mood, traits:life.traits, bond:life.bond,lesson:life.lesson,idea:life.idea ? {title:life.idea.title,design:life.idea.design} : null,
+  const direction=life.direction;
+  return {selfDirected:life.selfDirected, direction:direction ? {
+      want:direction.want,why:direction.why,next:direction.steps[0]?.doing,results:[...(life.directionHistory ?? []),...direction.results].slice(-4)
+    } : null,
+    mood:life.mood, traits:life.traits, bond:life.bond,lesson:life.lesson,idea:life.idea ? {title:life.idea.title,design:life.idea.design} : null,
     thought:life.thought ? {...life.thought,at:stamp(life.thought.at)} : null,
     exchange:life.exchange ? {...life.exchange,at:stamp(life.exchange.at)} : null,
     habits:Object.entries(life.habits ?? {}).map(([id,habit])=>({id,...habit,at:stamp(habit.at)})).sort((a,b)=>b.at.localeCompare(a.at)),

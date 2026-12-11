@@ -1,3 +1,4 @@
+import { readDirection } from '../worker/self-direction.js';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
@@ -16,7 +17,7 @@ import { isNight, landmarks as places, sleepNightId } from '../src/world-config.
 import { pickPosters } from '../src/posters.js';
 
 const runTick=(env,time)=>advanceWorld({LIFE_MODE:'legacy',...env},time);
-const names = ['RICKY', 'TICKS', 'BUDGET', 'FAIL', 'MISSING', 'ROUTES', 'SUCCESS', 'AUTONOMY', 'INTENTIONS', 'CHAT', 'BOOT', 'WEB', 'WEB2', 'WEB3', 'RANDOM', 'LEARN', 'INTEREST', 'BUDGETAPI', 'SLEEP'];
+const names = ['RICKY', 'TICKS', 'BUDGET', 'FAIL', 'MISSING', 'ROUTES', 'SUCCESS', 'AUTONOMY', 'INTENTIONS', 'DIRECTION', 'CHAT', 'BOOT', 'WEB', 'WEB2', 'WEB3', 'RANDOM', 'LEARN', 'INTEREST', 'BUDGETAPI', 'SLEEP'];
 const runtime = new Miniflare({
   cf: false,
   enableDevRegistry: false,
@@ -962,4 +963,61 @@ test('unattended ticks persist intentions and turn early interests into differen
   assert.match(await download.text(),/A switchboard study/);
   const motif = await DB.prepare('SELECT motif FROM drawings WHERE topic = ?').bind('Chiaroscuro').first('motif');
   assert.match(motif,/^study-chiaroscuro-/);
+});
+
+test('Rocky follows an authored direction at night, edits occupied ground, and keeps his results', async t => {
+  const raw=databases.DIRECTION;
+  const DB={...withDatabaseClock(raw,'2026-12-08 21:00:00'),batch:raw.batch.bind(raw)};
+  const start=Date.parse('2026-12-08T21:00:00Z');
+  const firstSlot=start/SLOT_MS;
+  let now=start;
+  t.mock.method(Date,'now',()=>now);
+  const old={id:19,location:'relay',point:[0,0],kind:'bench',rotation:0,color:'#aaaaaa'};
+  await DB.batch([
+    DB.prepare('INSERT INTO ticks VALUES (?,?,?)').bind(firstSlot-1,'relay',new Date(start-SLOT_MS).toISOString()),
+    DB.prepare('CREATE TABLE resident_memory (slot INTEGER PRIMARY KEY REFERENCES ticks(slot), state TEXT NOT NULL)'),
+    DB.prepare('INSERT INTO resident_memory VALUES (?,?)').bind(firstSlot-1,JSON.stringify({
+      ...beginning,slot:firstSlot-1,hydration:100,fullness:100,energy:100,
+      ricky:{fullness:100,water:100},life:{fieldBuilds:[old]}
+    }))
+  ]);
+  const want='Leave a crooked blue marker beside the bench.';
+  const why='I want to see what the crossing looks like with a deliberate interruption.';
+  const parts=[['box',0,0,0,.7,.4,.7,'#2255cc'],['sphere',.2,.4,0,.3,.3,.3,'#55bbff']];
+  const steps=[
+    {tool:'place',doing:'Raising a crooked marker',object:'assembly',x:0,z:0,parts},
+    {tool:'revise',doing:'Turning the marker away from the windows',id:'last',angle:105},
+    {tool:'write',doing:'Writing down why I turned it',subject:'The marker was too square to the windows. I turned it.'}
+  ];
+  let calls=0;
+  const env={DB,LIFE_MODE:'self-directed',AI_MODE:'cloudflare',AI_ACCOUNT_POLICY:'dedicated-free-ledger-only',
+    AI:{run:async (_, request)=>{
+      calls++;
+      assert.ok(request.max_tokens<=operator.maxTokens);
+      assert.ok(JSON.parse(request.messages[0].content).tools.place.includes('assembly'));
+      return {response:{want,why,steps},usage:{prompt_tokens:220,completion_tokens:120}};
+    }}};
+  const snapshot=async ()=>(await worker.fetch(new Request('https://local.test/api/snapshot'),env)).json();
+  assert.equal(await advanceWorld(env,now),true);
+  let state=(await snapshot()).resident;
+  assert.equal(state.asleep,false,'nightfall alone does not send him to bed');
+  assert.equal(state.life.direction.want,want);
+  assert.equal(state.life.direction.next,steps[0].doing);
+  for (let i=1;i<=3;i++) {
+    now=start+i*SLOT_MS;
+    assert.equal(await advanceWorld(env,now),true);
+    assert.equal(await advanceWorld(env,now),false,'duplicate ticks do not repeat edits');
+  }
+  state=(await snapshot()).resident;
+  const marker=state.life.fieldBuilds.find(item=>item.kind==='assembly');
+  assert.deepEqual(marker.point,old.point,'he chose an occupied location on pavement');
+  assert.deepEqual(marker.parts,parts);
+  assert.equal(marker.rotation,105*Math.PI/180);
+  assert.equal(state.life.direction.results.length,3);
+  assert.equal(state.life.direction.results.at(-1).text,steps[2].subject);
+  assert.equal(await DB.prepare('SELECT body FROM diary WHERE slot=?').bind(firstSlot+3).first('body'),steps[2].subject);
+  assert.equal(calls,1);
+  assert.equal(await DB.prepare("SELECT COUNT(*) AS n FROM ai_usage WHERE status='complete'").first('n'),1);
+  assert.equal(readDirection({want,why,steps:[{...steps[0],x:999}]},firstSlot),null);
+  assert.equal(readDirection({want,why,steps:[{...steps[0],parts:[['box',0,0,0,99,1,1,'#223344']]}]},firstSlot),null);
 });

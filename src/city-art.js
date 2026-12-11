@@ -824,7 +824,15 @@ export function makeArt({ storybook } = {}) {
       g.position.set(x,surfaceAt(x,z),z);
       g.rotation.y=item.rotation;
       const color=item.color ?? '#90baa4';
-      if(item.kind==='tree') {
+      if(item.kind==='assembly') {
+        for(const [shape,px,y,pz,w,h,d,partColor] of item.parts ?? []) {
+          if(shape==='box') block(g,partColor,px,y+h/2,pz,w,h,d);
+          else {
+            const geometry=shape==='sphere' ? new THREE.SphereGeometry(.5,12,8) : new THREE.CylinderGeometry(.5,.5,1,12);
+            model(g,customGeo(geometry),partColor,[px,y+h/2,pz],[w,h,d]);
+          }
+        }
+      } else if(item.kind==='tree') {
         block(g,'#765945',0,.65,0,.17,1.3,.17);
         model(g,gardenLeaves,'#6fa75e',[0,1.5,0],[.73,.75,.67]);
       } else if(item.kind==='bench') {

@@ -266,7 +266,7 @@ export async function learningSession(env, { slot, plan, learning, life, request
     } catch (error) { console.warn('Café follow-up skipped', error?.message); }
   }
   const sources = [source,...supporting].filter(page => page.url && page.extract);
-  const lesson = source.extract && !plan.free?.intention ? await distill(env, { pick, source, sources, slot, cafe, request }) : extractLesson(pick, source, slot);
+  const lesson = source.extract && !plan.free?.intention && !plan.free?.directed ? await distill(env, { pick, source, sources, slot, cafe, request }) : extractLesson(pick, source, slot);
   const slug = slugify(pick.title);
   const parent = pick.parent ? inputs.topics.find(topic => topic.name === pick.parent) ?? null : null;
   const grown = growFromLesson({ slot, pick, lesson, topic: topics.get(slug) ?? null, parent, life });

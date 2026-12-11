@@ -472,7 +472,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     const journey=residentState?.journey;
     const previous=placeOf(journey?.from);
     const layout=cityLayout();
-    const routeStart=journey?.fromSite ?? (previous && Number.isFinite(journey?.fromSlot) && journey.fromAction!=='sleep' && !reduced.matches
+    const routeStart=journey?.fromSite ?? (previous && !residentState?.life?.selfDirected && Number.isFinite(journey?.fromSlot) && journey.fromAction!=='sleep' && !reduced.matches
       ? nearbyPoint(previous.stop,journey.fromSlot,layout) : previous?.stop ?? target);
     travel=timedPath(routeStart,[target],2.4);
     if(action()==='sleep') {
@@ -670,10 +670,10 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     changing=traveling.moving;
     const taskEnd=kind==='study' ? STUDY_END : kind==='draw' ? (DRAW_START_MS+DRAW_MS)/1000 : activityWindows[kind]?.[1] ?? 65;
     const place=placeOf(location);
-    const visiting=place && place.enter!==false && city.userData.doorways.has(location) && !['sleep','feed','pet','treat','craftWard','wishInspect','cafeFlyer'].includes(kind);
+    const visiting=place && !residentState?.experience?.site && place.enter!==false && city.userData.doorways.has(location) && !['sleep','feed','pet','treat','craftWard','wishInspect','cafeFlyer'].includes(kind);
     const doorway=visiting ? entryPhase(seconds,travel.duration,taskEnd) : null;
     const strollStart=Math.max(travel.duration+25,taskEnd+13);
-    let ambient=reduced.matches || kind==='sleep' || seconds<strollStart || changing ? traveling : pathAt(stroll,seconds-strollStart);
+    let ambient=residentState?.life?.selfDirected || reduced.matches || kind==='sleep' || seconds<strollStart || changing ? traveling : pathAt(stroll,seconds-strollStart);
     if(kind==='sleep' && sleepTime>=51 && sleepTime<55) {
       const target=doorwayAt(landmarks.home);
       const start=landmarks.home.stop;

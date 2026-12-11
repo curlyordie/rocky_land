@@ -357,6 +357,8 @@ function ProjectDetails({ project,onVisit }) {
 
 function InProgressPage({ report,onVisit,state,recent,recap,returning,open }) {
   const { now, creation, walking, finished, projects=[] }=report ?? {};
+  const direction=state?.life?.direction;
+  const selfDirected=state?.life?.selfDirected;
   const intentions=state?.life?.intentions ?? [];
   const idea=state?.life?.idea;
   const wish=state?.life?.wishlist?.active;
@@ -364,7 +366,16 @@ function InProgressPage({ report,onVisit,state,recent,recap,returning,open }) {
   return <div className="phone-page thoughts-page">
     <section className="thought-card" aria-label="Plans and ideas">
       <span className="thought-where">What he’s thinking of doing</span>
-      {intentions.length ? intentions.map(item=><article key={item.id}>
+      {selfDirected ? direction ? <>
+        <h3>{direction.want}</h3>
+        <p>{direction.why}</p>
+        {direction.next && <p>{direction.next}</p>}
+        {direction.results.map(result=><div key={result.at}>
+          <p>{result.text}</p>
+          {result.link && <a href={result.link} target="_blank" rel="noopener noreferrer">Open work <ArrowUpRight size={12}/></a>}
+          <ProjectVisit visit={result.visit} onVisit={onVisit}/>
+        </div>)}
+      </> : <p>He hasn’t settled on anything yet.</p> : intentions.length ? intentions.map(item=><article key={item.id}>
         <h3>{item.subject}</h3>
         <p>{item.reason}</p>
         {item.next && <p>{item.next}</p>}
@@ -377,7 +388,7 @@ function InProgressPage({ report,onVisit,state,recent,recap,returning,open }) {
       </article>) : idea?.title ? <><h3>{idea.title}</h3>{idea.design && <p>{idea.design}</p>}</>
         : plan ? <><h3>{plan.title}</h3><ProjectDetails project={plan} onVisit={onVisit}/></>
         : <p>{state?.want ?? 'He hasn’t settled on anything yet.'}</p>}
-      {wish && wish.craft.kind!=='graffiti' && <button type="button" className="phone-text-link" onClick={()=>open('wishlist')}>{wish.title} · {wishStatuses[wish.status]} <ChevronRight size={13}/></button>}
+      {!selfDirected && wish && wish.craft.kind!=='graffiti' && <button type="button" className="phone-text-link" onClick={()=>open('wishlist')}>{wish.title} · {wishStatuses[wish.status]} <ChevronRight size={13}/></button>}
     </section>
     <section className="thought-card" aria-label="Rocky right now" aria-live="polite">
       <span className="thought-where">Right now</span>

@@ -61,6 +61,7 @@ export function rockyStatus(resident, { walking = false, bedtime = 'awake', rowi
   if (rowing) return { icon: 'row', label: resident.experience?.sailing ? 'Sailing' : 'Rowing', kind: 'activity' };
   if (walking) return { icon: 'walk', label: 'Walking', kind: 'activity' };
   if (activityFinished(action,age,liveDrawing)) return {icon:'rest',label:'Taking a breather',kind:'activity'};
+  if (resident.experience?.directed) return {icon:doing[action]?.[0] ?? 'think',label:resident.experience.activity,kind:'activity'};
   if (action === 'study' && resident.experience?.learning?.topic) return { icon: 'read', label: learningLabel(resident.experience.learning.topic), kind: 'activity' };
   const [icon, label] = doing[action] ?? ['think', 'Thinking'];
   return { icon, label, kind: 'activity' };

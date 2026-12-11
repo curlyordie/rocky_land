@@ -62,12 +62,13 @@ export async function makeProject(env, state, profile, free, date, voice) {
   const candidates=[hobby,remembered,fascination,ward].filter(Boolean);
   const unused=candidates.filter(candidate=>!recent.slice(0,2).some(item=>item.topic===candidate.title));
   const choices=unused.length ? unused : candidates;
-  const subject=free?.intention ? {title:free.intention.subject,url:free.intention.url} : choices[Math.floor(roll(state.slot,243)*choices.length)];
+  const brief=free?.intention ?? (free?.directed ? {subject:free.directed.subject || free.directed.doing,area:free.interest} : null);
+  const subject=brief ? {title:brief.subject,url:brief.url} : choices[Math.floor(roll(state.slot,243)*choices.length)];
   const topic=clean(subject?.title,88) || 'Neon Ward';
   const oldIdea=state.life.idea;
   const idea=voice?.idea ? {type:voice.idea,title:voice.title,design:voice.design} :
     oldIdea && state.slot-oldIdea.at<14 ? oldIdea : null;
-  const prototype=free?.intention;
+  const prototype=brief;
   const prototypeType=formats.includes(prototype?.format) && prototype.format!=='custom' ? prototype.format :
     ({music:'rhythm',tech:'circuit',networks:'circuit',science:'circuit',places:'supply'}[prototype?.area] ?? 'zine');
   const proposed=prototype ? prototypeType : formats.includes(idea?.type) ? idea.type : null;

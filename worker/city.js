@@ -106,7 +106,7 @@ async function recentTitles(db, candidate) {
 
 // One tick of city life. Mutates resident.city (plan and log) and returns statements for the tick's batch,
 // plus a sentence for anything worth announcing.
-export async function cityStep(db, { slot, resident, profile, buildings, action, autonomous=false }) {
+export async function cityStep(db, { slot, resident, profile, buildings, action, autonomous=false, selfDirected=false }) {
   const statements = [];
   const news = [];
   const city = resident.city = { plan: null, log: [], ...resident.city };
@@ -117,6 +117,11 @@ export async function cityStep(db, { slot, resident, profile, buildings, action,
       b.completed_slot = slot;
       news.push(`Finished building ${b.name}. It's open.`);
     }
+  }
+  if (selfDirected) {
+    if (news.length) city.log=[...news.map(text=>({slot,text})),...city.log].slice(0,12);
+    city.plan=null;
+    return {statements,news};
   }
   const building = buildings.some(b => b.completed_slot == null);
   // Give old structures another use by freeing the plot. The completed building remains in the record.
