@@ -1,3 +1,5 @@
+import { cafeProfiles, cafeRelationship, cafeThreads } from './after-hours.js';
+import cafePortraits from './assets/after-hours-portraits.webp';
 import { ProjectVisit } from './project-visit.jsx';
 import { currentWardSlot, mothPrint, wardRecap } from './ward-life.js';
 import { venueResources } from './venue-resources.js';
@@ -227,28 +229,67 @@ function WishlistPage({ list }) {
   </div>;
 }
 
+function CafeAvatar({name}) {
+  if (name==='Rocky') return <img className="cafe-avatar" alt="" src={rockyPortrait}/>;
+  return <span className={'cafe-avatar cafe-portrait '+cafeProfiles[name].portrait} aria-hidden="true"
+    style={{backgroundImage:`url(${cafePortraits})`}}/>;
+}
+
+function CafeMessages({chat,name}) {
+  return <div className="cafe-chat-lines">
+    {chat.lines.map((line,i)=><div className={'cafe-message '+(line.who==='Rocky' ? 'outgoing' : '')} key={i}>
+      <CafeAvatar name={line.who==='Rocky' ? 'Rocky' : name}/>
+      <p className={'duo-line '+(line.who==='Rocky' ? 'rocky' : 'ricky')}><strong>{line.who}</strong> {line.text}</p>
+    </div>)}
+  </div>;
+}
+
 function CafeChatsPage({ room }) {
+  const [selected,setSelected]=useState(null);
   if (!room) return <p className="phone-empty">Rocky hasn’t found After Hours at Relay Net Café yet.</p>;
-  const exchanges=room.exchanges ?? [];
+  const contacts=cafeThreads(room);
+  const threads=Object.entries(contacts).sort((a,b)=>b[1].exchanges[0].slot-a[1].exchanges[0].slot);
   const print=mothPrint(currentWardSlot());
-  return <div className="phone-page ricky-page">
-    <section className="thought-card soft">
-      <span className="thought-where">Relay Net Café</span>
-      <p>{exchanges.length ? 'Rocky’s conversations at the café.' : 'Rocky found the room. His first conversation will appear here.'}</p>
-    </section>
-    <article className="thought-card">
-      <span className="thought-where">Moth’s print on the noticeboard</span>
-      <div className={'moth-proof proof-'+print.index} aria-hidden="true"><i/><i/><i/></div>
-      <h3>{print.title}</h3><p>{print.detail}</p>
-    </article>
-    {exchanges.map((chat,index) => <details key={chat.slot} className="duo-chat" open={index===0}>
-      <summary>{chat.handle} · {agoText(new Date(chat.slot * 600000).toISOString())}</summary>
-      <div className="cafe-chat-lines">
-        {chat.lines.map((line,i) => <p className={'duo-line '+(line.who==='Rocky' ? 'rocky' : 'ricky')} key={i}>
-          <strong>{line.who}</strong> {line.text}
-        </p>)}
+  const profile=cafeProfiles[selected];
+  const thread=contacts[selected];
+  return <div className="phone-page cafe-page">
+    {profile && thread ? <>
+      <button type="button" className="phone-text-link cafe-back" onClick={()=>setSelected(null)}><ChevronLeft size={15}/> All messages</button>
+      <header className="cafe-profile">
+        <CafeAvatar name={selected}/>
+        <div><h3>{selected}</h3><span>@{profile.handle}</span><p>{profile.bio}</p>
+          <small>{cafeRelationship(thread.visits)}</small></div>
+      </header>
+      <div className="cafe-chat-lines" aria-label={`Conversation with ${selected}`}>
+        {thread.exchanges.length>1 && <details className="cafe-session">
+          <summary>Earlier messages</summary>
+          {thread.exchanges.slice(1).reverse().map(chat=><div key={chat.slot}>
+            <p className="cafe-message-date">{agoText(new Date(chat.slot*600000).toISOString())}</p>
+            <CafeMessages chat={chat} name={selected}/>
+          </div>)}
+        </details>}
+        <p className="cafe-message-date">{agoText(new Date(thread.exchanges[0].slot*600000).toISOString())}</p>
+        <CafeMessages chat={thread.exchanges[0]} name={selected}/>
       </div>
-    </details>)}
+    </> : <>
+      <header className="cafe-inbox"><span>RockBook · Relay Net Café</span><h3>Messages</h3></header>
+      {threads.length ? <ul className="cafe-contacts">
+        {threads.map(([name,contact])=>{
+          const latest=contact.exchanges[0];
+          return <li key={name}><button type="button" onClick={()=>setSelected(name)}>
+            <CafeAvatar name={name}/>
+            <span className="cafe-contact-copy"><strong>{name}</strong><small>@{cafeProfiles[name].handle}</small>
+              <span>{latest.lines.at(-1)?.text}</span></span>
+            <ChevronRight size={15}/>
+          </button></li>;
+        })}
+      </ul> : <p className="phone-empty">Rocky found the room. His first chat will appear here.</p>}
+      <details className="thought-card soft phone-more">
+        <summary>Noticeboard · Moth’s print</summary>
+        <div className={'moth-proof proof-'+print.index} aria-hidden="true"><i/><i/><i/></div>
+        <h3>{print.title}</h3><p>{print.detail}</p>
+      </details>
+    </>}
   </div>;
 }
 

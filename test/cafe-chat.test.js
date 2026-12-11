@@ -70,3 +70,20 @@ test('a regular can pick up a recent exchange even with live AI off',async()=>{
   assert.equal(again.handle,first.handle);
   assert.notEqual(again.lines[0].text,first.lines[0].text);
 });
+
+test('old visits migrate into contact threads and a friendship survives the shared feed rotating',async()=>{
+  const life=lifeState(null,100);
+  const env={AI_MODE:'mock'};
+  const existing=await cafeConversation(env,{life},124);
+  life.cafeChat={discoveredAt:100,lastAt:124,exchanges:[existing]};
+  const followUp=await cafeConversation(env,{life},160);
+  assert.equal(followUp.handle,existing.handle);
+  assert.match(followUp.lines[0].text,/yellow spoke/);
+  recordCafeChat(life,followUp);
+  const saved=lifeState({slot:160,life},161);
+  assert.equal(saved.cafeChat.threads.Silt.visits,2);
+  for(let i=0;i<16;i++) recordCafeChat(saved,{handle:'Iona',slot:170+i,lines:[]});
+  assert.ok(!saved.cafeChat.exchanges.some(chat=>chat.handle==='Silt'));
+  assert.deepEqual(saved.cafeChat.threads.Silt.exchanges,[followUp,existing]);
+  assert.equal(saved.cafeChat.threads.Iona.visits,16);
+});
