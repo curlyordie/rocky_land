@@ -784,6 +784,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     return pathAt(returning,returning.duration);
   }
 
+  const indoorsGround=()=>0;
   function updateDog(dt) {
     fetchBall.position.copy(launchBall);
     fetchBall.userData.launchLamp.visible=false;
@@ -853,7 +854,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
         if(syncFieldDisplay(residentState,worldSlot,true)) atmosphere.refresh();
       }
       const pose=chosen.mode==='dig' && !digging ? 'watch' : chosen.mode;
-      dog.update(dt,elapsed,frame.moving,activeRoom && !inside ? null : point(visitor.group),frame,inside && roomPlace ? 'watch' : pose);
+      dog.update(dt,elapsed,frame.moving,activeRoom && !inside ? null : point(visitor.group),frame,inside && roomPlace ? 'watch' : pose,inside ? indoorsGround : surfaceAt,inside ? .05 : 0);
       if(ballGrip>0) {
         dog.mouthPoint(mouthPosition);
         mouthPosition.y+=surfaceAt(dog.group.position.x,dog.group.position.z);
@@ -877,7 +878,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
       const options=dog.ricky ? [behind,[x+.95,z+.2],[x-.95,z+.2],[x+.4,z+1.1],[x-.4,z+1.1],[x+.95,z-.8]] : [behind];
       const free=options.find(spot=>walkable(spot,layout.bounds,layout.blocks,.18));
       const follower={point:free ?? [x,z],heading:direction,moving:residentMoving};
-      dog.update(dt,elapsed,residentMoving,activeRoom && !inside ? null : point(visitor.group),bedtime==='inside' ? null : follower);
+      dog.update(dt,elapsed,residentMoving,activeRoom && !inside ? null : point(visitor.group),bedtime==='inside' ? null : follower,undefined,inside ? indoorsGround : surfaceAt,inside ? .05 : 0);
     }
     nearDog=false;
     if((activeRoom && !inside) || !dog.group.visible) return;
@@ -1069,8 +1070,9 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     lifted.length=0;
     if(scene!==city) return;
     const rowing=rowTime!==null;
+    const dogAboard=rowing && dogAgenda(residentState?.life?.dog,worldSlot)?.mode==='together';
     for(const object of [resident.group,...dog.movers]) {
-      if(object.parent!==city || (rowing && (object===resident.group || object===dog.group))) continue;
+      if(object.parent!==city || (rowing && object===resident.group) || (dogAboard && object===dog.group)) continue;
       const dy=surfaceAt(object.position.x,object.position.z);
       object.position.y+=dy;
       lifted.push([object,dy]);

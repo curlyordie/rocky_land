@@ -255,8 +255,7 @@ export function createDog(art, reduced, { onReaction } = {}) {
     return false;
   }
 
-  function update(dt, elapsed, leaderMoving, visitor, scheduled=null, ownActivity) {
-    dog.ricky?.update(dt, leader?.group.position);
+  function update(dt, elapsed, leaderMoving, visitor, scheduled=null, ownActivity, ground=()=>0, floorOffset=0) {
     if (!leader) return;
     const still = reduced.matches;
     if (bed) {
@@ -275,6 +274,7 @@ export function createDog(art, reduced, { onReaction } = {}) {
       }
       dog.tail.rotation.y = 0;
       dog.tail.rotation.x = pose.sprawl * .6;
+      dog.ricky?.update(dt, null, ground, bed.inside ? .04 : 0);
       return;
     }
     const [tx,tz]=scheduled?.point ?? trailTarget();
@@ -398,6 +398,7 @@ export function createDog(art, reduced, { onReaction } = {}) {
     wag += dt * wagSpeed;
     dog.tail.rotation.y = still ? 0 : Math.sin(wag) * wagSize;
     dog.tail.rotation.x = pose.sprawl * .6 - excitement * .15;
+    dog.ricky?.update(dt,scheduled && ownActivity ? null : leader.group.position,ground,pose.lift+floorOffset);
 
     for (let i = live.length - 1; i >= 0; i--) {
       const bit = live[i];

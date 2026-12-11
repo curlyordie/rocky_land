@@ -155,7 +155,18 @@ export function createRicky(rig) {
     orient.scale.setScalar(dogShape.size);
     holder.add(orient);
     addDetails(model);
-    paws = ['frontPawA', 'frontPawB', 'backPawA', 'backPawB'].map(n => model.getObjectByName(n)).filter(Boolean);
+    model.traverse(mesh=>{
+      if (!mesh.isSkinnedMesh) return;
+      const joints=mesh.geometry.attributes.skinIndex;
+      const weights=mesh.geometry.attributes.skinWeight;
+      const feet=new Set(mesh.skeleton.bones.flatMap((bone,index)=>/Paw|Shin/.test(bone.name) ? [index] : []));
+      const vertices=[];
+      for (let index=0;index<joints.count;index++) {
+        if ([0,1,2,3].some(channel=>weights.getComponent(index,channel)>.25 &&
+          feet.has(joints.getComponent(index,channel)))) vertices.push(index);
+      }
+      if (vertices.length) paws.push({mesh,vertices});
+    });
     mixer = new THREE.AnimationMixer(model);
     idle = mixer.clipAction(THREE.AnimationClip.findByName(gltf.animations, 'Idle'));
     walk = mixer.clipAction(THREE.AnimationClip.findByName(gltf.animations, 'Walking'));
@@ -164,7 +175,7 @@ export function createRicky(rig) {
   }).catch(error => { console.warn('Ricky’s storybook dog did not load', error); for (const o of oldMeshes) o.visible = true; });
   // Called every frame from the game's dog update.
   let sidestep = 0;
-  function update(dt, lead) {
+  function update(dt, lead, floor, lift) {
     if (!mixer) return;
     // Rocky is a wide boulder: when Ricky's spot lands on top of him (Rocky against a wall, or standing still at a stop),
     // slide the dog to his side so he is never hidden inside Rocky.
@@ -178,9 +189,12 @@ export function createRicky(rig) {
       const wx = len > .05 ? dx / len : 0, wz = len > .05 ? dz / len : 1;
       const r = rig.group.rotation.y, c = Math.cos(r), sn = Math.sin(r);
       holder.position.set((wx * c - wz * sn) * sidestep, 0, (wx * sn + wz * c) * sidestep);
+    } else {
+      sidestep=0;
+      holder.position.set(0,0,0);
     }
     rig.group.getWorldPosition(now);
-    const speed = hasLast && dt > 0 ? now.distanceTo(last) / dt : 0;
+    const speed = hasLast && dt > 0 ? Math.hypot(now.x-last.x,now.z-last.z) / dt : 0;
     last.copy(now); hasLast = true;
     movingFor = speed > .08 ? .25 : Math.max(0, movingFor - dt);
     const wantWalk = movingFor > 0;
@@ -188,13 +202,18 @@ export function createRicky(rig) {
     else if (!wantWalk && current !== idle) { idle.reset().play(); idle.crossFadeFrom(walk, .25, false); current = idle; }
     mixer.update(dt);
     shapeDog(model);
-    // Keep the paws on the ground (measured in Ricky's root space, so the body dropping to lie down can't sink him): the shortened legs leave the body hanging, so drop the model by the lowest paw.
     if (paws.length) {
-      rig.group.updateWorldMatrix(true, true);
-      let low = Infinity;
-      for (const p of paws) { p.getWorldPosition(pawPos); rig.group.worldToLocal(pawPos); low = Math.min(low, pawPos.y); }
-      orient.position.y -= (low - .025) * (orient.userData.grounded ? Math.min(1, dt * 10) : 1);
-      orient.userData.grounded = true;
+      rig.group.updateMatrixWorld(true);
+      // The visual terrain lift is applied later. Measure each skinned foot against the surface at its own x/z.
+      const base=floor(rig.group.position.x,rig.group.position.z);
+      let raise=-Infinity;
+      for (const {mesh,vertices} of paws) {
+        for (const index of vertices) {
+          mesh.getVertexPosition(index,pawPos).applyMatrix4(mesh.matrixWorld);
+          raise=Math.max(raise,floor(pawPos.x,pawPos.z)-base-pawPos.y);
+        }
+      }
+      orient.position.y+=raise+.004+lift;
     }
   }
   return { ready, update, mouthPoint:target=>model?.getObjectByName('fetchMouth')?.getWorldPosition(target) };

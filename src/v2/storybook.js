@@ -194,21 +194,32 @@ export function makeStorybook({ tier = 'high', own, track }) {
     group.rotation.y = kennelSpot.facing < 0 ? Math.PI : 0;
     parent.add(group);
     const S = shaper, wood = mats.surface('planks', { normalScale: .6 });
-    const body = new THREE.Shape();
-    body.moveTo(-w / 2, 0); body.lineTo(w / 2, 0); body.lineTo(w / 2, .6); body.lineTo(0, .95); body.lineTo(-w / 2, .6); body.closePath();
-    const door = S.archShape(.4, .5); body.holes.push(new THREE.Path(door.getPoints(12)));
-    mesh(group, S.finish(S.extrude(body, d, .02), { color: '#c78a5a', tile: .6, aoHeight: .4 }), wood, 0, .02, -d / 2);
-    mesh(group, g(new THREE.PlaneGeometry(w - .05, .58)), own(new THREE.MeshBasicMaterial({ color: '#1b1418' })), 0, .31, -d / 2 + .06);
-    const slope = Math.atan2(.35, w / 2), run = Math.hypot(w / 2, .35) + .12;
+    const plank = geo=>S.finish(geo,{color:'#c78a5a',tile:.6,aoHeight:.4});
+    const front = new THREE.Shape();
+    front.moveTo(-w / 2, 0); front.lineTo(-.2, 0); front.lineTo(-.2, .3);
+    front.absarc(0,.3,.2,Math.PI,0,true);
+    front.lineTo(.2,0); front.lineTo(w / 2,0); front.lineTo(w / 2,.6);
+    front.lineTo(0,.95); front.lineTo(-w / 2,.6); front.closePath();
+    const back = new THREE.Shape();
+    back.moveTo(-w / 2,0); back.lineTo(w / 2,0); back.lineTo(w / 2,.6);
+    back.lineTo(0,.95); back.lineTo(-w / 2,.6); back.closePath();
+    const thickness=.07;
+    mesh(group,plank(S.extrude(front,thickness,.012)),wood,0,.02,(d-thickness)/2);
+    mesh(group,plank(S.extrude(back,thickness,.012)),wood,0,.02,-(d-thickness)/2);
+    for (const side of [-1,1]) {
+      mesh(group,plank(S.box(thickness,.6,d,.012)),wood,side*(w-thickness)/2,.32,0);
+    }
+    mesh(group,plank(S.box(w,.04,d,.01)),wood,0,.02,0);
+    const slope = Math.atan2(.35, w / 2), run = Math.hypot(w / 2, .35) + .07;
     for (const side of [-1, 1]) {
       // Sit each slab on its gable edge: from the ridge (0, .97) down the slope, lifted by half its thickness.
       const cx = side * (run / 2 * Math.cos(slope) + .04 * Math.sin(slope));
       const cy = .97 - run / 2 * Math.sin(slope) + .04 * Math.cos(slope);
-      const slab = mesh(group, S.finish(S.box(run, .07, d + .22, .025), { color: '#b8573f', tile: .4, ao: .3 }), mats.surface('shingles'), cx, cy, 0);
+      const slab = mesh(group, S.finish(S.box(run, .07, d + .12, .025), { color: '#b8573f', tile: .4, ao: .3 }), mats.surface('shingles'), cx, cy, 0);
       slab.rotation.z = -side * slope;
     }
     const board = painter.signboard(pet.name.toUpperCase(), '', { board: '#f2e2c2', ink: '#6a3a28', border: '#8a5a3c', width: 256, height: 72, glowBorder: false });
-    mesh(group, g(new THREE.PlaneGeometry(.42, .42 / board.aspect)), mats.sign(board, { night: .6 }), 0, .62, d / 2 + .04);
+    mesh(group, g(new THREE.PlaneGeometry(.42, .42 / board.aspect)), mats.sign(board, { night: .6 }), 0, .62, d / 2 + .017);
     glow(parent, '#ffc36b', x, z + kennelSpot.facing * .55, 2.2, .16);
   }
 
