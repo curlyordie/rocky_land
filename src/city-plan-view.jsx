@@ -38,7 +38,7 @@ function useCity() {
 }
 
 // Rocky's city: what he has built, what is going up, and what he is planning next and why.
-export function CityPlanView({ fieldBuilds=[],onVisit }={}) {
+export function CityPlanView({ fieldBuilds=[],editing,onVisit }={}) {
   const { data, error } = useCity();
   const intro = <header className="page-intro inner"><div className="ui-label"><Building2 size={15}/> Built by Rocky</div><h1>His city</h1>
     <p>When an interest sticks or turns into a hobby, Rocky decides to build something for it, picks a plot, and opens new districts when he runs out of room. He’s in charge.</p></header>;
@@ -47,6 +47,7 @@ export function CityPlanView({ fieldBuilds=[],onVisit }={}) {
   const open = buildings.filter(b => b.stage >= 4);
   return <div className="interests-page city-page">
     {intro}
+    {editing && <p className="mind-note"><strong>Rocky discovered he can rework the ward.</strong> “{editing.text}”</p>}
     <section className="mind-now" aria-label="What Rocky is building">
       <div className="mind-now-main">
         <span className="research-step"><Hammer size={12}/> {underConstruction.length ? 'Going up now' : 'Building site'}</span>

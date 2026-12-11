@@ -306,20 +306,20 @@ export function drawLand(kit, set, scene) {
     top.rotation.y = lookout.rotation;
     // A small stone platform, a railing along the view side, lamps and a coin telescope.
     props.slab(top, '#7d7488', 0, -.05, .9, 4.6, .3, 4.2, .6);
-    props.bench(top, 0, 0, 0, '#ffd28c');
-    for (let i = -3; i <= 3; i++) {
-      const a = i * .33, x = Math.sin(a) * 2.9, z = .9 + Math.cos(a) * 2.9;
-      props.post(top, '#2a2b3d', x, 0, z, .06, .9);
-      if (i < 3) {
-        const a2 = (i + 1) * .33;
-        props.tube(top, '#ffd28c', [x, .9, z], [Math.sin(a2) * 2.9, .9, .9 + Math.cos(a2) * 2.9], .04);
-      }
-    }
-    props.post(top, '#3a3c55', 1.6, 0, 1.6, .06, .9);
+    const deck=.10;
+    props.bench(top, 0, 0, 0, '#ffd28c',deck);
+    // Follow the supported edges of the platform instead of extending over the hillside.
+    const rail=[[-2.08,1.35],[-2.04,2.58],[-1.4,2.79],[0,2.79],[1.4,2.79],[2.04,2.58],[2.08,1.35]];
+    rail.forEach(([x,z],index)=>{
+      props.post(top,'#2a2b3d',x,deck-.035,z,.06,.94);
+      const next=rail[index+1];
+      if (next) props.tube(top,'#ffd28c',[x,deck+.9,z],[next[0],deck+.9,next[1]],.04,false);
+    });
+    props.post(top, '#3a3c55', 1.6, deck, 1.6, .06, .9);
     const scope = props.pill(top, '#596071', 1.6, 1.0, 1.75, .14, .14, .5);
     scope.rotation.x = -.2;
     for (const sx of [-1.7, 1.7]) {
-      props.post(top, '#3a3c55', sx, 0, -.6, .06, 2.2);
+      props.post(top, '#3a3c55', sx, deck, -.6, .06, 2.2);
       props.post(top, '#ffd28c', sx, 2.2, -.6, .12, .14, true);
     }
     kit.glow(top, '#ffd28c', 0, .4, 5, .3, .1);
@@ -333,8 +333,16 @@ export function drawLand(kit, set, scene) {
     const [w, d] = landmarks.garden.size;
     for (const [x0, z0, x1, z1] of [[-w / 2, -d / 2, w / 2, -d / 2], [-w / 2, -d / 2, -w / 2, d / 2], [w / 2, -d / 2, w / 2, d / 2], [-w / 2, d / 2, -1, d / 2], [1, d / 2, w / 2, d / 2]]) {
       const len = Math.hypot(x1 - x0, z1 - z0);
-      for (let s = 0; s <= len + .01; s += .9) props.post(set, '#7a5a43', gx + x0 + (x1 - x0) * s / (len || 1), 0, gz + z0 + (z1 - z0) * s / (len || 1), .05, .7);
-      props.pill(set, '#8a6a50', gx + (x0 + x1) / 2, .55, gz + (z0 + z1) / 2, Math.abs(x1 - x0) + .06, .06, Math.abs(z1 - z0) + .06);
+      const sections=Math.ceil(len/.9);
+      let previous=null;
+      for (let i=0;i<=sections;i++) {
+        const x=gx+x0+(x1-x0)*i/sections, z=gz+z0+(z1-z0)*i/sections;
+        const y=heightAt(x,z);
+        props.post(set,'#7a5a43',x,y-.045,z,.05,.745);
+        const top=[x,y+.55,z];
+        if (previous) props.tube(set,'#8a6a50',previous,top,.065,false);
+        previous=top;
+      }
     }
     kit.sign(set, 'LAKESIDE', 'GARDEN', '#a5d59d', gx - 1.6, 1.0, gz + d / 2 + .05, 1.27, .48);
     props.post(set, '#555264', gx - 2.1, 0, gz + d / 2 + .02, .04, .8);
@@ -363,11 +371,18 @@ export function drawLand(kit, set, scene) {
     }
   }
   // Benches by the water, in the park and on the square.
-  for (const [x, z, r] of [[16, 30.5, Math.PI / 2], [24.6, 17, -Math.PI / 2], [18.3, 22.4, 0.6], [12.6, -24.2, 2.6], [26.8, -24.6, Math.PI - .4], [-4.5, 13.4, Math.PI / 2], [4.5, 13.4, -Math.PI / 2], [-20.5, -17.2, 0], [-11, -14.3, .2]]) {
+  for (const [x, z, r] of [[16, 30.5, Math.PI / 2], [23, 17, -Math.PI / 2], [19.9, 23.8, 0.6], [11.8, -22.9, 2.6], [25.6, -22.8, Math.PI - .4], [-4.5, 13.4, Math.PI / 2], [4.5, 13.4, -Math.PI / 2], [-20.5, -17.2, 0], [-11, -12.8, .2]]) {
     const g = at(x, z);
     props.bench(g, 0, 0, r, lampColors[Math.round(x * 3 + 99) % lampColors.length]);
   }
-  for (const [x, z, w, d] of [[13.8, 23, 1.8, 1.2], [22.5, 35.5, 2, 1.4], [-6, 15.5, 1.4, 2.4], [6, 15.5, 1.4, 2.4], [-14, -21, 2.2, 1.2]]) props.flowers(at(x, z, -.08), 0, 0, w, d);
+  for (const [x,z,w,d] of [[12.9,24.1,1.8,1.2],[22.5,35.5,2,1.4],[-5.8,14,1.4,1.5],[5.9,15.5,1.4,2.4],[-14,-21,2.2,1.2]]) {
+    const heights=[heightAt(x,z)];
+    for (const sx of [-1,1]) for (const sz of [-1,1]) heights.push(heightAt(x+sx*w/2,z+sz*d/2));
+    const top=Math.max(...heights)+(Math.abs(x)<8 && z>10.6 && z<22.2 ? .04 : .015);
+    const bottom=Math.min(...heights)-.06;
+    kit.block(set,'#50515a',x,(top+bottom)/2,z,w+.09,top-bottom,d+.09);
+    props.flowers(at(x,z,top-heights[0]),0,0,w,d);
+  }
   // A little fountain in the park pond.
   {
     const g = at(pond.center[0], pond.center[1], 0);

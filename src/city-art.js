@@ -451,7 +451,7 @@ export function makeArt({ storybook } = {}) {
     for(const side of [-1,1]) props.slab(facade,base,side*(span+1.8)/4,.43,.04,(span-1.8)/2,.66,.14,.06);
     sign(facade,place.sign,place.suffix,place.color,0,Math.min(h-.49,3.14),.24,
       Math.min(span-.35,5.2),.95);
-    if (place.front[1] <= 0 || id==='diner') {
+    if (place.front[1] < 0 || id==='diner') {
       const back = id==='diner' ? -1 : 1;
       sign(group,place.sign,place.suffix,place.color,0,h-.6,back*(d/2+.07),Math.min(w-.6,5.2),.9,back===-1?Math.PI:0);
     }
@@ -574,13 +574,13 @@ export function makeArt({ storybook } = {}) {
     for (const [x,z,s,l] of [[-3.0,-6.0,1.05,.4],[3.2,-12.2,1.05,2.2],[-3.1,-12.2,1,1.3],[3.0,6.0,1.1,3.8]]) props.palm(parent,x,z,s,l);
     props.hedge(parent,-3.2,-9.0,.5,3.6);
     props.hedge(parent,3.2,-9.0,.5,3.6);
-    props.planter(parent,-13.6,-3.95,1.6,.42,'#ff4f8b');
-    props.planter(parent,5.0,-3.95,1.4,.42,'#ffd23f');
-    props.planter(parent,12.4,3.95,1.4,.42,'#5ce1ff');
-    props.bench(parent,-7.0,-4.0,Math.PI,'#ff4fd8');
-    props.bench(parent,12.6,-4.0,Math.PI,'#5ce1ff');
-    props.bench(parent,-6.6,4.0,0,'#ffd23f');
-    props.bench(parent,4.9,4.0,0,'#ff4fd8');
+    props.planter(parent,-13.6,-3.95,1.6,.42,'#ff4f8b',.03);
+    props.planter(parent,5.0,-3.95,1.4,.42,'#ffd23f',.03);
+    props.planter(parent,12.4,3.95,1.4,.42,'#5ce1ff',.03);
+    props.bench(parent,-6.6,-4.35,Math.PI,'#ff4fd8',.03);
+    props.bench(parent,12.6,-4.35,Math.PI,'#5ce1ff',.03);
+    props.bench(parent,-6.6,4.35,0,'#ffd23f',.03);
+    props.bench(parent,5.1,4.35,0,'#ff4fd8',.03);
     // Zebra crossings on all four arms of the crossroads.
     for (const side of [-1,1]) for(let i=0;i<6;i++) {
       props.pill(parent,'#ece4f0',side*3.3,.075,-1.52+i*.59,.75,.012,.28);
@@ -625,7 +625,7 @@ export function makeArt({ storybook } = {}) {
     for (const sx of [-1,1]) {
       props.tree(parent,sx*6.8,12.4,1.05,sx>0?2:4);
       props.tree(parent,sx*6.8,19.6,1,sx>0?1:3);
-      props.planter(parent,sx*6.6,16,.45,2.2,sx>0?'#ff4fd8':'#5ce1ff');
+      props.planter(parent,sx*6.6,sx<0 ? 20.4 : 16,.45,2.2,sx>0?'#ff4fd8':'#5ce1ff',.04);
     }
   }
   const gardenLeaves=customGeo(new THREE.IcosahedronGeometry(1,0));
@@ -679,11 +679,16 @@ export function makeArt({ storybook } = {}) {
     tube.rotation.z=-1.28;
     const mouth=model(gear,circle,'#1e2831',[.476,.615,0],[.105,.105,1]);
     mouth.rotation.set(0,Math.PI/2,.29);
-    for (const side of [-1,1]) {
-      for(let i=0;i<4;i++) {
-        const px=x+1+i*1.65, pz=z+side*2.42;
-        block(group,'#705653',px,surfaceAt(px,pz)+.27,pz,.09,.54,.09);
-        if(i<3) block(group,'#b69a79',px+.82,surfaceAt(px,pz)+.41,pz,1.66,.075,.09);
+    // Keep the park's two short rail sections inside the lawn, away from the public footpath.
+    for (const pz of [z-2.7,z+2.8]) {
+      let previous=null;
+      for (let i=0;i<3;i++) {
+        const px=x+.65+i*1.22;
+        const foot=surfaceAt(px,pz);
+        block(group,'#705653',px,foot+.23,pz,.11,.56,.11);
+        const top=[px,foot+.42,pz];
+        if (previous) props.tube(group,'#b69a79',previous,top,.085,false);
+        previous=top;
       }
     }
     const ball=model(group,customGeo(new THREE.SphereGeometry(.125,16,10)),'#ffb451',[x+.49,y+.62,z]);
@@ -855,11 +860,21 @@ export function makeArt({ storybook } = {}) {
       const color=tone(item.color,-wardWear(item,slot)*.15);
       const place=landmarks[item.target];
       if (!place || place.outdoor) continue;
-      const [x,z]=place.center, [w,d,h]=place.size;
-      const side=place.front[1];
+      const [x,z]=place.center;
+      const [width,depth,h]=place.size;
+      const lateral=place.front[0] && item.kind!=='architecture';
+      const [w,d]=lateral ? [depth,width] : [width,depth];
+      const side=place.front[1] || 1;
       const front=z+side*(d/2+.16);
       const decoration=new THREE.Group();
-      group.add(decoration);
+      if (lateral) {
+        const facade=new THREE.Group();
+        facade.position.set(x,0,z);
+        facade.rotation.y=place.front[0]*Math.PI/2;
+        decoration.position.set(-x,0,-z);
+        facade.add(decoration);
+        group.add(facade);
+      } else group.add(decoration);
       if (item.kind==='architecture') {
         block(decoration,item.color,x,h+.25,z,w*.91,.47,d*.78);
         if (item.style==='gable') {
@@ -965,7 +980,7 @@ export function makeArt({ storybook } = {}) {
     if(season.events.includes('christmas')) {
       if(home) tree(-2.55,.035,.48,.92);
       else {
-        tree(1.75,surfaceAt(1.75,16.8),16.8,1.85);
+        tree(5.7,.04,18.3,1.45);
         tree(-14.7,surfaceAt(-14.7,-3.45),-3.45,1.22);
         tree(22.6,surfaceAt(22.6,3.55),3.55,1.22);
       }

@@ -106,7 +106,7 @@ export const landmarks = {
   },
   gallery: {
     name:'Afterimage Gallery', short:'Gallery', sign:'AFTERIMAGE', suffix:'GALLERY & PRINT ROOM', theme:'gallery',
-    center:[-10.5,17.0], size:[6.0,5.0,3.8], stop:[-10.5,13.4], front:[0,-1],
+    center:[-10.5,17.0], size:[6.0,5.0,3.8], stop:[-6.45,17.0], front:[1,0],
     color:'#ef9ecf', walls:'#50405f', subject:'Painting, prints and sculpture',
     description:'Study original works through reproductions in the print room, from woodcuts to oil painting and sculpture.',
     lessons:[['Looking over the print room','Flat colour, ink, paper and scale all change how a reproduction reads.']]
@@ -150,7 +150,10 @@ export const studyVenues = Object.keys(landmarks).filter(id => !landmarks[id].ev
 // door is where Ricky walks in from, bed is where he curls up, visit is where a visitor stands to see him.
 const [homeX, homeZ] = landmarks.home.center;
 export const kennel = { center: [homeX + 2.1, homeZ - 2.0], size: [.9, .95], facing: -1, door: [homeX + 2.1, homeZ - 2.8], bed: [homeX + 2.1, homeZ - 2.28], visit: [homeX + 2.1, homeZ - 3.55] };
-export const frontDoor = place => [place.center[0], place.center[1] + place.front[1] * (place.size[1] / 2 + .25)];
+export const frontDoor = place => {
+  const reach=place.size[place.front[0] ? 0 : 1]/2+.25;
+  return place.center.map((value,index)=>value+place.front[index]*reach);
+};
 // Walkable hut interior: origin is the middle of the room, +z is the front door (street side).
 export const homeInterior = {
   bounds: [3.45, 2.55],

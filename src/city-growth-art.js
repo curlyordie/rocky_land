@@ -120,13 +120,14 @@ function door(kit, group, place, d, width = 1.3) {
   block(group, place.color, -width / 2 - .05, 1.0, d / 2 + .12, .06, 1.5, .08, true);
   block(group, place.color, width / 2 + .05, 1.0, d / 2 + .12, .06, 1.5, .08, true);
 }
-function frontSign(kit, group, place, w, d, y) {
-  kit.sign(group, place.sign, place.suffix, place.color, 0, y, d / 2 + .1, Math.min(w - .3, 4.6), .9);
+function frontSign(kit, group, place, w, d, y, offset=.1) {
+  kit.sign(group, place.sign, place.suffix, place.color, 0, y, d / 2 + offset, Math.min(w - .3, 4.6), .9);
 }
 function columns(kit, group, place, w, d, h, count = 4, color = '#d8cfe6') {
   const { block } = kit;
   for (let i = 0; i < count; i++) {
     const x = -w / 2 + .45 + i * (w - .9) / (count - 1);
+    if (Math.abs(x)<.95) continue;
     block(group, color, x, h / 2 + .24, d / 2 + .45, .3, h, .3);
   }
   block(group, '#3a3550', 0, .3, d / 2 + .6, w + .2, .12, 1.1);
@@ -237,7 +238,7 @@ const shapes = {
     columns(kit, g, p, w, d, h, 4);
     kit.gable(g, '#d8cfe6', 0, h + .4, d / 2 + .7, w + .1, 1, 1);
     door(kit, g, p, d, 1.1);
-    frontSign(kit, g, p, w, d, h * .85);
+    frontSign(kit, g, p, w, d, h * .85, .62);
   },
   museum(kit, g, p, w, d, h, seed) {
     const { model, customGeo } = kit;
@@ -246,7 +247,7 @@ const shapes = {
     kit.gable(g, '#efe3c6', 0, h + .4, d / 2 + .7, w + .1, 1.1, 1);
     model(g, customGeo(new THREE.SphereGeometry(Math.min(w, d) * .3, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2)), '#b7a98d', [0, h + .45, -d * .1]);
     door(kit, g, p, d, 1.3);
-    frontSign(kit, g, p, w, d, h * .82);
+    frontSign(kit, g, p, w, d, h * .82, .62);
   },
   stadium(kit, g, p, w, d, h, seed) {
     const { model, customGeo, block } = kit;

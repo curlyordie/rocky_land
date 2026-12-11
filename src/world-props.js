@@ -36,10 +36,10 @@ export function makeProps({ model, material, customGeo, useTexture, own, glow })
   const pill = (parent, color, x, y, z, w, h, d, lit = false) => model(parent, box, paint(color, lit), [x, y, z], [w, h, d]);
   const post = (parent, color, x, y, z, r, h, lit = false) => model(parent, prism, paint(color, lit), [x, y + h / 2, z], [r, h, r]);
   // A neon tube along an edge from a to b.
-  function tube(parent, color, a, b, t = .05) {
+  function tube(parent, color, a, b, t = .05, lit=true) {
     const delta = new THREE.Vector3(...b).sub(new THREE.Vector3(...a));
     const mid = a.map((v, i) => v + delta.getComponent(i) / 2);
-    const mesh = model(parent, box, material(color, true), mid, [t, delta.length(), t]);
+    const mesh = model(parent, box, material(color, lit), mid, [t, delta.length(), t]);
     mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize());
     return mesh;
   }
@@ -180,17 +180,20 @@ export function makeProps({ model, material, customGeo, useTexture, own, glow })
     }
   }
   // A planter overflowing with leaves, a couple of spiky plants and flowers spilling over the edge.
-  function planter(parent, x, z, w = 1.4, d = .55, bloom = '#ff4f8b') {
-    slab(parent, '#33354d', x, .25, z, w, .5, d, .08);
-    pill(parent, bloom, x, .5, z + d / 2 + .005, w - .16, .035, .01, true);
+  function planter(parent, x, z, w = 1.4, d = .55, bloom = '#ff4f8b', lift=0) {
+    const group = new THREE.Group();
+    group.position.set(x,lift,z);
+    parent.add(group);
+    slab(group, '#33354d', 0, .25, 0, w, .5, d, .08);
+    pill(group, bloom, 0, .5, d / 2 + .005, w - .16, .035, .01, true);
     const count = Math.max(3, Math.round(w / .26));
     for (let i = 0; i < count; i++) {
       const dx = ((i + .5) / count - .5) * (w - .2);
-      model(parent, ico, greens[i % 5], [x + dx, .62 + (i % 2) * .06, z], [.2, .18, .2]).rotation.y = i;
-      if (i % 3 === 1) model(parent, spike, greens[(i + 2) % 5], [x + dx, .88, z], [.08, .5, .08]);
-      if (i % 2 === 0) model(parent, octa, bloom, [x + dx + .06, .76, z + d * .3], [.06, .06, .06]);
+      model(group, ico, greens[i % 5], [dx, .62 + (i % 2) * .06, 0], [.2, .18, .2]).rotation.y = i;
+      if (i % 3 === 1) model(group, spike, greens[(i + 2) % 5], [dx, .88, 0], [.08, .5, .08]);
+      if (i % 2 === 0) model(group, octa, bloom, [dx + .06, .76, d * .3], [.06, .06, .06]);
       // Trailing leaves over the lip.
-      model(parent, blade, greens[(i + 1) % 5], [x + dx, .42, z + d / 2 + .04], [.06, .3, .03]).rotation.x = Math.PI;
+      model(group, blade, greens[(i + 1) % 5], [dx, .42, d / 2 + .04], [.06, .3, .03]).rotation.x = Math.PI;
     }
   }
   let vineTexture;
@@ -228,9 +231,9 @@ export function makeProps({ model, material, customGeo, useTexture, own, glow })
     if (w > 1.6) tree(g, x - w * .25, z, .55, 2);
     model(g, ico, greens[1], [x + w * .25, .5, z], [.3, .28, .3]);
   }
-  function bench(parent, x, z, rotation = 0, color = '#ff4f8b') {
+  function bench(parent, x, z, rotation = 0, color = '#ff4f8b', lift=0) {
     const group = new THREE.Group();
-    group.position.set(x, 0, z);
+    group.position.set(x, lift, z);
     group.rotation.y = rotation;
     parent.add(group);
     for (const sx of [-.62, .62]) pill(group, '#2a2b3d', sx, .22, 0, .1, .44, .44);

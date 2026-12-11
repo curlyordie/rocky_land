@@ -270,9 +270,7 @@ export function makeStorybook({ tier = 'high', own, track }) {
         put('kk-barrel', hx + 1.85, hz + .9, { s: 2.6 });
         for (let i = 0; i < 3; i++) put('kk-fence_wood_straight', hx - 2.6 + i * 2.2, hz + 3.4, { s: .95, ry: Math.PI / 2 });
       }
-      // Crossroads: benches, a hydrant and bins on the corners.
-      put('cb-bench', -4.3, -3.4, { s: 4, ry: Math.PI / 2 });
-      put('cb-bench', 4.3, 3.4, { s: 4, ry: -Math.PI / 2 });
+      // Crossroads: a hydrant and bins on the corners.
       put('cb-firehydrant', 3.6, -3.3, { s: 3.6 });
       put('cb-trash_A', -3.6, 3.3, { s: 3.4 });
       // Hill Brook: rocks and reeds along both banks from the cottage up the valley, lilies on the water.

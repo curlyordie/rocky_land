@@ -479,7 +479,7 @@ export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rick
       case 'in-progress': return <InProgressPage report={progress} onVisit={onVisit} state={state} recent={recent} recap={recap}
         returning={previousVisit!=null} open={setPage}/>;
       case 'studio': return <StudioView projects={snapshot?.workshop} onVisit={onVisit}/>;
-      case 'city': return <CityPlanView fieldBuilds={state?.life?.fieldBuilds} onVisit={onVisit}/>;
+      case 'city': return <CityPlanView fieldBuilds={state?.life?.fieldBuilds} editing={state?.life?.ward?.editing} onVisit={onVisit}/>;
       case 'journal': return <JournalView snapshot={snapshot} status={status}/>;
       default: return null;
     }

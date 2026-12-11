@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cityBlocks, cityLayout, pathBetween, walkable } from '../src/navigation.js';
-import { cityLocation, district, homeInterior, kennel, landmarks, lessonAt } from '../src/world-config.js';
+import { cityLocation, district, frontDoor, homeInterior, kennel, landmarks, lessonAt } from '../src/world-config.js';
 import { advanceBedtime, routeIntoHouse, routeToKennel } from '../src/bedtime.js';
 
 test('every city destination is reachable on foot', () => {
@@ -21,6 +21,12 @@ test('every city destination is reachable on foot', () => {
   assert.deepEqual(pathBetween(district.spawn,kennel.visit).at(-1), kennel.visit, 'visitors can walk up to Ricky’s kennel');
   assert.ok(!walkable(landmarks.lake.center,cityLayout().bounds,cityBlocks),'visitors cannot walk into the lake');
   assert.ok(!walkable(kennel.center,district.bounds,cityBlocks), 'the kennel is solid');
+});
+
+test('the gallery door has a straight approach from Wall Square', () => {
+  const gallery=landmarks.gallery;
+  assert.deepEqual(pathBetween([0,gallery.center[1]],gallery.stop),[gallery.stop]);
+  assert.deepEqual(frontDoor(gallery),[gallery.center[0]+gallery.size[0]/2+.25,gallery.center[1]]);
 });
 
 test('each venue offers distinct lessons and historical locations are readable', () => {

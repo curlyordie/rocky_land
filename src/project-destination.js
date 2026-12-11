@@ -15,5 +15,11 @@ export function wardVisit(item) {
   if(!place) return null;
   const offset=item.kind==='banner' ? .3*(item.side ?? -1) : item.kind==='stencil' ? -.35 :
     item.kind==='graffiti' ? .33 : item.kind==='paint' ? .37 : 0;
-  return {location:item.target,look:[place.center[0]+place.size[0]*offset,place.center[1]+place.front[1]*place.size[1]/2]};
+  const [fx,fz]=place.front;
+  const [width,depth]=fx ? [place.size[1],place.size[0]] : place.size;
+  const sign=fz || fx;
+  return {location:item.target,look:[
+    place.center[0]+fx*depth/2+fz*sign*width*offset,
+    place.center[1]+fz*depth/2-fx*sign*width*offset
+  ]};
 }

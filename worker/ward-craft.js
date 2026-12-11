@@ -17,7 +17,7 @@ const facades = Object.entries(landmarks).filter(([,place])=>!place.outdoor);
 
 export function discoverWardEditing(life, action, slot, roll) {
   if (life.ward?.editing || !['craftWard','garden','quiet','walkDog','lookout','row'].includes(action)) return null;
-  const hasExperience = life.ward?.works?.length || life.ward?.lake?.stage===3 || life.garden?.length;
+  const hasExperience = life.ward?.works?.length || life.ward?.lake?.stage===3 || life.garden?.length || life.fieldBuilds?.length;
   if (!hasExperience || roll(slot,774)>=.26) return null;
   const text = 'I already changed a bit of this place. I could come back, try it a different way, or take it down if I’m done with it.';
   life.ward = {...life.ward, editing:{at:slot,text}};
