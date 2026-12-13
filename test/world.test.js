@@ -17,7 +17,7 @@ import { isNight, landmarks as places, sleepNightId } from '../src/world-config.
 import { pickPosters } from '../src/posters.js';
 
 const runTick=(env,time)=>advanceWorld({LIFE_MODE:'legacy',...env},time);
-const names = ['RICKY', 'TICKS', 'BUDGET', 'FAIL', 'MISSING', 'ROUTES', 'SUCCESS', 'AUTONOMY', 'INTENTIONS', 'DIRECTION', 'CHAT', 'BOOT', 'WEB', 'WEB2', 'WEB3', 'RANDOM', 'LEARN', 'INTEREST', 'BUDGETAPI', 'SLEEP'];
+const names = ['RICKY', 'TICKS', 'BUDGET', 'FAIL', 'MISSING', 'ROUTES', 'SUCCESS', 'AUTONOMY', 'INTENTIONS', 'DIRECTION', 'DIRECTION_FAILURE', 'CHAT', 'BOOT', 'WEB', 'WEB2', 'WEB3', 'RANDOM', 'LEARN', 'INTEREST', 'BUDGETAPI', 'SLEEP'];
 const runtime = new Miniflare({
   cf: false,
   enableDevRegistry: false,
@@ -1032,4 +1032,43 @@ test('Rocky follows an authored direction at night, edits occupied ground, and k
   assert.equal(await DB.prepare("SELECT COUNT(*) AS n FROM ai_usage WHERE status='complete'").first('n'),1);
   assert.equal(readDirection({want,why,steps:[{...steps[0],x:999}]},firstSlot),null);
   assert.equal(readDirection({want,why,steps:[{...steps[0],parts:[['box',0,0,0,99,1,1,'#223344']]}]},firstSlot),null);
+});
+
+test('Rocky keeps working from memory while his direction provider fails', async t => {
+  resetProfileCache();
+  const raw=databases.DIRECTION_FAILURE;
+  const DB={...withDatabaseClock(raw,'2026-12-08 14:00:00'),batch:raw.batch.bind(raw)};
+  const start=Date.parse('2026-12-08T14:00:00Z');
+  const prior=start/SLOT_MS-1;
+  let now=start;
+  t.mock.method(Date,'now',()=>now);
+  const life=lifeState(null,prior);
+  life.opinions=[
+    {title:'Chiaroscuro',text:'I want to see what happens if I leave the brightest edge alone.',interest:'art',stance:'try',at:prior},
+    {title:'Wildflowers and pollinators',text:'The garden could give insects a place to land.',interest:'nature',stance:'try',at:prior}
+  ];
+  await DB.batch([
+    DB.prepare('INSERT INTO ticks VALUES (?,?,?)').bind(prior,'relay',new Date(prior*SLOT_MS).toISOString()),
+    DB.prepare('CREATE TABLE resident_memory (slot INTEGER PRIMARY KEY REFERENCES ticks(slot), state TEXT NOT NULL)'),
+    DB.prepare('INSERT INTO resident_memory VALUES (?,?)').bind(prior,JSON.stringify({
+      ...beginning,slot:prior,hydration:100,fullness:100,energy:100,ricky:{fullness:100,water:100},life
+    }))
+  ]);
+  let calls=0;
+  const env={DB,LIFE_MODE:'self-directed',AI_MODE:'cloudflare',AI_ACCOUNT_POLICY:'dedicated-free-ledger-only',
+    AI:{run:async ()=>{
+      if (++calls%2===0) return {response:{unexpected:true}};
+      throw new Error('Provider unavailable');
+    }}};
+  for (let i=0;i<24;i++) {
+    now=start+i*SLOT_MS;
+    assert.equal(await advanceWorld(env,now),true);
+  }
+  const snapshot=await (await worker.fetch(new Request('https://local.test/api/snapshot'),env)).json();
+  const intentions=snapshot.resident.life.intentions;
+  assert.ok(intentions.find(item=>item.subject==='Chiaroscuro').results.some(result=>result.destination==='wall'));
+  assert.ok(intentions.find(item=>item.subject==='Wildflowers and pollinators').results.some(result=>result.destination==='garden'));
+  assert.ok(calls>3 && calls<=operator.dailyDecisions);
+  const usage=await DB.prepare("SELECT COUNT(*) AS n FROM ai_usage WHERE reserved=? AND status='complete'").bind(operator.reservation).first('n');
+  assert.equal(usage,calls,'each failed or malformed response uses its full reservation');
 });

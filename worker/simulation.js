@@ -160,6 +160,7 @@ async function chooseDirection(env,tick,resident,profile,buildings) {
   const now=Date.now();
   if (life.direction?.steps.length || resident.experience.action==='sleep' ||
       tick.slot-(life.lastDirection ?? -Infinity)<9 ||
+      tick.slot-(life.lastDirectionAttempt ?? -Infinity)<2 ||
       now<tick.slot*SLOT_MS || now-(tick.slot*SLOT_MS)>=SLOT_MS ||
       env.AI_MODE!=='cloudflare' || availability(env)!=='ready') return;
   const prompt=directionPrompt(resident,profile,buildings);
@@ -169,10 +170,11 @@ async function chooseDirection(env,tick,resident,profile,buildings) {
     await prepareChatLedger(env.DB);
     reserved=await reserve(env.DB,tick.slot,tick.time.slice(0,10));
     if (!reserved) return;
-    life.lastDirection=tick.slot;
+    life.lastDirectionAttempt=tick.slot;
     const result=await runModel(env.AI,prompt,directionSchema,{temperature:.9,maxTokens:operator.maxTokens});
     const direction=readDirection(structuredValue(result),tick.slot);
     if (direction) {
+      life.lastDirection=tick.slot;
       if (life.direction?.results.length) {
         life.directionHistory=[...life.directionHistory,...life.direction.results].slice(-4);
       }
@@ -183,7 +185,8 @@ async function chooseDirection(env,tick,resident,profile,buildings) {
       .bind(neuronsFor(result?.usage),tick.slot).run();
   } catch(error) {
     console.warn('Rocky could not choose a direction',error?.name);
-    if (reserved) await env.DB.prepare("UPDATE ai_usage SET status='uncertain' WHERE decision_slot=?").bind(tick.slot).run().catch(()=>{});
+    // Keep the full reservation when usage is unknown. A failed direction can retry at the next eligible slot.
+    if (reserved) await env.DB.prepare("UPDATE ai_usage SET status='complete' WHERE decision_slot=?").bind(tick.slot).run().catch(()=>{});
   }
 }
 
@@ -230,7 +233,7 @@ export async function runTick(env, timestamp) {
       const activity=plan.free.directed ? plan.activity : learning.activity;
       plan.free = {...plan.free,location,interest:area,activity,thought:learning.pick.reason};
       Object.assign(plan,{location,interest:area,activity,want:activity,place:null});
-    } else if (!plan.free.intention) plan.free = null;
+    } else if (!plan.free.intention && !plan.free.directed) plan.free = null;
   }
   tick.location = plan.location;
   const claim = await db.prepare(

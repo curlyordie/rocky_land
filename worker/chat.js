@@ -521,10 +521,13 @@ async function worldWorkReply(db,question,turns) {
   }
   const direction=life?.direction;
   const results=direction?.results?.length ? direction.results : life?.directionHistory;
-  const recent=results?.at(-1)?.text;
+  const recent=results?.at(-1);
+  const remembered=(life?.intentions ?? []).flatMap(item=>item.results ?? []).reduce((latest,result)=>
+    !latest || result.at>latest.at ? result : latest,null);
+  if (remembered && remembered.at>(recent?.at ?? -Infinity) && !direction?.steps.length) return personalReply(remembered.text);
   if (direction) {
     const next=direction.steps[0]?.doing;
-    return personalReply([recent,next ? 'Next: '+next.replace(/[.!?]+$/,'')+'.' : direction.want].filter(Boolean).join(' '));
+    return personalReply([recent?.text,next ? 'Next: '+next.replace(/[.!?]+$/,'')+'.' : direction.want].filter(Boolean).join(' '));
   }
   const current=state?.experience?.activity;
   return personalReply(current ? 'Here’s what I’ve been up to: '+current+'.' : 'I haven’t got a recent visit to tell you about yet.');

@@ -1,5 +1,5 @@
 import { directedVisit } from './self-direction.js';
-import { considerIntentions } from './intentions.js';
+import { considerIntentions, intentionOptions } from './intentions.js';
 import { chooseFreeLife, lifeState, publicLife, restoredLife } from './life.js';
 import { pet, sleepNightId } from '../src/world-config.js';
 import { thresholds } from '../src/status.js';
@@ -106,8 +106,9 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
   };
   if(autonomous) {
     state.life=lifeState(base,slot);
-    if (!selfDirected) considerIntentions(state,profile,visitorTopic);
     state.life.selfDirected=selfDirected;
+    if (selfDirected) state.life.intentions=state.life.intentions.filter(item=>item.source!=='chat');
+    considerIntentions(state,profile,visitorTopic);
     const current=profile?.deepDive?.current;
     if(current?.topic && !state.life.favorite) state.life.favorite={title:current.topic,url:current.url};
   }
@@ -137,7 +138,13 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
     action=pantry.dogFood<3 ? 'shop' : chosen>.44+curiosity ? 'burger' : 'soup';
   } else if (pantry.dogFood <= 1 || (!selfDirected && pantry.treats <= 0 && chosen>.5)) action='shop';
   else if (autonomous) {
-    free=selfDirected ? directedVisit(state,base,built) : chooseFreeLife(state,profile,built);
+    if (selfDirected) {
+      const direction=state.life.direction;
+      const takingABreak=direction && !direction.steps.length && !direction.results.length && slot-direction.at<2;
+      const remembered=direction?.steps.length || takingABreak ? null :
+        intentionOptions(state,false).sort((a,b)=>b[1]-a[1])[0]?.[0];
+      free=remembered ?? directedVisit(state,base,built);
+    } else free=chooseFreeLife(state,profile,built);
     action=free?.action ?? 'study';
   }
   else if (state.energy < 58 && chosen>.68) action='coffee';

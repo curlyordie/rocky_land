@@ -63,6 +63,8 @@ export function considerIntentions(state, profile, visitorTopic) {
   const ward = life.venueVisits?.find(visit => visit.topic);
   const hobby = profile?.hobbies?.find(item => item.status === 'active' && item.evidence?.[0]?.title);
   const build = life.fieldBuilds?.at(-1);
+  const favorite = life.selfDirected && life.favorite;
+  const sky = life.selfDirected && weatherAt(slot*WORLD_SLOT_MS).kind;
   const print = life.cafeChat?.exchanges?.find(exchange => exchange.print);
   const candidates = [
     ...life.opinions.filter(item => item.stance !== 'pass').slice(0, 3).map(item =>
@@ -78,11 +80,14 @@ export function considerIntentions(state, profile, visitorTopic) {
       'I changed this spot. I wanted to see how it feels on another visit.', 'places', build.at,
       {location:build.location, site:build.point, buildId:build.id}),
     hobby && candidate('taste', hobby.evidence[0].title, 'I keep coming back to '+hobby.label+' in my spare time.', hobby.interest, slot),
+    favorite && candidate('taste', favorite.title, 'I kept this in my notebook. I want to see what else I can do with it.', favorite.area ?? 'art', slot, {url:favorite.url}),
+    sky && candidate('ward', sky+' sky over Mercury Lake', 'I want to see what this light does to the water before it changes.', 'nature', slot, {location:'lake'}),
     visitorTopic && candidate('chat', visitorTopic, 'Someone mentioned this in conversation. I might see what interests me about it.', 'oddities', slot)
   ].filter(item => item?.id && Number.isFinite(item.at) && slot-item.at < 72 && !ideas.some(old => old.id === item.id));
 
   const score = item => Math.max(0, 3 - (slot-item.at)/24) +
     Math.min(3, (state.interests[item.area] ?? 0)/5) +
+    (item.subject===favorite?.title ? 1 : 0) + (item.subject===sky+' sky over Mercury Lake' ? -4 : 0) +
     (item.source === 'chat' ? -4 : item.source === 'taste' ? -1 : 1) +
     (life.opinions.some(view => view.title === item.subject && view.stance === 'try') ? 2 : 0);
   candidates.sort((a,b) => score(b)-score(a));

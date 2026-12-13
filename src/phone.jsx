@@ -366,7 +366,7 @@ function InProgressPage({ report,onVisit,state,recent,recap,returning,open }) {
   return <div className="phone-page thoughts-page">
     <section className="thought-card" aria-label="Plans and ideas">
       <span className="thought-where">What he’s thinking of doing</span>
-      {selfDirected ? direction ? <>
+      {selfDirected && direction && (direction.next || !intentions.length) ? <>
         <h3>{direction.want}</h3>
         <p>{direction.why}</p>
         {direction.next && <p>{direction.next}</p>}
@@ -375,7 +375,7 @@ function InProgressPage({ report,onVisit,state,recent,recap,returning,open }) {
           {result.link && <a href={result.link} target="_blank" rel="noopener noreferrer">Open work <ArrowUpRight size={12}/></a>}
           <ProjectVisit visit={result.visit} onVisit={onVisit}/>
         </div>)}
-      </> : <p>He hasn’t settled on anything yet.</p> : intentions.length ? intentions.map(item=><article key={item.id}>
+      </> : intentions.length ? intentions.map(item=><article key={item.id}>
         <h3>{item.subject}</h3>
         <p>{item.reason}</p>
         {item.next && <p>{item.next}</p>}
