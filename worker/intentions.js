@@ -16,6 +16,7 @@ function candidate(source, subject, reason, area, at, extra = {}) {
 }
 
 function direction(item, life) {
+  if (item.source==='practice') return item.medium==='art' ? 'draw' : 'make';
   if (item.source === 'chat') return 'learn';
   if (item.source === 'workshop') return 'make';
   if (item.application) return 'garden';
@@ -66,7 +67,13 @@ export function considerIntentions(state, profile, visitorTopic) {
   const favorite = life.selfDirected && life.favorite;
   const sky = life.selfDirected && weatherAt(slot*WORLD_SLOT_MS).kind;
   const print = life.cafeChat?.exchanges?.find(exchange => exchange.print);
+  const work=life.selfDirected && (life.practice ?? []).find(item=>
+    !item.parent && slot-item.at>=8 && !(life.practice ?? []).some(later=>later.parent===item.at));
   const candidates = [
+    work && candidate('practice',work.subject ?? work.title,
+      work.kind==='art' ? 'I want to see what would happen if I changed the way I framed this.' :
+        'I want to play a version of this where the first choice has a different consequence.',
+      work.kind==='art' ? 'art' : 'tech',work.at,{id:'revisit:'+work.at,medium:work.kind,previous:work.at,url:work.source?.url}),
     ...life.opinions.filter(item => item.stance !== 'pass').slice(0, 3).map(item =>
       candidate('research', item.title, item.text, item.interest, item.at, {url:item.url})),
     lesson && candidate('research', lesson.title ?? lesson.topic, lesson.reason || lesson.summary, lesson.area, lesson.at, {url:lesson.url}),

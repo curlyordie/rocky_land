@@ -83,8 +83,8 @@ export const artStyles = {
 export function artStudyFor(motif) {
   const open=/^painting-open-(\d+):(.+)$/.exec(motif ?? '');
   if (open) return {style:open[2],revision:Number(open[1])};
-  const match=/^(?:study|painting)-([a-z]+)-(\d+)$/.exec(motif ?? '');
-  return match && Object.hasOwn(artStyles,match[1]) ? {style:artStyles[match[1]].name, revision:Number(match[2])} : null;
+  const match=/^(?:study|painting)-([a-z]+)-(\d+)(?:~(\d+))?$/.exec(motif ?? '');
+  return match && Object.hasOwn(artStyles,match[1]) ? {style:artStyles[match[1]].name, revision:Number(match[2]), ...(match[3] ? {previousSlot:Number(match[3])} : {})} : null;
 }
 
 export function techniqueFromTitle(title) {

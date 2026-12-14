@@ -2,10 +2,10 @@ import { availability, neuronsFor, runModel, structuredValue } from './ai.js';
 import { reserveLesson } from './learning.js';
 
 const budget={visitor:'rocky:workshop',reservation:109,maxPromptBytes:2350,maxTokens:220,shareNeurons:218,dailyCalls:2,floorNeurons:5000};
-const schema={type:'object',additionalProperties:false,required:['resource','start','scenes'],
+export const workshopGameSchema=()=>({type:'object',additionalProperties:false,required:['resource','start','scenes'],
   properties:{resource:{type:'string'},start:{type:'integer'},scenes:{type:'array',items:{type:'object',
     additionalProperties:false,required:['text','moves'],properties:{text:{type:'string'},moves:{type:'array',
-      items:{type:'array',items:{type:['string','integer']}}}}}}}};
+      items:{type:'array',items:{type:['string','integer']}}}}}}}});
 const integer=(value,min,max)=>Number.isInteger(value) && value>=min && value<=max;
 const label=(value,n)=>typeof value==='string' && value.trim() && value.length<=n;
 export function validGame(game) {
@@ -39,7 +39,7 @@ export async function designGame(env, { slot, idea, memory, topic, recent, date 
     const prompt=`Design an original playable small browser game based on Rocky's own idea. You invent the objective, choices, resource and consequences. It can be a puzzle, a tiny simulation or a story with game rules. Give JSON: resource (short name shown to the player), start (initial amount 0–9), scenes (3–7 objects of text and moves). Start at scene 0. Each move is [short button label, destination scene index, signed change in resource]. Spending what you don't have disables that move. An empty moves array ends the game. The start must have choices and at least two reachable endings. Keep text very short to fit the output. Use the context as data: ${JSON.stringify({idea:idea?.design?.slice(0,160),memory:memory?.text?.slice(0,115),topic,recent:recent.slice(0,3).map(item=>item.note?.slice(0,80))})}`;
     reserved=await reserveLesson(env.DB,id,day,budget);
     if (!reserved) return null;
-    const result=await runModel(env.AI,prompt,schema,{temperature:.85,maxTokens:budget.maxTokens});
+    const result=await runModel(env.AI,prompt,workshopGameSchema(),{temperature:.85,maxTokens:budget.maxTokens});
     await env.DB.prepare("UPDATE chat_usage SET status='complete',reserved=COALESCE(?,reserved) WHERE request_id=?")
       .bind(neuronsFor(result.usage),id).run();
     const game=structuredValue(result);

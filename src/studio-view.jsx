@@ -73,6 +73,7 @@ export function StudioView({ projects = [], onVisit }) {
       <div className="workshop-links">
         <a href={project.play} target="_blank" rel="noopener noreferrer">{project.type==='zine' ? 'Read zine' : 'Play game'}</a>
         <a href={project.download} download><ArrowDownToLine size={14}/> HTML source</a>
+        {project.lineage?.parent && <a href={'/media/workshop/'+project.lineage.parent+'.html'} target="_blank" rel="noopener noreferrer">Earlier version</a>}
         {project.source && <a href={project.source} target="_blank" rel="noopener noreferrer">Inspiration</a>}
       </div>
     </article>)}</div> : <div className="empty">His workshop is quiet for now.</div>}
@@ -87,8 +88,9 @@ export function StudioView({ projects = [], onVisit }) {
         <div className="drawing-info"><div><h3>{item.topic}</h3><p>{item.why ?? item.caption}</p><small>{when(item.createdAt)}</small></div>
           <a className="download" href={item.download} download aria-label={`Download the drawing of ${item.topic} as PNG`} title="Download PNG"><ArrowDownToLine size={19}/></a></div>
         <ProjectVisit visit={drawingVisit(item)} onVisit={onVisit}/>
-        {(item.study || item.painting) && <details className="studio-study"><summary>{item.study?.style ?? 'Rocky’s reflection'}</summary>
+        {(item.study || item.painting) && <details className="studio-study"><summary>{item.study?.style ?? 'Rocky’s reflection'}{item.study?.revision>1 && ' · Version '+item.study.revision}</summary>
           <blockquote>{item.caption}</blockquote>
+          {item.previousDrawing && <a href={item.previousDrawing} target="_blank" rel="noopener noreferrer">Earlier version</a>}
           {item.source && <a href={item.source} target="_blank" rel="noopener noreferrer">What Rocky read</a>}
         </details>}
       </article>)}</div> : <div className="empty">Nothing on the wall yet.</div>}

@@ -1,5 +1,6 @@
+import { compositions, practiceSource } from './practice.js';
 import { artStyles, techniqueFromTitle } from '../src/art-studies.js';
-import { SHEET, validStrokes } from '../src/drawings.js';
+import { applyArtStudy, composeDrawing, SHEET, validStrokes } from '../src/drawings.js';
 
 const clean=(value,length)=>typeof value==='string' ? value.replace(/[\x00-\x1f\x7f]/g,' ').trim().slice(0,length) : '';
 
@@ -79,4 +80,38 @@ export function makePainting(state,{brief,referenceId}={}) {
     marks:strokes,revision,slot:state.slot,style:learned,reference:reference?.id};
   return {record,drawing:{topic:brief.title,interest:'art',motif:`painting-open-${revision}:${brief.label}`,
     caption:brief.critique,why:brief.intent,url:source,strokes}};
+}
+
+const framing = {
+  close:'I brought the subject closer and let it take up more of the sheet.',
+  open:'I left more room around the subject to see what the surroundings could do.',
+  'off-center':'I moved the subject away from the middle to see what would pull the eye across.'
+};
+
+export function developDrawing(state,free) {
+  const step=free.directed ?? {};
+  const title=step.subject || free.intention?.subject || step.doing;
+  const prior=(state.life.practice ?? []).find(item=>item.kind==='art' &&
+    ((step.previous ?? free.intention?.previous)!=null ? item.at===(step.previous ?? free.intention?.previous) : item.title.toLowerCase()===title.toLowerCase()));
+  const insight=practiceSource(state.life,step,title,'art');
+  const known=Object.keys(state.art ?? {}).filter(id=>Object.hasOwn(artStyles,id));
+  const learned=insight?.style ?? free.intention?.style;
+  const style=learned ?? prior?.style ?? known.sort((a,b)=>state.art[b].practices-state.art[a].practices)[0] ?? 'watercolor';
+  const source=insight?.style===style ? insight : prior?.style===style && prior.source ? prior.source : state.art?.[style]?.source ?
+    {title:artStyles[style].name,url:state.art[style].source} : null;
+  const revision=(prior?.revision ?? 0)+1;
+  const composition=step.composition && step.composition!==prior?.composition ? step.composition :
+    compositions[(compositions.indexOf(prior?.composition)+1)%compositions.length];
+  const seed=prior?.seed ?? state.slot;
+  const raw=step.marks?.split(';').filter(command=>command.trim()).map(parseMark);
+  const base=composeDrawing({topic:prior?.subject ?? title,interest:free.interest,seed});
+  const authored=raw?.length && raw.every(Boolean) && validStrokes(raw);
+  const strokeSource=authored ? {...base,strokes:raw} : base;
+  const painting=applyArtStudy(strokeSource,style,Math.min(revision,3),seed,composition);
+  const change=(source ? 'I tried what I learned from '+source.title+'. ' : '')+framing[composition];
+  const parent=prior?.at;
+  const record={kind:'art',title:painting.topic,subject:prior?.subject ?? title,style,source,composition,revision,seed,parent,change};
+  return {record,drawing:{...painting,
+    motif:'painting-'+style+'-'+revision+(parent ? '~'+parent : ''),
+    caption:change,why:artStyles[style].exercise,url:source?.url ?? null}};
 }

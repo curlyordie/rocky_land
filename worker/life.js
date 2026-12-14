@@ -1,3 +1,4 @@
+import { publicPractice } from './practice.js';
 import { gardenApplication, intentionOptions, publicIntentions } from './intentions.js';
 import { archaeologyAt, artefactChat, artefactOption, checkLake, digStop, rememberArtefact } from './artefacts.js';
 import { freeBuildOption } from './free-build.js';
@@ -73,6 +74,7 @@ export function lifeState(previous, slot) {
   const felt = memory?.mood;
   const strength = Math.max(0,(felt?.strength ?? 0)-elapsed*7);
   return {
+    practice:memory?.practice ?? [], insights:memory?.insights ?? [], insightsRestored:memory?.insightsRestored,
     mood: strength ? {...felt,strength} : {kind:'Settled',strength:0,reason:'Had a moment to settle.',at:slot},
     traits:{...traits,...memory?.traits}, habits:{...memory?.habits}, journal:memory?.journal ?? [],
     impulse:memory?.impulse ?? null, idea:memory?.idea ?? null, encounter:memory?.encounter ?? null,
@@ -743,7 +745,7 @@ export function publicLife(life) {
   const stamp=slot=>new Date(slot*WORLD_SLOT_MS).toISOString();
   const activeDig=life.dog?.stops?.find(stop=>stop.mode==='dig');
   const direction=life.direction;
-  return {selfDirected:life.selfDirected, direction:direction ? {
+  return {selfDirected:life.selfDirected,practice:publicPractice(life.practice), direction:direction ? {
       want:direction.want,why:direction.why,next:direction.steps[0]?.doing,results:[...(life.directionHistory ?? []),...direction.results].slice(-4)
     } : null,
     mood:life.mood, traits:life.traits, bond:life.bond,lesson:life.lesson,idea:life.idea ? {title:life.idea.title,design:life.idea.design} : null,

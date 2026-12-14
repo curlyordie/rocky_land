@@ -1,3 +1,4 @@
+import { gameShape, validGame } from '../worker/workshop-games.js';
 import { MEDIA_CRON } from '../worker/media.js';
 import { readDirection } from '../worker/self-direction.js';
 import assert from 'node:assert/strict';
@@ -18,7 +19,7 @@ import { isNight, landmarks as places, sleepNightId } from '../src/world-config.
 import { pickPosters } from '../src/posters.js';
 
 const runTick=(env,time)=>advanceWorld({LIFE_MODE:'legacy',...env},time);
-const names = ['RICKY', 'TICKS', 'BUDGET', 'FAIL', 'MISSING', 'ROUTES', 'SUCCESS', 'AUTONOMY', 'INTENTIONS', 'DIRECTION', 'DIRECTION_FAILURE', 'CLOCK_RECOVERY', 'CHAT', 'BOOT', 'WEB', 'WEB2', 'WEB3', 'RANDOM', 'LEARN', 'INTEREST', 'BUDGETAPI', 'SLEEP'];
+const names = ['RICKY', 'TICKS', 'BUDGET', 'FAIL', 'MISSING', 'ROUTES', 'SUCCESS', 'AUTONOMY', 'INTENTIONS', 'DIRECTION', 'DIRECTION_FAILURE', 'CLOCK_RECOVERY', 'PRACTICE', 'CHAT', 'BOOT', 'WEB', 'WEB2', 'WEB3', 'RANDOM', 'LEARN', 'INTEREST', 'BUDGETAPI', 'SLEEP'];
 const runtime = new Miniflare({
   cf: false,
   enableDevRegistry: false,
@@ -1069,7 +1070,7 @@ test('Rocky keeps working from memory while his direction provider fails', async
   }
   const snapshot=await (await worker.fetch(new Request('https://local.test/api/snapshot'),env)).json();
   const intentions=snapshot.resident.life.intentions;
-  assert.ok(intentions.find(item=>item.subject==='Chiaroscuro').results.some(result=>result.destination==='wall'));
+  assert.ok(snapshot.resident.life.practice.some(item=>item.title==='Chiaroscuro' && item.kind==='art'));
   assert.ok(intentions.find(item=>item.subject==='Wildflowers and pollinators').results.some(result=>result.destination==='garden'));
   assert.ok(calls>3 && calls<=operator.dailyDecisions);
   const usage=await DB.prepare("SELECT COUNT(*) AS n FROM ai_usage WHERE reserved=? AND status='complete'").bind(operator.reservation).first('n');
@@ -1091,4 +1092,76 @@ test('the second cron advances a missed world tick once', async () => {
   await scheduled(MEDIA_CRON,time);
   await scheduled('*/10 * * * *',slot*SLOT_MS);
   assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM activity').first('n'),1);
+});
+
+test('Rocky uses a lesson, revises his work, and can put it on display in the ward', async t => {
+  resetProfileCache();
+  const raw=databases.PRACTICE;
+  const DB={...withDatabaseClock(raw,'2026-12-14 12:00:00'),batch:raw.batch.bind(raw)};
+  const start=Date.parse('2026-12-14T12:00:00Z');
+  const first=start/SLOT_MS;
+  const artLesson=first-5, gameLesson=first-6;
+  const artSource='https://en.wikipedia.org/wiki/Pointillism';
+  const gameSource='https://en.wikipedia.org/wiki/Positive_feedback';
+  const life=lifeState(null,first-1);
+  life.insightsRestored=true;
+  life.insights=[
+    {at:artLesson,title:'Pointillism',style:'pointillism',area:'art',summary:'Separate warm and cool dots blend from a distance.',url:artSource},
+    {at:gameLesson,title:'Positive feedback',area:'science',summary:'An amplified result can become the next input.',url:gameSource}
+  ];
+  life.direction=readDirection({want:'Try the reflected light from two distances.',why:'I want to see which edge still reads across the path.',steps:[
+    {tool:'sketch',subject:'Late light at the pier',doing:'Painting at a distance',study:artLesson,composition:'open'},
+    {tool:'sketch',subject:'Late light at the pier',doing:'Moving closer',previous:first,study:artLesson,composition:'close'},
+    {tool:'exhibit',doing:'Showing the second version where I began',previous:first+1,place:'lake'}
+  ]},first-1);
+  await DB.batch([
+    DB.prepare('INSERT INTO ticks VALUES (?,?,?)').bind(first-1,'relay',new Date(start-SLOT_MS).toISOString()),
+    DB.prepare('CREATE TABLE resident_memory (slot INTEGER PRIMARY KEY REFERENCES ticks(slot), state TEXT NOT NULL)'),
+    DB.prepare('INSERT INTO resident_memory VALUES (?,?)').bind(first-1,JSON.stringify({
+      ...beginning,slot:first-1,hydration:100,fullness:100,energy:100,ricky:{fullness:100,water:100},life
+    }))
+  ]);
+  let now=start, calls=0;
+  t.mock.method(Date,'now',()=>now);
+  const env={DB,LIFE_MODE:'self-directed',AI_MODE:'cloudflare',AI_ACCOUNT_POLICY:'dedicated-free-ledger-only',
+    AI:{run:async (_,request)=>{
+      calls++;
+      const context=JSON.parse(request.messages[0].content);
+      assert.ok(context.practice.studied.some(([at])=>at===gameLesson));
+      assert.ok(context.practice.work.some(([,kind])=>kind==='art'));
+      return {response:calls>1 ? {want:'Leave it a while.',why:'I want to see what I remember later.',steps:[]} : {
+        want:'Make a game where choices can amplify themselves.',why:'I want to make feedback something a player can use.',
+        steps:[{tool:'prototype',doing:'Testing an amplifying loop',subject:'Signal at the crossing',study:gameLesson,rule:'feedback'},
+          {tool:'prototype',doing:'Adding a comparison to the loop',subject:'Signal at the crossing'}]
+      }};
+    }}};
+  for (let i=0;i<24;i++) {
+    now=start+i*SLOT_MS;
+    await advanceWorld(env,now);
+    if ((await DB.prepare("SELECT COUNT(*) AS n FROM rocky_workshop WHERE topic='Signal at the crossing'").first('n').catch(()=>0))===2) break;
+  }
+  const fetchWorld=path=>worker.fetch(new Request('https://local.test'+path),env);
+  const snapshot=await (await fetchWorld('/api/snapshot')).json();
+  assert.equal(snapshot.resident.life.direction.next,undefined,'both authored prototype steps were completed');
+  const art=await DB.prepare('SELECT id,slot,motif,strokes,source_url FROM drawings WHERE slot BETWEEN ? AND ? ORDER BY slot').bind(first,first+1).all();
+  assert.equal(art.results.length,2);
+  const [original,revision]=art.results;
+  assert.match(original.motif,/^painting-pointillism-1$/);
+  assert.equal(revision.motif,'painting-pointillism-2~'+first);
+  assert.equal(revision.source_url,artSource);
+  assert.notDeepEqual(JSON.parse(original.strokes),JSON.parse(revision.strokes));
+  const exhibit=snapshot.resident.life.fieldBuilds.find(item=>item.kind==='exhibit');
+  assert.equal(exhibit?.artId,revision.id);
+  const picture=await fetchWorld('/media/drawings/'+revision.id+'.png');
+  assert.equal(picture.headers.get('Content-Type'),'image/png');
+  const games=(await DB.prepare('SELECT slot,game FROM rocky_workshop_designs ORDER BY slot').all()).results;
+  assert.equal(games.length,2);
+  const [firstGame,secondGame]=games.map(item=>JSON.parse(item.game));
+  assert.ok(validGame(firstGame) && validGame(secondGame));
+  assert.notEqual(gameShape(firstGame),gameShape(secondGame));
+  assert.equal(secondGame.lineage.parent,games[0].slot);
+  assert.equal(secondGame.lineage.source.url,gameSource);
+  assert.ok(secondGame.scenes[0].moves.some(([label])=>label==='Run a control trial'));
+  const page=await fetchWorld('/media/workshop/'+games[1].slot+'.html');
+  assert.match(await page.text(),/Play the earlier version/);
 });

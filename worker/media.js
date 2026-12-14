@@ -187,11 +187,16 @@ export async function galleryReport(db, { drawings = 60, tunes = 40 } = {}) {
   const byId = new Map();
   for (const row of filed.results ?? []) byId.set(row.id, { id: row.id, ...parseJson(row.meta), createdAt: row.createdAt });
   for (const row of live.results ?? []) byId.set(row.id, row);
+  const earlierDrawings = new Map([...byId.values()].map(item=>[item.slot,item.id]));
   const list = [...byId.values()].sort((a, b) => b.id - a.id).slice(0, drawings).map(item => ({
     id: item.id, topic: item.topic, interest: item.interest ?? null, caption: item.caption, why: item.why ?? null, createdAt: item.createdAt,
     painting:item.motif?.startsWith('painting-') ?? false, study:artStudyFor(item.motif), source:item.source ?? null,
     ready:rendered.has(item.id), png:`/media/drawings/${item.id}.png`, download:`/media/drawings/${item.id}.png?download=1`
   }));
+  for (const item of list) {
+    const earlier=earlierDrawings.get(item.study?.previousSlot);
+    if (earlier) item.previousDrawing='/media/drawings/'+earlier+'.png';
+  }
   const done = new Set((mastered.results ?? []).map(row => row.ref));
   const songs = (tuneRows.results ?? []).map(row => ({ ...row, ready: done.has(row.id),
     mp3: done.has(row.id) ? `/media/music/${row.id}.mp3` : null, download: done.has(row.id) ? `/media/music/${row.id}.mp3?download=1` : null }));

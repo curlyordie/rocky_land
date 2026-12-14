@@ -104,7 +104,7 @@ export function CityPlanView({ fieldBuilds=[],editing,onVisit }={}) {
     {fieldBuilds.length>0 && <section>
       <h2 className="mind-heading">Projects outside</h2>
       <ol className="decision-feed">{[...fieldBuilds].reverse().map(item=><li key={item.id}>
-        <h3>{item.kind[0].toUpperCase()+item.kind.slice(1)}</h3><p>Near {placeOf(item.location)?.name ?? 'the ward'}</p>
+        <h3>{item.title ?? item.kind[0].toUpperCase()+item.kind.slice(1)}</h3><p>Near {placeOf(item.location)?.name ?? 'the ward'}</p>
         <ProjectVisit visit={fieldVisit(item)} onVisit={onVisit}/>
       </li>)}</ol>
     </section>}

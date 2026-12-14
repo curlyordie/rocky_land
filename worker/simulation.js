@@ -1,3 +1,4 @@
+import { rememberPractice, restoreInsights, saveInsight } from './practice.js';
 import { directionPrompt, directionSchema, readDirection, recordDirection } from './self-direction.js';
 import { finishIntention, intentionDialogue, intentionDrawing } from './intentions.js';
 import { talkTopics } from './talk-memory.js';
@@ -18,7 +19,7 @@ import { lessonThought } from './learning-core.js';
 import { settleGuidance } from './guidance.js';
 import { ensureKnowledge, researchStatements } from './memory.js';
 import { chooseSubject, drawingStatements, ensureDrawings, makeDrawing, recentDrawings, recentReading } from './drawings.js';
-import { makePainting, paintingRequest, validPaintingBrief } from './paintings.js';
+import { developDrawing, makePainting, paintingRequest, validPaintingBrief } from './paintings.js';
 import { selectable } from './topics.js';
 import { affinity, cachedProfile, classifyArea, ensureInterests, formHobbies, logStatements, noteLearning } from './interests.js';
 import { availability, neuronsFor, paused, prepareChatLedger, runModel, structuredValue, totalUsed, validPolicy } from './ai.js';
@@ -163,7 +164,7 @@ async function chooseDirection(env,tick,resident,profile,buildings) {
       tick.slot-(life.lastDirectionAttempt ?? -Infinity)<2 ||
       now<tick.slot*SLOT_MS || now-(tick.slot*SLOT_MS)>=SLOT_MS ||
       env.AI_MODE!=='cloudflare' || availability(env)!=='ready') return;
-  const prompt=directionPrompt(resident,profile,buildings);
+  const prompt=directionPrompt(resident,profile,buildings,operator.maxPromptBytes);
   if (new TextEncoder().encode(prompt).length>operator.maxPromptBytes) return;
   let reserved=false;
   try {
@@ -171,7 +172,7 @@ async function chooseDirection(env,tick,resident,profile,buildings) {
     reserved=await reserve(env.DB,tick.slot,tick.time.slice(0,10));
     if (!reserved) return;
     life.lastDirectionAttempt=tick.slot;
-    const result=await runModel(env.AI,prompt,directionSchema,{temperature:.9,maxTokens:operator.maxTokens});
+    const result=await runModel(env.AI,prompt,directionSchema(),{temperature:.9,maxTokens:operator.maxTokens});
     const direction=readDirection(structuredValue(result),tick.slot);
     if (direction) {
       life.lastDirection=tick.slot;
@@ -236,6 +237,17 @@ export async function runTick(env, timestamp) {
       Object.assign(plan,{location,interest:area,activity,want:activity,place:null});
     } else if (!plan.free.intention && !plan.free.directed) plan.free = null;
   }
+  if (plan.free?.directed?.tool==='exhibit' && plan.free.fieldBuild) {
+    const reference=plan.free.directed.previous;
+    const picture=Number.isSafeInteger(reference) ? await db.prepare('SELECT id,topic FROM drawings WHERE slot=?')
+      .bind(reference).first().catch(()=>null) : null;
+    if (picture) Object.assign(plan.free.fieldBuild,{artId:picture.id,title:picture.topic});
+    else {
+      plan.free={...plan.free,fieldBuild:null,blocked:'I couldn’t find the drawing I meant to put on display.'};
+      plan.action='observe';
+      plan.activity='Looking for my earlier drawing';
+    }
+  }
   tick.location = plan.location;
   const claim = await db.prepare(
     "INSERT INTO ticks (slot, location, created_at) SELECT ?, ?, ? " +
@@ -282,6 +294,7 @@ export async function runTick(env, timestamp) {
     resident.view=artStyles[session.artStyle].exercise;
     resident.session.view=resident.view;
   }
+  if (selfDirected) await restoreInsights(db,resident.life);
   if (lessonRun) {
     const { pick, lesson, source, topic } = lessonRun;
     const life = resident.life;
@@ -292,6 +305,7 @@ export async function runTick(env, timestamp) {
     life.lastLearn = tick.slot;
     if (source.url) life.lastSourcedStudy = tick.slot;
     life.lesson = {area:pick.area,topic:pick.label,title:pick.title,summary:lesson.summary,question:pick.question,reason:pick.reason,next:lesson.next,url:source.url,kind:pick.kind,depth:topic.depth,at:tick.slot};
+    if (selfDirected) saveInsight(life,life.lesson);
     life.mood = {kind:'Curious',strength:lesson.confidence>.6 ? 44 : 34,reason:`${pick.question} ${lesson.summary}`.slice(0,240),source:source.url,at:tick.slot};
     if (source.url && (topic.depth>=2 || !life.favorite)) life.favorite = {title:pick.title,url:source.url};
     if (selectable.includes(pick.area)) resident.interests[pick.area] = Math.min(30,(resident.interests[pick.area] ?? 0)+1);
@@ -304,9 +318,13 @@ export async function runTick(env, timestamp) {
   const artVoice=artVisit && drawingReady && !selfDirected && !intention ? await decide(env,tick,resident,session,true,visitor,plan.free?.pursuit) : null;
   let drawing = null;
   const painting=artVoice?.painting && makePainting(resident,{brief:artVoice.painting,referenceId:plan.free?.pursuit?.referenceId});
-  if (drawingReady && plan.free?.directed) {
-    const step=plan.free.directed;
-    drawing=makeDrawing({topic:step.subject || step.doing,interest:plan.interest,why:plan.free.thought},tick.slot,null);
+  if (drawingReady && selfDirected && (plan.free?.directed || intention)) {
+    const developed=developDrawing(resident,plan.free);
+    drawing=developed.drawing;
+    const {style}=developed.record;
+    const prior=resident.art?.[style];
+    resident.art={...resident.art,[style]:{source:developed.record.source?.url ?? prior?.source ?? null,practices:(prior?.practices ?? 0)+1}};
+    rememberPractice(resident,developed.record);
   } else if (drawingReady && intention) {
     const study = intentionDrawing(intention,resident.art);
     drawing = makeDrawing({topic:intention.subject,interest:intention.area,why:intention.reason,url:intention.url},tick.slot,study);
@@ -376,6 +394,10 @@ export async function runTick(env, timestamp) {
     ? await makeProject(env,resident,profile,plan.free,tick.time,voice).catch(error=>{console.warn('Workshop visit skipped',error?.name);return null;})
     : null;
   if(workshop) {
+    if (workshop.practice) {
+      const {parent,change,source,rule}=workshop.practice;
+      rememberPractice(resident,{kind:'game',title:workshop.project.title,subject:workshop.project.topic,parent,change,source,rule});
+    }
     resident.life.lastWorkshop=tick.slot;
     resident.view=workshop.project.note;
     resident.experience={...resident.experience,project:{title:workshop.project.title,slot:tick.slot,why:workshop.project.note,topic:workshop.project.topic,url:workshop.project.source}};

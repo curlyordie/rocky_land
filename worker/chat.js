@@ -400,6 +400,10 @@ function factsFor(info, question, { self, note, steering }) {
     if (dive) lines.push(`Current deep dive: ${dive.topic}${dive.total ? ` (${dive.done}/${dive.total} angles${dive.days ? `, day ${dive.days + 1}` : ''})` : ''}${dive.latest?.length ? '; latest finds: ' + dive.latest.join('; ').slice(0, 120) : ''}`);
     if (hobbies) lines.push('Hobbies: ' + hobbies.join(', '));
     if (likes?.length) lines.push('Interests: ' + likes.join(', '));
+    if (/\b(?:art|paint\w*|games?|workshop|creat\w*|chang\w*|learn\w*)\b/i.test(question)) {
+      const work=info.resident?.life?.practice?.[0];
+      if (work) lines.push('A change you made to '+clip(work.title,65)+': '+clip(work.change,150));
+    }
     const opinion=info.resident?.life?.opinions?.[0];
     if(opinion) lines.push('Your take on '+opinion.title.slice(0,90)+': '+opinion.text.slice(0,130));
     const change = info.resident?.life?.turningPoints?.[0];
@@ -517,6 +521,10 @@ async function worldWorkReply(db,question,turns) {
     const wallWork=life?.ward?.works?.find(work=>['stencil','graffiti'].includes(work.kind));
     const work=wallWork && (!drawing || wallWork.at>=drawing.slot) ? wallWork : drawing;
     const attribution='I make the Chalk Wall drawings. The murals and stencils in my work record are mine too. Ricky digs up things that sometimes give me an idea.';
+    const practice=life?.practice?.find(item=>item.kind==='art');
+    if (practice && /\b(?:change\w*|style|learn\w*|improv\w*|technique)\b/i.test(question)) {
+      return personalReply('In “'+practice.title+'”, '+practice.change);
+    }
     return personalReply(work ? attribution+' One piece in my record is “'+(work.title ?? work.topic ?? work.kind)+'”.' : attribution);
   }
   const direction=life?.direction;

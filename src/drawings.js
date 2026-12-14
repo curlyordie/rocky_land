@@ -173,6 +173,7 @@ const motifs = {
 
 // Keyword -> motif. First match wins, so specific subjects go first. Each motif also has a caption verb to keep the wall varied.
 const keywordMotifs = [
+  [/mercury lake|\bpier\b|waterfront|lakeside/i, 'mercury'],
   [/mercury lake|neon pier/i, 'mercury'],
   [/black hole|event horizon|singularity|hawking|neutron star|pulsar|quasar|kessler/i, 'blackhole'],
   [/galaxy|nebula|milky way|cosmos|big bang|universe|dark matter/i, 'galaxy'],
@@ -326,24 +327,68 @@ const shapes = {
       spread:[.58,.60,23,19], palette:[10,8,9,3,8,9,1] };
   },
   pointillism: (r, revision) => {
-    const dots=Array.from({length:68+revision*9},()=>{
-      const x=2+r()*95, y=2+r()*59;
-      const warm=Math.abs(x-66)<(y+8)*.38;
-      const c=warm ? [1,3,10][Math.floor(r()*3)] : [7,8,9,4][Math.floor(r()*4)];
-      return line(c,.7+r()*(y>36?2:1.25),[x,y],[x+.24,y+.12]);
+    const sun=62+r()*14, horizon=30;
+    const layers=[
+      {...line(31,0,[0,0],[100,0],[100,64],[0,64]),f:true},
+      {...line(34,0,[0,horizon],[14,20],[28,26],[42,21],[63,27],[80,18],[100,23],[100,64],[0,64]),f:true},
+      {...line(12,0,[0,34],[100,32],[100,64],[0,64]),f:true}
+    ];
+    const light=Array.from({length:17},(_,i)=>{
+      const angle=i*2.4, radius=4*Math.sqrt(i/17);
+      const x=sun+Math.cos(angle)*radius,y=17+Math.sin(angle)*radius;
+      return line(i%2 ? 23 : 35,1.7,[x,y],[x+.15,y]);
     });
-    return { marks:dots, spread:[.62,.68,18,12], palette:[10,1,9,3,4,5,6], stipple:true };
+    const reflection=Array.from({length:25+revision*3},(_,i)=>{
+      const y=34+r()*28,x=sun+(r()-.5)*(5+(y-34)*.65);
+      return line([22,23,34,36][i%4],.65+r()*1.1,[x,y],[x+.5+r()*2,y]);
+    });
+    const banks=Array.from({length:31},(_,i)=>{
+      const x=r()*99,y=22+r()*33;
+      return line([32,34,37,14][i%4],.6+r()*.9,[x,y],[x+.1,y]);
+    });
+    return {marks:[...layers,...banks,...light,...reflection],spread:[.62,.68,18,12],
+      palette:[35,22,36,23,34,37,33],stipple:true};
+  },
+  charcoal: (r, revision) => {
+    const paper={...line(45,0,[0,0],[100,0],[100,64],[0,64]),f:true};
+    const shadow=Array.from({length:28},(_,i)=>{
+      const y=21+i*1.45;
+      return line(i%3===0 ? 49 : 47,.35+r()*.6,[0,y],[38+r()*29,y-12+revision*3]);
+    });
+    return {marks:[paper,...shadow],spread:[.72,.76,14,10],palette:[51,50,48,49,47,50,48]};
+  },
+  watercolor: (r, revision) => {
+    const layers=[{...line(45,0,[0,0],[100,0],[100,64],[0,64]),f:true}];
+    for (let i=0;i<9;i++) {
+      const y=18+i*5;
+      const edge=8+r()*9+revision*2;
+      layers.push({...line([52,55,56,57,53][i%5],0,[0,y],[23,y-edge],[48,y-2],[75,y-edge],[100,y-4],[100,y+7],[0,y+9]),f:true});
+    }
+    return {marks:layers,spread:[.65,.68,16,10],palette:[60,56,54,55,59,55,52]};
+  },
+  impasto: (r, revision) => {
+    const ground={...line(18,0,[0,0],[100,0],[100,64],[0,64]),f:true};
+    const ridges=Array.from({length:68},(_,i)=>{
+      const x=4+r()*89, y=4+r()*55;
+      return line(19+i%5,1.5+r()*2,[x,y],[x+3+r()*5,y+(i%3-1)*revision*1.1]);
+    });
+    return {marks:[ground,...ridges],spread:[.67,.72,16,11],palette:[23,21,22,23,24,21,20]};
   }
 };
 
-export function applyArtStudy(drawing, style, revision, seed) {
+export function applyArtStudy(drawing, style, revision, seed, composition) {
   const make=shapes[style];
   if (!make) return drawing;
   const rand=rng(hashText(drawing.topic+'|'+seed));
-  const {marks,spread:[sx,sy,dx,dy],palette,stipple}=make(rand,revision);
-  const subject=drawing.strokes.map(stroke=>line(palette[stroke.c],stroke.w*1.1,
-    ...stroke.p.map(([x,y])=>[x*sx+dx,y*sy+dy])));
-  const details=stipple ? subject.flatMap(stroke=>stroke.p.filter((_,i)=>i%3===0).map(([x,y])=>
-    line(stroke.c,stroke.w+.55,[x,y],[x+.23,y+.1]))) : subject;
+  const {marks,spread,palette,stipple}=make(rand,revision);
+  const [sx,sy,dx,dy]=({close:[.86,.84,7,5],open:[.49,.5,24,19],'off-center':[.55,.62,36,14]})[composition] ?? spread;
+  const subject=drawing.strokes.map(stroke=>{
+    const mark=line(palette[stroke.c%palette.length],stroke.w*1.1,...stroke.p.map(([x,y])=>[x*sx+dx,y*sy+dy]));
+    return stroke.f ? {...mark,f:true} : mark;
+  });
+  const details=stipple ? subject.flatMap(stroke=>[
+    stroke.f ? stroke : {...stroke,w:Math.min(.7,stroke.w)},
+    ...stroke.p.filter((_,i)=>i%3===0).map(([x,y])=>line(stroke.c,Math.min(16,stroke.w+.55),[x,y],[x+.23,y+.1]))
+  ]) : subject;
   return {...drawing, motif:'study-'+style+'-'+revision, strokes:[...marks,...details.slice(0,140-marks.length)]};
 }

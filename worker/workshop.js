@@ -1,3 +1,4 @@
+import { developPrototype } from './prototypes.js';
 import { workshopCooldown } from './intentions.js';
 import { builtInRules, customRules, designGame, gameButtons, validGame } from './workshop-games.js';
 import { roll } from './life.js';
@@ -72,33 +73,36 @@ export async function makeProject(env, state, profile, free, date, voice) {
   const prototypeType=formats.includes(prototype?.format) && prototype.format!=='custom' ? prototype.format :
     ({music:'rhythm',tech:'circuit',networks:'circuit',science:'circuit',places:'supply'}[prototype?.area] ?? 'zine');
   const proposed=prototype ? prototypeType : formats.includes(idea?.type) ? idea.type : null;
-  const game=(!proposed || proposed==='custom') ? await designGame(env,{slot:state.slot,idea,memory:activity,topic,recent,date}) : null;
+  const practice=state.life.selfDirected && prototype ? developPrototype(state,free,topic,recent) : null;
+  if (state.life.selfDirected && prototype && !practice) return null;
+  const game=practice?.game ?? ((!proposed || proposed==='custom') ? await designGame(env,{slot:state.slot,idea,memory:activity,topic,recent,date}) : null);
   const available=formats.filter(type=>type!=='custom');
   const fresh=available.filter(type=>!recent.slice(0,2).some(item=>item.type===type));
   const options=fresh.length ? fresh : available;
   const type=game ? 'custom' : prototype ? proposed : options.includes(proposed) ? proposed : options[Math.floor(roll(state.slot,245)*options.length)];
   const proposal=!prototype && (type===proposed || game) ? clean(idea?.title,85) : '';
   const sequence=recent.filter(item=>item.topic===topic && item.type===type).length;
-  const title=proposal && !recent.some(item=>item.title===proposal) ? proposal :
+  const title=practice?.parent ? topic+' · Revision '+practice.game.lineage.revision : proposal && !recent.some(item=>item.title===proposal) ? proposal :
     topic+' · '+suffix[type]+(sequence ? ' '+(sequence+1) : '');
   const detail={circuit:'I made a board where changing one light changes the ones next to it.',
     supply:'I wanted the long trip to be tempting right up until it costs you the last of your supplies.',
     rhythm:'I made a short phrase you can try to play back in order.',
     zine:'I wanted to keep a bit of what caught my attention, right next to the things I’m still wondering about.',
     custom:game?.scenes[0].text}[type];
-  const project={slot:state.slot,type,title,topic,note:clean(!prototype && (type===proposed || game) ? idea?.design : null,240) || detail,
-    source:wiki(subject?.url),created_at:date,game};
+  const project={slot:state.slot,type,title,topic,note:practice?.change ?? (clean(!prototype && (type===proposed || game) ? idea?.design : null,240) || detail),
+    source:wiki(practice?.source?.url ?? subject?.url),created_at:date,game};
   const statements=[db.prepare('INSERT INTO rocky_workshop VALUES (?,?,?,?,?,?,?)').bind(project.slot,type,topic,title,project.note,project.source,date)];
   if(game) {
     await db.prepare(designSchema).run();
     statements.push(db.prepare('INSERT INTO rocky_workshop_designs (slot,game) VALUES (?,?)').bind(project.slot,JSON.stringify(game)));
   }
-  return {project,statements};
+  return {project,statements,practice};
 }
 
 export function publicProject(row) {
   const file='/media/workshop/'+row.slot+'.html';
   return {slot:row.slot,type:row.type,format:names[row.type] ?? 'Workshop project',title:row.title,topic:row.topic,note:row.note,source:row.source,date:row.created_at,
+    ...(row.game?.lineage ? {lineage:row.game.lineage} : {}),
     play:file,download:file+'?download=1',path:'projects/'+row.slot+'.html'};
 }
 
@@ -188,6 +192,7 @@ export function projectHtml(item) {
     <title>${escape(title)}</title><style>${css}</style>
     <main data-type="${safeType}" data-seed="${Number(slot)}"><small>ROCKY’S WORKSHOP · ${names[safeType].toUpperCase()}</small>
     <h1>${escape(title)}</h1><p>${escape(note)}</p><p>Inspired by ${escape(topic)}.${source ? ' <a href="'+escape(source)+'" target="_blank" rel="noopener noreferrer">What I read</a>' : ''}</p>
+    ${item.game?.lineage?.parent ? '<p><a href="/media/workshop/'+Number(item.game.lineage.parent)+'.html">Play the earlier version</a></p>' : ''}
     ${safeType==='zine' ? zine : custom ? authored : playable ?
       `<p>${description}</p><div id="board"></div><p id="status" aria-live="polite"></p><script>${classic ? program : gameButtons+builtInRules[safeType]}</script>` :
       '<p>This game’s rules could not be loaded.</p>'}

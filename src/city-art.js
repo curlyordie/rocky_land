@@ -815,6 +815,8 @@ export function makeArt({ storybook } = {}) {
   }, model, block, sign, glow, glowBatch, material, customGeo, useTexture, gable, props,
     own: m => { materials.set(Symbol(), m); return m; },
     surfaceTexture: kind => kind === 'asphalt' ? (roadTexture ??= groundTexture('asphalt')) : (tileTexture ??= groundTexture('paving')) };
+  const exhibitionTextures=new Map();
+  const exhibitionLoader=new THREE.TextureLoader();
   function fieldDisplay(builds) {
     const group=new THREE.Group();
     for(const item of builds) {
@@ -824,7 +826,21 @@ export function makeArt({ storybook } = {}) {
       g.position.set(x,surfaceAt(x,z),z);
       g.rotation.y=item.rotation;
       const color=item.color ?? '#90baa4';
-      if(item.kind==='assembly') {
+      if(item.kind==='exhibit' && Number.isSafeInteger(item.artId)) {
+        block(g,color,0,1.5,0,2.3,1.55,.13);
+        for (const x of [-.91,.91]) block(g,'#454451',x,.63,0,.09,1.26,.18);
+        if (!exhibitionTextures.has(item.artId)) {
+          const texture=exhibitionLoader.load('/media/drawings/'+item.artId+'.png',undefined,undefined,()=>exhibitionTextures.delete(item.artId));
+          texture.colorSpace=THREE.SRGBColorSpace;
+          exhibitionTextures.set(item.artId,texture);
+        }
+        const picture=new THREE.Mesh(plane,new THREE.MeshBasicMaterial({
+          map:exhibitionTextures.get(item.artId),side:THREE.DoubleSide
+        }));
+        picture.position.set(0,1.5,.071);
+        picture.scale.set(2.14,1.37,1);
+        g.add(picture);
+      } else if(item.kind==='assembly') {
         for(const [shape,px,y,pz,w,h,d,partColor] of item.parts ?? []) {
           if(shape==='box') block(g,partColor,px,y+h/2,pz,w,h,d);
           else {
