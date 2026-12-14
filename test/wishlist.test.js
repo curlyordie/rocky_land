@@ -97,3 +97,20 @@ test('street art stays out of new wishes, and a legacy mural can be painted with
   assert.equal(life.wishlist.archive[0].status,'added');
   assert.ok(wishOptions(life,120,roll,[]).every(([option])=>option.action!=='craftWard'));
 });
+
+test('self-directed Rocky can act on an approved wish and feels the result',async()=>{
+  const { beginning, planResident, remember }=await import('../worker/resident.js');
+  const { liveVisit }=await import('../worker/life.js');
+  const life=ready();
+  life.wishlist.active={...life.wishlist.active,status:'accepted',craft:{
+    kind:'banner',target:'pub',color:'#e17763',title:'Fabric in the wind',reason:'One large shape reads better.',url:craft.url,origin:90
+  }};
+  const plan=planResident({...beginning,slot:120,location:'home',life},121,{autonomous:true,selfDirected:true});
+  assert.equal(plan.free.wish.kind,'build');
+  remember(plan,null,null);
+  liveVisit(plan,null);
+  assert.equal(plan.state.life.wishlist.archive[0].status,'added');
+  assert.equal(plan.state.life.ward.works[0].kind,'banner');
+  assert.equal(plan.state.life.mood.kind,'Happy');
+  assert.match(plan.state.life.mood.reason,/worthwhile/);
+});

@@ -80,7 +80,7 @@ export function lifeState(previous, slot) {
     mood: strength ? {...felt,strength} : {kind:'Settled',strength:0,reason:'Had a moment to settle.',at:slot},
     traits:{...traits,...memory?.traits}, habits:{...memory?.habits}, journal:memory?.journal ?? [],
     impulse:memory?.impulse ?? null, idea:memory?.idea ?? null, encounter:memory?.encounter ?? null,
-    free:memory?.free ?? [], intentions:memory?.intentions ?? [], direction:memory?.direction ?? null, directionHistory:memory?.directionHistory ?? [], lastDirection:memory?.lastDirection, lastDirectionAttempt:memory?.lastDirectionAttempt, lastIntention:memory?.lastIntention, lastWorkshop:memory?.lastWorkshop, favorite:memory?.favorite ?? null, ward:memory?.ward ?? null, wishlist:memory?.wishlist ? {...memory.wishlist} : null, cafeChat:memory?.cafeChat ?? null, rockBookSeenAt:memory?.rockBookSeenAt, fetchObservedAt:memory?.fetchObservedAt, garden:memory?.garden ?? [],
+    free:memory?.free ?? [], intentions:memory?.intentions ?? [], direction:memory?.direction ?? null, directionHistory:memory?.directionHistory ?? [], lastDirection:memory?.lastDirection, lastDirectionAttempt:memory?.lastDirectionAttempt,lastVisualStudy:memory?.lastVisualStudy,lastVisualReference:memory?.lastVisualReference, lastIntention:memory?.lastIntention, lastWorkshop:memory?.lastWorkshop, favorite:memory?.favorite ?? null, ward:memory?.ward ?? null, wishlist:memory?.wishlist ? {...memory.wishlist} : null, cafeChat:memory?.cafeChat ?? null, rockBookSeenAt:memory?.rockBookSeenAt, fetchObservedAt:memory?.fetchObservedAt, garden:memory?.garden ?? [],
     bond:memory?.bond ?? {talks:0}, thought:memory?.thought ?? null, exchange:memory?.exchange ?? null, dog:memory?.dog ?? null,
     asides:memory?.asides ?? [], recentAsides:memory?.recentAsides ?? memory?.asides?.map(aside=>aside.text) ?? [],
     turningPoints:memory?.turningPoints ?? [], pursuits:memory?.pursuits ?? [], lastDive:memory?.lastDive, lastVoice:memory?.lastVoice, lastDiary:memory?.lastDiary,
@@ -695,8 +695,13 @@ export function liveVisit(plan, finding, { voice, visitor, dialogue, cafeExchang
     thought=followUp;
     if(life.pursuits[0]?.at===slot) life.pursuits[0]={...life.pursuits[0],result:followUp};
   }
-  const wishThought=!life.selfDirected && updateWish(life,plan,slot,life.lesson?.at===slot ? life.lesson : null,roll,cafeExchange);
+  const wishThought=updateWish(life,plan,slot,life.lesson?.at===slot ? life.lesson : null,roll,cafeExchange);
   if(wishThought) thought=wishThought;
+  const fulfilled=life.wishlist?.archive?.find(item=>item.status==='added' && item.touched===slot);
+  if (fulfilled) {
+    thought='I got to build “'+fulfilled.title+'”. Seeing it here makes the reading feel worthwhile.';
+    setMood('Happy',65,thought,fulfilled.evidence?.url);
+  }
   if(visitor!=null && visitor!==life.encounter?.minute) {
     life.encounter={minute:visitor,at:slot,text:roll(slot,231)>.5
       ? 'I saw you around the ward earlier. Nice having someone else here.'

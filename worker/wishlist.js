@@ -111,7 +111,10 @@ export function updateWish(life, plan, slot, lesson, roll, cafeExchange) {
     if (active?.status!=='exploring') return null;
     const [,,,criterion,change]=ideas[active.craft.kind];
     const fromReading=step.kind==='read';
-    if (fromReading && (!lesson?.url || !criterion.test(lesson.summary))) return null;
+    if (fromReading && (!lesson?.url || !criterion.test(lesson.summary))) {
+      if (life.selfDirected) list.lastNote=slot;
+      return null;
+    }
     const reply=step.kind==='ask' ? cafeExchange?.lines?.[2]?.text : null;
     if (step.kind==='ask' && (!cafeExchange?.discussedWish || !reply || !criterion.test(reply))) return null;
     const evidence=fromReading ? {text:lesson.summary,url:lesson.url} :

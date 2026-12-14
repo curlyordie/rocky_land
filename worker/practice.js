@@ -6,7 +6,7 @@ export const practiceText=(value,length)=>typeof value==='string' ? value.trim()
 
 export function saveInsight(life,lesson) {
   if (!lesson?.url || !lesson.summary) return;
-  const insight={at:lesson.at,title:lesson.title,area:lesson.area,summary:lesson.summary,url:lesson.url,reference:lesson.reference,
+  const insight={at:lesson.at,title:lesson.title,area:lesson.area,summary:lesson.summary,url:lesson.url,reference:lesson.reference,thumbnail:lesson.thumbnail,
     style:techniqueFromTitle(lesson.title) ?? techniqueFromTitle(lesson.topic)};
   life.insights=[insight,...(life.insights ?? []).filter(item=>item.title!==insight.title)].slice(0,12);
 }

@@ -393,7 +393,7 @@ function InProgressPage({ report,onVisit,state,recent,recap,returning,open }) {
       </article>) : idea?.title ? <><h3>{idea.title}</h3>{idea.design && <p>{idea.design}</p>}</>
         : plan ? <><h3>{plan.title}</h3><ProjectDetails project={plan} onVisit={onVisit}/></>
         : <p>{state?.want ?? 'He hasn’t settled on anything yet.'}</p>}
-      {!selfDirected && wish && wish.craft.kind!=='graffiti' && <button type="button" className="phone-text-link" onClick={()=>open('wishlist')}>{wish.title} · {wishStatuses[wish.status]} <ChevronRight size={13}/></button>}
+      {wish && wish.craft.kind!=='graffiti' && <button type="button" className="phone-text-link" onClick={()=>open('wishlist')}>{wish.title} · {wishStatuses[wish.status]} <ChevronRight size={13}/></button>}
     </section>
     <section className="thought-card" aria-label="Rocky right now" aria-live="polite">
       <span className="thought-where">Right now</span>

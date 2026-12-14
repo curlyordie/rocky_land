@@ -1,3 +1,4 @@
+import { planWithReference, referencePixels, visionNeurons, visionReservation } from './vision-study.js';
 import { finishFieldwork } from './fieldwork.js';
 import { rememberPractice, restoreInsights, saveInsight } from './practice.js';
 import { directionPrompt, directionSchema, readDirection, recordDirection } from './self-direction.js';
@@ -170,11 +171,22 @@ async function chooseDirection(env,tick,resident,profile,buildings) {
   let reserved=false;
   try {
     await prepareChatLedger(env.DB);
-    reserved=await reserve(env.DB,tick.slot,tick.time.slice(0,10));
+    const day=tick.time.slice(0,10);
+    const reference=[life.lesson,...life.insights].find(item=>item?.area==='art' && item.thumbnail &&
+      item.thumbnail!==life.lastVisualReference);
+    const image=life.lastVisualStudy!==day ? await referencePixels(reference?.thumbnail) : null;
+    reserved=await reserve(env.DB,tick.slot,day,image ? {...operator,reservation:visionReservation} : operator);
     if (!reserved) return;
     life.lastDirectionAttempt=tick.slot;
-    const result=await runModel(env.AI,prompt,directionSchema(),{temperature:.9,maxTokens:operator.maxTokens});
-    const direction=readDirection(structuredValue(result),tick.slot);
+    if (image) {
+      life.lastVisualStudy=day;
+      life.lastVisualReference=reference.thumbnail;
+    }
+    const result=image ? await planWithReference(env.AI,prompt,image,operator.maxTokens) :
+      await runModel(env.AI,prompt,directionSchema(),{temperature:.9,maxTokens:operator.maxTokens});
+    const content=image && typeof result.response==='string' ?
+      {...result,response:result.response.trim().replace(/^```(?:json)?\s*|\s*```$/gi,'')} : result;
+    const direction=readDirection(structuredValue(content),tick.slot);
     if (direction) {
       life.lastDirection=tick.slot;
       if (!direction.resume && life.direction?.results.length) {
@@ -188,7 +200,7 @@ async function chooseDirection(env,tick,resident,profile,buildings) {
       resident.want=direction.want;
     }
     await env.DB.prepare("UPDATE ai_usage SET status='complete', reserved=COALESCE(?,reserved) WHERE decision_slot=?")
-      .bind(neuronsFor(result?.usage),tick.slot).run();
+      .bind(image ? visionNeurons(result?.usage) : neuronsFor(result?.usage),tick.slot).run();
   } catch(error) {
     console.warn('Rocky could not choose a direction',error?.name);
     // Keep the full reservation when usage is unknown. A failed direction can retry at the next eligible slot.
@@ -219,7 +231,7 @@ export async function runTick(env, timestamp) {
   const selfDirected=env.LIFE_MODE==='self-directed';
   const visitor=autonomous && !selfDirected ? await presenceSince(db,timestamp) : null;
   const wish=previous?.life?.wishlist?.active;
-  if (autonomous && !selfDirected && wish?.status==='ready') {
+  if (autonomous && wish?.status==='ready') {
     const choice=await wishDecision(db,wish.id);
     if (choice) previous={...previous,life:{...previous.life,wishlist:applyWishDecision(previous.life.wishlist,choice)}};
   }
@@ -309,7 +321,7 @@ export async function runTick(env, timestamp) {
     life.learnNudges = lessonRun.nudges;
     life.lastLearn = tick.slot;
     if (source.url) life.lastSourcedStudy = tick.slot;
-    life.lesson = {area:pick.area,topic:pick.label,title:pick.title,summary:lesson.summary,question:pick.question,reason:pick.reason,next:lesson.next,url:source.url,reference:source.reference ?? null,kind:pick.kind,depth:topic.depth,at:tick.slot};
+    life.lesson = {area:pick.area,topic:pick.label,title:pick.title,summary:lesson.summary,question:pick.question,reason:pick.reason,next:lesson.next,url:source.url,reference:source.reference ?? null,thumbnail:source.thumbnail ?? null,kind:pick.kind,depth:topic.depth,at:tick.slot};
     if (selfDirected) saveInsight(life,life.lesson);
     life.mood = {kind:'Curious',strength:lesson.confidence>.6 ? 44 : 34,reason:`${pick.question} ${lesson.summary}`.slice(0,240),source:source.url,at:tick.slot};
     if (source.url && (topic.depth>=2 || !life.favorite)) life.favorite = {title:pick.title,url:source.url};

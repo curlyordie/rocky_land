@@ -1105,6 +1105,12 @@ test('Rocky uses a lesson, revises his work, and can put it on display in the wa
   const gameSource='https://en.wikipedia.org/wiki/Positive_feedback';
   const life=lifeState(null,first-1);
   life.insightsRestored=true;
+  life.lesson={at:artLesson,title:'Pointillism',area:'art',url:artSource,
+    thumbnail:'https://upload.wikimedia.org/wikipedia/commons/reference.png'};
+  t.mock.method(globalThis,'fetch',async url=>{
+    assert.equal(url,life.lesson.thumbnail);
+    return new Response(Uint8Array.of(137,80,78,71,13,10,26,10),{headers:{'content-type':'image/png'}});
+  });
   life.insights=[
     {at:artLesson,title:'Pointillism',style:'pointillism',area:'art',summary:'Separate warm and cool dots blend from a distance.',url:artSource},
     {at:gameLesson,title:'Positive feedback',area:'science',summary:'An amplified result can become the next input.',url:gameSource}
@@ -1124,11 +1130,18 @@ test('Rocky uses a lesson, revises his work, and can put it on display in the wa
   let now=start, calls=0;
   t.mock.method(Date,'now',()=>now);
   const env={DB,LIFE_MODE:'self-directed',AI_MODE:'cloudflare',AI_ACCOUNT_POLICY:'dedicated-free-ledger-only',
-    AI:{run:async (_,request)=>{
+    AI:{run:async (model,request)=>{
       calls++;
-      const context=JSON.parse(request.messages[0].content);
-      assert.ok(context.practice.studied.some(([at])=>at===gameLesson));
-      assert.ok(context.practice.work.some(([,kind])=>kind==='art'));
+      const content=request.messages[0].content;
+      if (calls===1) {
+        assert.match(model,/vision-instruct$/);
+        assert.equal(content[1].image_url.url,'data:image/png;base64,iVBORw0KGgo=');
+      }
+      const context=JSON.parse(typeof content==='string' ? content : content[0].text.split('\n')[0]);
+      if (calls===1) {
+        assert.ok(context.practice.studied.some(([at])=>at===gameLesson));
+        assert.ok(context.practice.work.some(([,kind])=>kind==='art'));
+      }
       return {response:calls>1 ? {want:'Leave it a while.',why:'I want to see what I remember later.',steps:[]} : {
         want:'Make a game where choices can amplify themselves.',why:'I want to make feedback something a player can use.',
         steps:[{tool:'prototype',doing:'Testing an amplifying loop',subject:'Signal at the crossing',study:gameLesson,rule:'feedback'},

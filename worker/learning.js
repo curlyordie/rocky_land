@@ -110,10 +110,10 @@ export async function readSource(env, title, request = fetch, { query = null, av
     return request(url, options);
   };
   const page = async name => {
-    const data = await wikiJson(guarded, { prop: 'extracts|description|pageimages', piprop:'name', pilicense:'free', exintro: '1', explaintext: '1', exchars: '900', redirects: '1', titles: name });
+    const data = await wikiJson(guarded, { prop: 'extracts|description|pageimages', piprop:'name|thumbnail', pithumbsize:'256', pilicense:'free', exintro: '1', explaintext: '1', exchars: '900', redirects: '1', titles: name });
     const found = data?.query?.pages?.find(item => !item.missing && item.extract);
     return found ? { title: found.title, extract: found.extract, description: found.description ?? null,
-      reference: found.pageimage ? 'https://commons.wikimedia.org/wiki/File:'+encodeURIComponent(found.pageimage.replace(/ /g,'_')) : null } : null;
+      thumbnail:found.thumbnail?.source ?? null, reference: found.pageimage ? 'https://commons.wikimedia.org/wiki/File:'+encodeURIComponent(found.pageimage.replace(/ /g,'_')) : null } : null;
   };
   let found = null;
   if (query) {
