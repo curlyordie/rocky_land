@@ -43,7 +43,7 @@ function fakeWiki() {
     if (!url.startsWith('https://en.wikipedia.org/w/api.php')) return new Response('nope', { status: 404 });
     const titles = params.get('titles');
     if (titles && params.get('exintro')) return json({ query: { pages: [{ title: titles, description: 'a thing',
-      extract: `${titles} is a real thing people have studied for a long time. It works because of a handful of surprisingly simple rules. Later sentences go further.` }] } });
+      pageimage:'Example study.jpg', extract: `${titles} is a real thing people have studied for a long time. It works because of a handful of surprisingly simple rules. Later sentences go further.` }] } });
     const search = params.get('srsearch') ?? '';
     if (search.startsWith('morelike:')) {
       const base = search.slice(9);
@@ -369,5 +369,6 @@ test('an old notebook gets a new sourced lesson before the direction planner res
   assert.match(notebookDuringPlanning.url,/^https:\/\/en.wikipedia.org/);
   assert.equal(notebookDuringPlanning.ai,0);
   const notebook=await learningProfile(DB,now);
-  assert.ok(notebook.recent.some(lesson=>lesson.slot===slot && lesson.url));
+  assert.ok(notebook.recent.some(lesson=>lesson.slot===slot && lesson.url &&
+    lesson.reference==='https://commons.wikimedia.org/wiki/File:Example_study.jpg'));
 });

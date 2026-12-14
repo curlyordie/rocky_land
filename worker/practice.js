@@ -6,7 +6,7 @@ export const practiceText=(value,length)=>typeof value==='string' ? value.trim()
 
 export function saveInsight(life,lesson) {
   if (!lesson?.url || !lesson.summary) return;
-  const insight={at:lesson.at,title:lesson.title,area:lesson.area,summary:lesson.summary,url:lesson.url,
+  const insight={at:lesson.at,title:lesson.title,area:lesson.area,summary:lesson.summary,url:lesson.url,reference:lesson.reference,
     style:techniqueFromTitle(lesson.title) ?? techniqueFromTitle(lesson.topic)};
   life.insights=[insight,...(life.insights ?? []).filter(item=>item.title!==insight.title)].slice(0,12);
 }
@@ -43,7 +43,7 @@ export function publicPractice(items=[]) {
 
 export function practiceContext(life) {
   return {
-    studied:(life.insights ?? []).slice(0,3).map(item=>[item.at,practiceText(item.title,44),practiceText(item.summary,76)]),
+    studied:(life.insights ?? []).slice(0,3).map(item=>[item.at,practiceText(item.title,44),practiceText(item.summary,76),item.reference]),
     work:(life.practice ?? []).slice(0,3).map(item=>[item.at,item.kind,practiceText(item.title,42),
       practiceText(item.style ? artStyles[item.style]?.name : item.rule,24),practiceText(item.change,64)])
   };

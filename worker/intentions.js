@@ -16,6 +16,7 @@ function candidate(source, subject, reason, area, at, extra = {}) {
 }
 
 function direction(item, life) {
+  if (life.selfDirected && item.area==='music') return 'compose';
   if (item.source==='practice') return item.medium==='art' ? 'draw' : 'make';
   if (item.source === 'chat') return 'learn';
   if (item.source === 'workshop') return 'make';
@@ -27,6 +28,7 @@ function direction(item, life) {
 }
 
 const nextStep = {
+  compose:'Turn it into a musical phrase.',
   draw:'Try it in a Chalk Wall sketch.',
   make:'Make a small prototype at the workshop.',
   garden:'Try it in the Lakeside Garden.',
@@ -64,6 +66,7 @@ export function considerIntentions(state, profile, visitorTopic) {
   const ward = life.venueVisits?.find(visit => visit.topic);
   const hobby = profile?.hobbies?.find(item => item.status === 'active' && item.evidence?.[0]?.title);
   const build = life.fieldBuilds?.at(-1);
+  const otherHobbies=life.selfDirected ? (profile?.hobbies ?? []).filter(item=>item!==hobby && item.status==='active').slice(0,4) : [];
   const favorite = life.selfDirected && life.favorite;
   const sky = life.selfDirected && weatherAt(slot*WORLD_SLOT_MS).kind;
   const print = life.cafeChat?.exchanges?.find(exchange => exchange.print);
@@ -86,6 +89,8 @@ export function considerIntentions(state, profile, visitorTopic) {
     build && candidate('ward', 'The '+build.kind+' by '+(placeOf(build.location)?.name ?? 'the path'),
       'I changed this spot. I wanted to see how it feels on another visit.', 'places', build.at,
       {location:build.location, site:build.point, buildId:build.id}),
+    ...otherHobbies.filter(item=>item.evidence?.[0]?.title).map(item=>candidate('taste',item.evidence[0].title,
+      'I want to try something from my '+item.label+' habit.',item.interest,slot,{url:item.evidence[0].url})),
     hobby && candidate('taste', hobby.evidence[0].title, 'I keep coming back to '+hobby.label+' in my spare time.', hobby.interest, slot),
     favorite && candidate('taste', favorite.title, 'I kept this in my notebook. I want to see what else I can do with it.', favorite.area ?? 'art', slot, {url:favorite.url}),
     sky && candidate('ward', sky+' sky over Mercury Lake', 'I want to see what this light does to the water before it changes.', 'nature', slot, {location:'lake'}),
@@ -119,6 +124,7 @@ export function intentionOptions(state, repetitive) {
     const {subject, step, reason, area, site} = item;
     const location = placeOf(item.location) ? item.location : 'lookout';
     const [action, destination, activity] = {
+      compose:['compose','pub','Working out a phrase from '+subject],
       draw:['draw','wall','Sketching '+subject],
       make:['make','home','Prototyping '+subject],
       garden:['garden','garden',item.application?.title],
@@ -139,7 +145,7 @@ export function intentionOptions(state, repetitive) {
   });
 }
 
-export function finishIntention(state, plan, {drawing, workshop, lesson, dialogue}) {
+export function finishIntention(state, plan, {drawing, workshop, tune, lesson, dialogue}) {
   const item = plan.free?.intention;
   if (!item) return;
   const {life, slot, experience} = state;
@@ -147,6 +153,7 @@ export function finishIntention(state, plan, {drawing, workshop, lesson, dialogu
   const build = life.fieldBuilds.find(entry => entry.id === item.buildId);
   const sky = item.step === 'explore' || item.step === 'check' ? weatherAt(slot*WORLD_SLOT_MS).kind : null;
   const result = {
+    compose:tune && {text:'I turned '+item.subject+' into “'+tune.title+'”.',destination:'pub'},
     draw:drawing && {text:'I tried “'+drawing.topic+'” on the Chalk Wall. '+drawing.caption, destination:'wall'},
     make:workshop && {text:'I made “'+workshop.project.title+'” in the workshop.', link:'/media/workshop/'+slot+'.html'},
     garden:experience.gardenWork && {text:experience.gardenWork.title,destination:'garden'},
@@ -167,7 +174,7 @@ export function finishIntention(state, plan, {drawing, workshop, lesson, dialogu
     } else if (next.attempts >= 2) Object.assign(next, {status:'faded',closedAt:slot});
   } else {
     const follow = {
-      draw:'share', make:'share', garden:'check',
+      draw:'share', make:'share', compose:'share', garden:'check',
       explore:item.buildId == null ? 'draw' : null,
       learn:item.source !== 'chat' && lesson?.confidence > .35 ? (arts.includes(item.area) ? 'draw' : 'make') : null
     }[item.step];

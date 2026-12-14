@@ -132,9 +132,10 @@ export function developDrawing(state,free) {
   const change=newMarks ? 'I chose the shapes and colours together for this piece.' :
     (earlierMarks ? '' : plate.method+' ')+framing[composition];
   const parent=prior?.at;
-  const record={kind:'art',title:topic,subject:prior?.subject ?? title,style,source,composition,scene,revision,seed,parent,change,
+  const styleName=(newMarks && step.styleName) || (earlierMarks && prior.styleName) || null;
+  const record={kind:'art',title:topic,subject:prior?.subject ?? title,style,source,composition,scene,revision,seed,parent,change,styleName,
     commands:newMarks ? step.marks : earlierMarks ? prior.commands : undefined};
   return {record,drawing:{topic,interest:free.interest,strokes,
-    motif:'painting-'+style+'-'+revision+(parent ? '~'+parent : ''),
-    caption:change,why:newMarks || earlierMarks ? free.thought : plate.detail,url:source?.url ?? null}};
+    motif:styleName ? 'painting-open-'+revision+(parent ? '~'+parent : '')+':'+styleName : 'painting-'+style+'-'+revision+(parent ? '~'+parent : ''),
+    caption:change,why:newMarks || earlierMarks ? free.thought : plate.detail,url:source?.reference ?? source?.url ?? null}};
 }

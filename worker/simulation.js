@@ -309,7 +309,7 @@ export async function runTick(env, timestamp) {
     life.learnNudges = lessonRun.nudges;
     life.lastLearn = tick.slot;
     if (source.url) life.lastSourcedStudy = tick.slot;
-    life.lesson = {area:pick.area,topic:pick.label,title:pick.title,summary:lesson.summary,question:pick.question,reason:pick.reason,next:lesson.next,url:source.url,kind:pick.kind,depth:topic.depth,at:tick.slot};
+    life.lesson = {area:pick.area,topic:pick.label,title:pick.title,summary:lesson.summary,question:pick.question,reason:pick.reason,next:lesson.next,url:source.url,reference:source.reference ?? null,kind:pick.kind,depth:topic.depth,at:tick.slot};
     if (selfDirected) saveInsight(life,life.lesson);
     life.mood = {kind:'Curious',strength:lesson.confidence>.6 ? 44 : 34,reason:`${pick.question} ${lesson.summary}`.slice(0,240),source:source.url,at:tick.slot};
     if (source.url && (topic.depth>=2 || !life.favorite)) life.favorite = {title:pick.title,url:source.url};
@@ -377,7 +377,7 @@ export async function runTick(env, timestamp) {
   let tune = null;
   if (autonomous ? plan.action==='compose' : ['study','draw'].includes(plan.action)) {
     const phrasing=Object.values(resident.life?.artefacts ?? {}).find(item=>item.skill==='phrasing' && item.understoodAt && !item.applied);
-    tune = await planTune(db,{slot:tick.slot,now:tick.slot*SLOT_MS,profile,deliberate:autonomous,phrasing}).catch(error=>{ console.warn('Tune skipped',error?.message); return null; });
+    tune = await planTune(db,{slot:tick.slot,now:tick.slot*SLOT_MS,profile,deliberate:autonomous,phrasing,subject:plan.free?.intention?.subject}).catch(error=>{ console.warn('Tune skipped',error?.message); return null; });
     if(autonomous && !tune) resident.view='I knocked a few ideas together on the bench. I’m still finding the one worth keeping.';
     if (tune) resident.experience = { ...resident.experience, composing:{ title:tune.title, interest:tune.interest, mood:tune.mood, why:tune.why,artefact:phrasing?.id } };
   }
@@ -421,7 +421,7 @@ export async function runTick(env, timestamp) {
     recordDirection(resident,plan,{drawing,workshop,tune,lesson:lessonRun?.lesson,
       dialogue:dialogue ?? {lines:resident.life.exchange?.at===tick.slot ? resident.life.exchange.lines : []},diary});
   }
-  if (intention) finishIntention(resident,plan,{drawing,workshop,lesson:lessonRun?.lesson,dialogue});
+  if (intention) finishIntention(resident,plan,{drawing,workshop,tune,lesson:lessonRun?.lesson,dialogue});
   if(workshop && (!intention || resident.life.idea?.title===intention.subject)) resident.life.idea=null;
   if(autonomous && resident.life.thought) resident.view=resident.life.thought.text;
   let kind = plan.action==='study' ? 'learn' : plan.action==='row' ? 'row' : 'life';

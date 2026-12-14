@@ -59,6 +59,7 @@ function Lesson({ item, now = false }) {
     </details>}
     <footer>
       {item.parent && <span><GitBranch size={11}/> from {item.parent}</span>}
+      {item.reference && <a href={item.reference} target="_blank" rel="noopener noreferrer">Visual reference <ArrowUpRight size={11}/></a>}
       {item.url && !(item.sources?.length > 1) && <a href={item.url} target="_blank" rel="noopener noreferrer">{item.source?.split(' · ')[0] ?? 'Source'} <ArrowUpRight size={11}/></a>}
     </footer>
   </article>;

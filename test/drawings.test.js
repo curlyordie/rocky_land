@@ -235,9 +235,10 @@ test('Rocky’s authored layout and palette survive a new painting and its revis
   const state={slot:180004,life:lifeState(null,180004)};
   const marks='f 234 0,0 100,0 100,64 0,64;f f81 15,40 60,28 60,51 15,53;f bdc 35,29 43,14 55,23;'+
     'e f81 73,15 5,5;l bdc 1 12,59 55,53;l 234 2 18,42 59,30;l bdc 1 20,47 40,44';
-  const first=developDrawing(state,{directed:{subject:'Late light',marks},interest:'art',thought:'An experiment with warm light.'});
+  const first=developDrawing(state,{directed:{subject:'Late light',styleName:'Glass dusk',marks},interest:'art',thought:'An experiment with warm light.'});
   assert.deepEqual([...new Set(first.drawing.strokes.map(stroke=>stroke.hex))],['#223344','#ff8811','#bbddcc']);
   assert.equal(first.drawing.strokes.length,7);
+  assert.equal(first.drawing.motif,'painting-open-1:Glass dusk');
   state.life.practice=[{...first.record,at:state.slot}];
   state.slot++;
   const revision=developDrawing(state,{directed:{subject:'Late light',previous:state.slot-1,composition:'off-center'},

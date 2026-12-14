@@ -110,9 +110,10 @@ export async function readSource(env, title, request = fetch, { query = null, av
     return request(url, options);
   };
   const page = async name => {
-    const data = await wikiJson(guarded, { prop: 'extracts|description', exintro: '1', explaintext: '1', exchars: '900', redirects: '1', titles: name });
+    const data = await wikiJson(guarded, { prop: 'extracts|description|pageimages', piprop:'name', pilicense:'free', exintro: '1', explaintext: '1', exchars: '900', redirects: '1', titles: name });
     const found = data?.query?.pages?.find(item => !item.missing && item.extract);
-    return found ? { title: found.title, extract: found.extract, description: found.description ?? null } : null;
+    return found ? { title: found.title, extract: found.extract, description: found.description ?? null,
+      reference: found.pageimage ? 'https://commons.wikimedia.org/wiki/File:'+encodeURIComponent(found.pageimage.replace(/ /g,'_')) : null } : null;
   };
   let found = null;
   if (query) {
@@ -419,7 +420,7 @@ async function lessonsFromSavedVisits(db) {
       const lesson = JSON.parse(row.lesson);
       return { id: 'visit-' + row.slot, slot: row.slot, at: stamp(row.slot), topic: lesson.topic,
         area:lesson.area, reason:lesson.reason, kind: lesson.kind, kindLabel: kindNames[lesson.kind] ?? 'Lesson', question: lesson.question,
-        summary: lesson.summary, url: lesson.url, source: lesson.title, place: landmarks[cityLocation(row.location)]?.name };
+        summary: lesson.summary, url: lesson.url, reference:lesson.reference, source: lesson.title, place: landmarks[cityLocation(row.location)]?.name };
     });
   } catch (error) {
     if (!/no such table: (?:main\.)?resident_memory/i.test(error?.message ?? '')) throw error;
@@ -441,6 +442,8 @@ export async function learningProfile(db, now = Date.now()) {
   const recent = [...notebook.recent, ...recovered, ...research.filter(item => !supplemented.has(item.slot))]
     .sort((a, b) => b.slot - a.slot || Number(a.kind === 'skim') - Number(b.kind === 'skim')).slice(0, RECENT_LIMIT)
     .map(item=>({...item,areaLabel:interestLabels[item.area] ?? null}));
+  const references=new Map(visits.filter(visit=>visit.reference).map(visit=>[visit.slot,visit.reference]));
+  for (const item of recent) if (item.kind!=='skim' && references.has(item.slot)) item.reference=references.get(item.slot);
   const age = now - latest?.slot * SLOT_MS;
   const active = latest?.kind === 'learn' && age >= 0 && age < STUDY_END * 1000;
   return { ...notebook, updatedAt: new Date(now).toISOString(), recent,
