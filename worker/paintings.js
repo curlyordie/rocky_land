@@ -1,6 +1,7 @@
 import { compositions, practiceSource } from './practice.js';
 import { artStyles, techniqueFromTitle } from '../src/art-studies.js';
-import { applyArtStudy, composeDrawing, SHEET, validStrokes } from '../src/drawings.js';
+import { SHEET, shortTopic, validStrokes } from '../src/drawings.js';
+import { composeStudy, studySubject } from '../src/study-composition.js';
 
 const clean=(value,length)=>typeof value==='string' ? value.replace(/[\x00-\x1f\x7f]/g,' ').trim().slice(0,length) : '';
 
@@ -88,6 +89,25 @@ const framing = {
   'off-center':'I moved the subject away from the middle to see what would pull the eye across.'
 };
 
+function authoredStudy(commands) {
+  const marks=commands?.split(';').filter(command=>command.trim()).map(parseMark);
+  if (!marks || marks.length<6 || marks.some(mark=>!mark) || !validStrokes(marks) ||
+      new Set(marks.map(mark=>mark.hex)).size<3) return null;
+  const fills=marks.filter(mark=>mark.f).length;
+  const distinctPoints=new Set(marks.flatMap(mark=>mark.p.map(point=>point.join(',')))).size;
+  return (fills>=2 || distinctPoints>=28) ? marks : null;
+}
+
+function moveComposition(strokes,composition) {
+  const [factor,offset]=({close:[1.14,0],open:[.83,0],'off-center':[.88,11]})[composition];
+  const clip=(value,max)=>Math.max(0,Math.min(max,value));
+  return strokes.map(mark=>{
+    const xs=mark.p.map(([x])=>x),ys=mark.p.map(([,y])=>y);
+    if (mark.f && Math.max(...xs)-Math.min(...xs)>=95 && Math.max(...ys)-Math.min(...ys)>=59) return mark;
+    return {...mark,p:mark.p.map(([x,y])=>[clip(50+(x-50)*factor+offset,100),clip(32+(y-32)*factor,64)])};
+  });
+}
+
 export function developDrawing(state,free) {
   const step=free.directed ?? {};
   const title=step.subject || free.intention?.subject || step.doing;
@@ -103,15 +123,18 @@ export function developDrawing(state,free) {
   const composition=step.composition && step.composition!==prior?.composition ? step.composition :
     compositions[(compositions.indexOf(prior?.composition)+1)%compositions.length];
   const seed=prior?.seed ?? state.slot;
-  const raw=step.marks?.split(';').filter(command=>command.trim()).map(parseMark);
-  const base=composeDrawing({topic:prior?.subject ?? title,interest:free.interest,seed});
-  const authored=raw?.length && raw.every(Boolean) && validStrokes(raw);
-  const strokeSource=authored ? {...base,strokes:raw} : base;
-  const painting=applyArtStudy(strokeSource,style,Math.min(revision,3),seed,composition);
-  const change=(source ? 'I tried what I learned from '+source.title+'. ' : '')+framing[composition];
+  const scene=studySubject(prior?.subject ?? title,step.scene,prior?.scene);
+  const newMarks=authoredStudy(step.marks);
+  const earlierMarks=newMarks ? null : authoredStudy(prior?.commands);
+  const plate=composeStudy({title:prior?.subject ?? title,scene,style,composition,seed});
+  const strokes=newMarks ?? (earlierMarks ? moveComposition(earlierMarks,composition) : plate.strokes);
+  const topic=shortTopic(title);
+  const change=newMarks ? 'I chose the shapes and colours together for this piece.' :
+    (earlierMarks ? '' : plate.method+' ')+framing[composition];
   const parent=prior?.at;
-  const record={kind:'art',title:painting.topic,subject:prior?.subject ?? title,style,source,composition,revision,seed,parent,change};
-  return {record,drawing:{...painting,
+  const record={kind:'art',title:topic,subject:prior?.subject ?? title,style,source,composition,scene,revision,seed,parent,change,
+    commands:newMarks ? step.marks : earlierMarks ? prior.commands : undefined};
+  return {record,drawing:{topic,interest:free.interest,strokes,
     motif:'painting-'+style+'-'+revision+(parent ? '~'+parent : ''),
-    caption:change,why:artStyles[style].exercise,url:source?.url ?? null}};
+    caption:change,why:newMarks || earlierMarks ? free.thought : plate.detail,url:source?.url ?? null}};
 }

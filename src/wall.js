@@ -10,6 +10,17 @@ export function drawingProgress(slot, now = Date.now()) {
   return Math.min(1, Math.max(0, (now - slot * SLOT_LENGTH_MS - DRAW_START_MS) / DRAW_MS));
 }
 
+export function wallGallery(drawings) {
+  const featured=drawings[0];
+  const seen=new Set(featured ? [featured.topic?.toLowerCase()] : []);
+  return drawings.slice(1).filter(drawing=>{
+    const subject=drawing.topic?.toLowerCase();
+    if (seen.has(subject)) return false;
+    seen.add(subject);
+    return true;
+  }).slice(0,4);
+}
+
 const length = ([a, b], [c, d]) => Math.hypot(c - a, d - b);
 export function strokeLength(stroke) {
   let total = 0;

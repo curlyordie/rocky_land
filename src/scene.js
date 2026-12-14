@@ -12,7 +12,7 @@ import { look, tierFor } from './look.js';
 import { createAtmosphere } from './atmosphere.js';
 import { createDog } from './dog.js';
 import { builtPlaces, cityLocation, cottagePlaces, district, homeInterior, kennel, landmarks, placeOf, wallLayout } from './world-config.js';
-import { DRAW_MS, DRAW_START_MS, drawingProgress, paintBoard, paintGallery, paintKennelWindow, paintPoster, revealStrokes } from './wall.js';
+import { DRAW_MS, DRAW_START_MS, drawingProgress, paintBoard, paintGallery, paintKennelWindow, paintPoster, revealStrokes, wallGallery } from './wall.js';
 import { cityLayout, footprint, pathBetween, setCityLayout, walkable } from './navigation.js';
 import { downtown as _downtown, lake as lakeShape, lakeInlet, setLakeInlet, lookout as lookoutSpot, mapBounds, pier, roads, surfaceAt, waterDistance, waterLevel, waterways, bridges as bridgeList, pond } from './world-map.js';
 const pierEnd=[pier.center[0]+pier.dir[0]*pier.length/2,pier.center[1]+pier.dir[1]*pier.length/2];
@@ -556,7 +556,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     const close=!activeRoom && distance([vx,vz],landmarks.wall.center)<26;
     if(!wallDirty && !(live && progress<1 && close && elapsed-wallPainted>.14)) return;
     wallPainted=elapsed;
-    if(wallDirty) paintGallery(wall.gallery.canvas,drawings.slice(1,5));
+    if(wallDirty) paintGallery(wall.gallery.canvas,wallGallery(drawings));
     paintBoard(wall.board.canvas,current,progress,{time:elapsed});
     wallLive.tip=current && progress<1 ? revealStrokes(current.strokes,progress).tip : null;
     wall.board.texture.needsUpdate=true;
