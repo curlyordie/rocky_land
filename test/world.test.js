@@ -1,3 +1,4 @@
+import { MEDIA_CRON } from '../worker/media.js';
 import { readDirection } from '../worker/self-direction.js';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -17,7 +18,7 @@ import { isNight, landmarks as places, sleepNightId } from '../src/world-config.
 import { pickPosters } from '../src/posters.js';
 
 const runTick=(env,time)=>advanceWorld({LIFE_MODE:'legacy',...env},time);
-const names = ['RICKY', 'TICKS', 'BUDGET', 'FAIL', 'MISSING', 'ROUTES', 'SUCCESS', 'AUTONOMY', 'INTENTIONS', 'DIRECTION', 'DIRECTION_FAILURE', 'CHAT', 'BOOT', 'WEB', 'WEB2', 'WEB3', 'RANDOM', 'LEARN', 'INTEREST', 'BUDGETAPI', 'SLEEP'];
+const names = ['RICKY', 'TICKS', 'BUDGET', 'FAIL', 'MISSING', 'ROUTES', 'SUCCESS', 'AUTONOMY', 'INTENTIONS', 'DIRECTION', 'DIRECTION_FAILURE', 'CLOCK_RECOVERY', 'CHAT', 'BOOT', 'WEB', 'WEB2', 'WEB3', 'RANDOM', 'LEARN', 'INTEREST', 'BUDGETAPI', 'SLEEP'];
 const runtime = new Miniflare({
   cf: false,
   enableDevRegistry: false,
@@ -993,6 +994,8 @@ test('Rocky follows an authored direction at night, edits occupied ground, and k
   const env={DB,LIFE_MODE:'self-directed',AI_MODE:'cloudflare',AI_ACCOUNT_POLICY:'dedicated-free-ledger-only',
     AI:{run:async (_, request)=>{
       calls++;
+      assert.equal(await DB.prepare('SELECT MAX(slot) AS slot FROM activity').first('slot'),firstSlot,
+        'the visit is visible while Rocky is still waiting on the model');
       assert.ok(request.max_tokens<=operator.maxTokens);
       assert.ok(JSON.parse(request.messages[0].content).tools.place.includes('assembly'));
       return {response:{want,why,steps},usage:{prompt_tokens:220,completion_tokens:120}};
@@ -1071,4 +1074,21 @@ test('Rocky keeps working from memory while his direction provider fails', async
   assert.ok(calls>3 && calls<=operator.dailyDecisions);
   const usage=await DB.prepare("SELECT COUNT(*) AS n FROM ai_usage WHERE reserved=? AND status='complete'").bind(operator.reservation).first('n');
   assert.equal(usage,calls,'each failed or malformed response uses its full reservation');
+});
+
+test('the second cron advances a missed world tick once', async () => {
+  const DB=databases.CLOCK_RECOVERY;
+  const env={DB,LIFE_MODE:'self-directed',AI_MODE:'off'};
+  const time=Date.parse('2026-12-08T14:04:00Z');
+  async function scheduled(cron, scheduledTime) {
+    const promises=[];
+    worker.scheduled({cron,scheduledTime,noRetry(){}},env,{waitUntil:promise=>promises.push(promise)});
+    await Promise.all(promises);
+  }
+  await scheduled(MEDIA_CRON,time);
+  const slot=Math.floor(time/SLOT_MS);
+  assert.equal(await DB.prepare('SELECT MAX(slot) AS slot FROM activity').first('slot'),slot);
+  await scheduled(MEDIA_CRON,time);
+  await scheduled('*/10 * * * *',slot*SLOT_MS);
+  assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM activity').first('n'),1);
 });

@@ -1,7 +1,7 @@
 import { rockyOverview } from './rocky-overview.js';
 import { venueResources } from './venue-resources.js';
 import { VenueView } from './venue-view.jsx';
-import { dogAgenda, STUDY_END, thoughtAt, worldSeconds } from './life-world.js';
+import { dogAgenda, STUDY_END, thoughtAt, WORLD_SLOT_MS, worldSeconds } from './life-world.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, ArrowDown, ArrowLeft, ArrowUpRight, Building2, Hammer, ArrowRight, ArrowUp, Bone, ChevronRight, Cookie, HandHeart, Coffee, Compass, Crosshair,
@@ -377,7 +377,8 @@ export function CityView({ snapshot, status, initialPage=null }) {
     : bedtime==='waking' || bedtime==='collecting' ? 'Rocky is collecting Ricky.'
     : walking && location==='home' && asleep ? 'Heading home to bed.'
     : null;
-  const activity=sleepLine || (walking ? `Walking to ${place?.name ?? 'somewhere new'}.`
+  const staleWorld=world && age>=3*WORLD_SLOT_MS/1000;
+  const activity=staleWorld ? 'The ward has missed several updates. Showing Rocky’s last recorded visit.' : sleepLine || (walking ? `Walking to ${place?.name ?? 'somewhere new'}.`
     : !visit ? (status==='connected' ? 'Waiting for the next world update.' : 'Connecting to the neighborhood…')
     : world?.kind==='learn' && !reading ? `Taking a break near ${place?.name ?? 'the café'}.`
     : residentState?.experience?.action==='row' && age>=270 ? 'Back on dry land.'

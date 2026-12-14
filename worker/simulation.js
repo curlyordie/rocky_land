@@ -389,7 +389,6 @@ export async function runTick(env, timestamp) {
     resident.location=plan.location;
     recordDirection(resident,plan,{drawing,workshop,tune,lesson:lessonRun?.lesson,
       dialogue:dialogue ?? {lines:resident.life.exchange?.at===tick.slot ? resident.life.exchange.lines : []},diary});
-    await chooseDirection(env,tick,resident,profile,plan.built);
   }
   if (intention) finishIntention(resident,plan,{drawing,workshop,lesson:lessonRun?.lesson,dialogue});
   if(workshop && (!intention || resident.life.idea?.title===intention.subject)) resident.life.idea=null;
@@ -453,6 +452,15 @@ export async function runTick(env, timestamp) {
   add('INSERT INTO resident_memory VALUES (?, ?)',JSON.stringify(resident));
   add('INSERT INTO activity VALUES (?, ?, ?)',kind,sentence);
   await db.batch(changes);
+  // A slow or failed decision must never prevent an already-completed visit from showing up.
+  if (selfDirected) {
+    const lastAttempt=resident.life.lastDirectionAttempt;
+    await chooseDirection(env,tick,resident,profile,plan.built);
+    if (resident.life.lastDirectionAttempt!==lastAttempt) {
+      await db.prepare('UPDATE resident_memory SET state=? WHERE slot=? AND NOT EXISTS (SELECT 1 FROM ticks WHERE slot>?)')
+        .bind(JSON.stringify(resident),tick.slot,tick.slot).run();
+    }
+  }
   // The lesson is its own batch too: if his notebook can't be written, he still had the visit.
   let lessonSaved = false;
   if (lessonRun?.statements.length) {

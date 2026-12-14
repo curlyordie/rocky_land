@@ -4,7 +4,7 @@ import { usesAutonomy } from './life.js';
 import { noticeVisitor } from './presence.js';
 import { projectHtml, publicProject, workshopRows } from './workshop.js';
 import { formats } from './artifacts.js';
-import { runTick } from './simulation.js';
+import { routine, runTick } from './simulation.js';
 import { answerChat, chatStatus, budgetStatus } from './chat.js';
 import { cachedProfile, interestProfile } from './interests.js';
 import { considering, loadBuildings, publicCity } from './city.js';
@@ -17,6 +17,13 @@ import { visitorKey } from './chat.js';
 import { recentRickyChats } from './ricky-chat.js';
 import { MEDIA_CRON, mediaRoutes, mediaUpkeep } from './media.js';
 import { learningProfile } from './learning.js';
+
+async function recoverMissedTick(env, timestamp) {
+  if (env.LIFE_MODE!=='self-directed') return;
+  const {slot}=routine(timestamp);
+  const claimed=await env.DB.prepare('SELECT slot FROM ticks WHERE slot>=? LIMIT 1').bind(slot).first();
+  if (!claimed) await runTick(env,timestamp);
+}
 
 const safety = {
   'X-Content-Type-Options': 'nosniff',
@@ -214,7 +221,12 @@ export default {
   },
   scheduled(event, env, ctx) {
     event.noRetry();
-    // The second cron files Rocky's drawings as PNGs on its own CPU budget; the first runs his world.
-    ctx.waitUntil(event.cron === MEDIA_CRON ? mediaUpkeep(env) : runTick(env, event.scheduledTime));
+    if (event.cron !== MEDIA_CRON) {
+      ctx.waitUntil(runTick(env,event.scheduledTime));
+      return;
+    }
+    ctx.waitUntil(recoverMissedTick(env,event.scheduledTime).catch(error=>{
+      console.error('Missed world tick recovery failed',error?.name);
+    }).then(()=>mediaUpkeep(env)));
   }
 };
