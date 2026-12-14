@@ -20,6 +20,19 @@ function firstWish(life,list,slot,roll) {
   return {kind:'banner',target,title:ideas.banner[0],reason,color:landmarks[target].color,origin:'wishbook-first'};
 }
 
+export function approvedWishWork(life, crafts = []) {
+  const active = life.wishlist?.active;
+  if (active?.status === 'building') {
+    return crafts.find(([plan]) => plan.craft.wishId === active.id)?.[0] ?? null;
+  }
+  if (active?.status !== 'accepted') return null;
+  // A saved approval can adopt an inlet already started by an older version of the ward.
+  const lake = active.craft.kind === 'ship' ? life.ward?.lake : null;
+  const craft = {...active.craft, ...(lake ? {stage:lake.stage} : {}), wishId:active.id};
+  return {action:'craftWard',location:craft.target,interest:'places',
+    activity:'Starting '+active.title.toLowerCase(),thought:active.change,wish:{kind:'build'},craft};
+}
+
 export function wishOptions(life, slot, roll, crafts) {
   const list=life.wishlist;
   const active=list?.active;
@@ -28,6 +41,8 @@ export function wishOptions(life, slot, roll, crafts) {
     options.push([{action,location,interest:'places',activity,thought,wish,...extra},weight]);
   };
   if (!list) return options;
+  const approved = approvedWishWork(life);
+  if (active?.status === 'accepted' && approved) options.push([approved,5.2]);
   const streetArt=[active,...list.sketches].filter(item=>item?.craft.kind==='graffiti');
   for (const item of streetArt) {
     if (fulfilled(life,item.craft) || slot-(life.ward?.last ?? -Infinity)<9) continue;
@@ -58,10 +73,6 @@ export function wishOptions(life, slot, roll, crafts) {
   }
   if (active?.status==='ready' && slot-active.touched>=72) add('wishDesk','home','Putting an old proposal aside',
     'I’ve sat with it long enough. I can pick it back up if it still matters.',{kind:'park'},1);
-  if (active?.status==='accepted' && !fulfilled(life,active.craft)) {
-    const craft={...active.craft,wishId:active.id};
-    add('craftWard',craft.target,'Starting '+active.title.toLowerCase(),active.change,{kind:'build'},5.2,{craft});
-  }
   return options;
 }
 
@@ -123,7 +134,7 @@ export function updateWish(life, plan, slot, lesson, roll, cafeExchange) {
     list.lastNote=slot;
     return change;
   } else if (step.kind==='build' && active?.status==='accepted') {
-    if (active.craft.kind==='ship') list.active={...active,status:'building',touched:slot};
+    if (active.craft.kind==='ship' && life.ward?.lake?.stage!==3) list.active={...active,status:'building',touched:slot};
     else {
       list.archive=[{...active,status:'added',touched:slot},...list.archive].slice(0,8);
       list.active=null;
@@ -145,6 +156,14 @@ export function applyWishDecision(list,choice) {
   if (list?.active?.status!=='ready' || !choice) return list;
   const item={...list.active,status:choice==='approve' ? 'accepted' : 'declined'};
   return choice==='approve' ? {...list,active:item} : {...list,active:null,archive:[item,...list.archive].slice(0,8)};
+}
+
+export async function withSavedWishDecision(db, resident) {
+  const wish = resident?.life?.wishlist?.active;
+  if (wish?.status !== 'ready') return resident;
+  const choice = await wishDecision(db, wish.id);
+  if (!choice) return resident;
+  return {...resident, life:{...resident.life, wishlist:applyWishDecision(resident.life.wishlist, choice)}};
 }
 
 export async function saveWishDecision(db,id,choice) {

@@ -1,4 +1,4 @@
-import { wishOptions } from './wishlist.js';
+import { approvedWishWork, wishOptions } from './wishlist.js';
 import { wardCraftOptions } from './ward-craft.js';
 import { roll } from './life.js';
 import { fieldVisit } from './fieldwork.js';
@@ -160,12 +160,12 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
           .filter(([item])=>item.wish.kind!=='inspect' && (item.wish.kind!=='sketch' || !!item.wish.craft.url))
           .sort((a,b)=>b[1]-a[1])[0]?.[0] : life.lesson?.url && crafts.some(([item])=>item.craft.kind==='ship' && item.craft.url) ?
           {action:'wishDesk',location:'home',interest:'places',activity:'Opening the Wishbook',thought:'I want to try something from my reading.'} : null);
-      const ship=life.wishlist?.active?.status==='building' ? crafts.find(([item])=>item.craft.wishId===life.wishlist.active.id)?.[0] : null;
+      const approved=approvedWishWork(life,crafts);
       const field=authored.directed || takingABreak ? null : fieldVisit(state,base,built,{start:true,urgent:true});
-      free=authored.directed || takingABreak ? authored : ship ?? wish ?? field ??
+      free=approved ?? (authored.directed || takingABreak ? authored : wish ?? field ??
         (canRead ? {action:'study',location:'relay',interest:'oddities',activity:'Picking up my reading',
           thought:'I want to see where the questions I’ve been keeping lead.',learn:true} : remembered) ??
-        fieldVisit(state,base,built,{start:true}) ?? authored;
+        fieldVisit(state,base,built,{start:true}) ?? authored);
     } else free=chooseFreeLife(state,profile,built);
     action=free?.action ?? 'study';
   }

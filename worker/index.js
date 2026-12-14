@@ -1,5 +1,5 @@
 import { readTalk, talkSession } from './talk-memory.js';
-import { saveWishDecision } from './wishlist.js';
+import { saveWishDecision, withSavedWishDecision } from './wishlist.js';
 import { usesAutonomy } from './life.js';
 import { noticeVisitor } from './presence.js';
 import { projectHtml, publicProject, workshopRows } from './workshop.js';
@@ -49,7 +49,7 @@ async function snapshot(db, mode, autonomous) {
     return null;
   });
   const [memory, sessions, feeds, buildings, profile, rickyChats, latestTune] = await Promise.all([current ? residentMemory(db,current.slot+1) : null,recentSessions(db,research.results.map(note=>note.slot)),pendingFeeds(db),loadBuildings(db),cachedProfile(db),recentRickyChats(db),latestTuneQuery]);
-  const resident = publicResident(memory,current);
+  const resident = publicResident(await withSavedWishDecision(db,memory),current);
   if (resident) Object.assign(resident, liveRicky(memory, feeds), { latestTune });
   const posters = pickPosters(profile, memory?.slot ?? 0);
   return { world:current, resident, activity: activity.results, diary: diary.results,

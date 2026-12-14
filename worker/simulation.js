@@ -4,7 +4,7 @@ import { rememberPractice, restoreInsights, saveInsight } from './practice.js';
 import { directionPrompt, directionSchema, readDirection, recordDirection } from './self-direction.js';
 import { finishIntention, intentionDialogue, intentionDrawing } from './intentions.js';
 import { talkTopics } from './talk-memory.js';
-import { applyWishDecision, wishDecision } from './wishlist.js';
+import { withSavedWishDecision } from './wishlist.js';
 import { cafeConversation } from './cafe-chat.js';
 import { lifeImpulses, liveVisit, usesAutonomy } from './life.js';
 import { makeProject, formats as workshopFormats } from './workshop.js';
@@ -230,11 +230,7 @@ export async function runTick(env, timestamp) {
   const autonomous=usesAutonomy(env);
   const selfDirected=env.LIFE_MODE==='self-directed';
   const visitor=autonomous && !selfDirected ? await presenceSince(db,timestamp) : null;
-  const wish=previous?.life?.wishlist?.active;
-  if (autonomous && wish?.status==='ready') {
-    const choice=await wishDecision(db,wish.id);
-    if (choice) previous={...previous,life:{...previous.life,wishlist:applyWishDecision(previous.life.wishlist,choice)}};
-  }
+  if (autonomous) previous=await withSavedWishDecision(db,previous);
   // His own buildings: he studies in the ones that match what he is reading about.
   const buildings = await loadBuildings(db,{create:true});
   const visitorTopic = autonomous && !selfDirected && tick.slot%12===0 ? (await talkTopics(db,tick.slot))[0] : null;

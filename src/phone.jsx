@@ -196,8 +196,8 @@ function WishReview({ wish }) {
     {notice && <p role="status">{notice}</p>}
   </section>;
 }
-const wishStatuses={exploring:'Thinking it through',ready:'Ready for your decision',accepted:'Approved',building:'Building',added:'Added to the ward',declined:'Declined',parked:'Set aside'};
-function WishlistPage({ list }) {
+const wishStatuses={exploring:'Thinking it through',ready:'Ready for your decision',accepted:'Approved · waiting to start',building:'Building',added:'Added to the ward',declined:'Declined',parked:'Set aside'};
+function WishlistPage({ list, lake }) {
   if (!list) return <p className="phone-empty">Rocky hasn’t found the Wishbook at home yet.</p>;
   const wish=list.active?.craft.kind==='graffiti' ? null : list.active;
   const sketches=list.sketches.filter(item=>item.craft.kind!=='graffiti');
@@ -216,6 +216,8 @@ function WishlistPage({ list }) {
       {wish.evidence && <p>{wish.evidence.text}{wish.evidence.place && <> · {wish.evidence.place}</>}</p>}
       {wish.evidence?.url && <a href={wish.evidence.url} target="_blank" rel="noopener noreferrer">What he read <ArrowUpRight size={12}/></a>}
       {wish.change && wish.evidence?.text!==wish.change && <p>{wish.change}</p>}
+      {wish.status==='accepted' && <p>Rocky will pick this up on his next available visit.</p>}
+      {wish.status==='building' && <p>{lake?.wishId===wish.id ? lake.result : 'Rocky is working through the build in stages.'}</p>}
       {wish.status==='ready' && <WishReview key={wish.id} wish={wish}/>}
     </section> : <p className="phone-empty">Rocky has room on his desk for his next idea.</p>}
     {sketches.length>0 && <section className="thought-card soft">
@@ -500,7 +502,7 @@ export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rick
       case 'learning': return <LearningView artefacts={state?.life?.artefacts} life={state?.life} onDetails={setPage}/>;
       case 'interests': return <InterestsView section="interests" habits={state?.life?.habits}/>;
       case 'hobbies': return <InterestsView section="hobbies" habits={state?.life?.habits}/>;
-      case 'wishlist': return <WishlistPage list={state?.life?.wishlist}/>;
+      case 'wishlist': return <WishlistPage list={state?.life?.wishlist} lake={state?.life?.ward?.lake}/>;
       case 'after-hours': return <CafeChatsPage room={state?.life?.cafeChat}/>;
       case 'ricky': return <RickyPage chats={snapshot?.rickyChats} fallback={state?.life?.exchange} dog={state?.life?.dog} status={rickyNow} threads={state?.life?.companionThreads}/>;
       case 'in-progress': return <InProgressPage report={progress} onVisit={onVisit} state={state} recent={recent} recap={recap}

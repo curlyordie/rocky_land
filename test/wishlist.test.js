@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFile } from 'node:fs/promises';
 import { Miniflare } from 'miniflare';
 import worker from '../worker/index.js';
 import { applyWishDecision, updateWish, wishOptions, wishDecision } from '../worker/wishlist.js';
@@ -56,6 +57,37 @@ test('only the owner can decide a ready proposal and retries cannot reverse it',
     assert.equal((await decide('fixture-key','approve')).status,200);
     assert.equal((await decide('fixture-key','decline')).status,409);
     assert.equal(await wishDecision(DB,100),'approve');
+
+    for (const file of ['0001_world.sql','0002_chat.sql']) {
+      const sql = await readFile(new URL('../migrations/'+file,import.meta.url),'utf8');
+      await DB.batch(sql.split(';').filter(statement=>statement.trim()).map(statement=>DB.prepare(statement)));
+    }
+    const { beginning } = await import('../worker/resident.js');
+    const { runTick, SLOT_MS } = await import('../worker/simulation.js');
+    const prior = Date.parse('2026-12-14T12:00:00Z') / SLOT_MS;
+    const life = {...ready(),wishlist:{...ready().wishlist,lastNote:prior},
+      direction:{at:prior,want:'Explore',why:'I want to look around.',results:[],
+        steps:[{tool:'observe',doing:'Look around',place:'relay'}]}};
+    await DB.batch([
+      DB.prepare('INSERT INTO ticks VALUES (?,?,?)').bind(prior,'relay',new Date(prior*SLOT_MS).toISOString()),
+      DB.prepare('INSERT INTO activity VALUES (?,?,?)').bind(prior,'observe','Looking around'),
+      DB.prepare('INSERT INTO resident_memory VALUES (?,?)').bind(prior,JSON.stringify({
+        ...beginning,slot:prior,energy:100,hydration:100,fullness:100,ricky:{fullness:100,water:100},life
+      }))
+    ]);
+    const env = {DB,LIFE_MODE:'self-directed',AI_MODE:'off'};
+    const snapshot = async () => (await worker.fetch(new Request('https://local.test/api/snapshot'),env)).json();
+    assert.equal((await snapshot()).resident.life.wishlist.active.status,'accepted');
+    await runTick(env,(prior+1)*SLOT_MS);
+    let current = await snapshot();
+    assert.equal(current.resident.life.wishlist.active.status,'building');
+    assert.equal(current.resident.life.ward.lake.stage,1);
+    for (let i=2; i<=30 && current.resident.life.wishlist.active; i++) {
+      await runTick(env,(prior+i)*SLOT_MS);
+      current=await snapshot();
+    }
+    assert.equal(current.resident.life.wishlist.archive[0].status,'added');
+    assert.equal(current.resident.life.ward.lake.stage,3);
   } finally {await runtime.dispose();}
 });
 
