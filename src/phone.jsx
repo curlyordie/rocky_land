@@ -357,7 +357,11 @@ function ProjectDetails({ project,onVisit }) {
 
 function InProgressPage({ report,onVisit,state,recent,recap,returning,open }) {
   const { now, creation, walking, finished, projects=[] }=report ?? {};
-  const direction=state?.life?.direction;
+  const authored=state?.life?.direction;
+  const fieldwork=state?.life?.fieldwork;
+  const fieldAt=fieldwork?.results.at(-1)?.at ?? -Infinity;
+  const authoredAt=authored?.results.at(-1)?.at ?? -Infinity;
+  const direction=authored?.next ? authored : fieldwork && (fieldwork.active || fieldAt>authoredAt) ? fieldwork : authored ?? fieldwork;
   const selfDirected=state?.life?.selfDirected;
   const intentions=state?.life?.intentions ?? [];
   const idea=state?.life?.idea;
@@ -366,9 +370,10 @@ function InProgressPage({ report,onVisit,state,recent,recap,returning,open }) {
   return <div className="phone-page thoughts-page">
     <section className="thought-card" aria-label="Plans and ideas">
       <span className="thought-where">What he’s thinking of doing</span>
-      {selfDirected && direction && (direction.next || !intentions.length) ? <>
+      {selfDirected && direction && (direction.next || direction===fieldwork || !intentions.length) ? <>
         <h3>{direction.want}</h3>
         <p>{direction.why}</p>
+        {direction.review && <p>{direction.review}</p>}
         {direction.next && <p>{direction.next}</p>}
         {direction.results.map(result=><div key={result.at}>
           <p>{result.text}</p>

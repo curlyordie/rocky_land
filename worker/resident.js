@@ -1,3 +1,4 @@
+import { fieldVisit } from './fieldwork.js';
 import { directedVisit } from './self-direction.js';
 import { considerIntentions, intentionOptions } from './intentions.js';
 import { chooseFreeLife, lifeState, publicLife, restoredLife } from './life.js';
@@ -149,9 +150,12 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
       const studyGap=slot-(life.lastSourcedStudy ?? life.studyGapStarted);
       const canRead=!direction?.steps.length && !takingABreak && studyGap>=36 &&
         slot-(life.lastStudyAttempt ?? -Infinity)>=6;
-      free=canRead ? {action:'study',location:'relay',interest:'oddities',activity:'Picking up my reading',
-        thought:'I want to see where the questions I’ve been keeping lead.',learn:true} :
-        remembered ?? directedVisit(state,base,built);
+      const authored=directedVisit(state,base,built);
+      const field=authored.directed || takingABreak ? null : fieldVisit(state,base,built,{start:true,urgent:true});
+      free=authored.directed || takingABreak ? authored : field ??
+        (canRead ? {action:'study',location:'relay',interest:'oddities',activity:'Picking up my reading',
+          thought:'I want to see where the questions I’ve been keeping lead.',learn:true} : remembered) ??
+        fieldVisit(state,base,built,{start:true}) ?? authored;
     } else free=chooseFreeLife(state,profile,built);
     action=free?.action ?? 'study';
   }

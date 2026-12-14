@@ -37,10 +37,10 @@ export function openSite(point, built=[], clearance=.65) {
     Math.abs(x-place.center[0])<place.size[0]/2+clearance && Math.abs(z-place.center[1])<place.size[1]/2+clearance);
 }
 
-export function groundNear(anchor, seed, roll, {occupied=[],built=[], integer=false}={}) {
+export function groundNear(anchor, seed, roll, {occupied=[],built=[],integer=false,maxRadius=15}={}) {
   for(let i=0;i<55;i++) {
     const angle=roll(seed,865+i*2)*Math.PI*2;
-    const radius=2+roll(seed,866+i*2)*13;
+    const radius=2+roll(seed,866+i*2)*(maxRadius-2);
     const point=[anchor[0]+Math.cos(angle)*radius,anchor[1]+Math.sin(angle)*radius]
       .map(value=>integer ? Math.round(value) : Math.round(value*10)/10);
     if(openSite(point,built) && occupied.every(other=>Math.hypot(point[0]-other[0],point[1]-other[1])>2)) return point;

@@ -49,6 +49,9 @@ export function activityFinished(action, age, liveDrawing) {
   return action!=='draw' && age>=(activityWindows[action]?.[1] ?? (action==='study' ? STUDY_END : 65));
 }
 
+const finishedVisit={observe:'Checked the ward',craftWard:'Changed the ward',draw:'Finished a drawing',
+  study:'Finished reading',make:'Finished in the workshop',talkDog:'Spoke with Ricky',compose:'Finished composing'};
+
 // context: { walking, bedtime, rowing } come from the scene (where he physically is right now).
 export function rockyStatus(resident, { walking = false, bedtime = 'awake', rowing = false, showNeeds = true, age, liveDrawing } = {}) {
   if (!resident) return null;
@@ -60,6 +63,9 @@ export function rockyStatus(resident, { walking = false, bedtime = 'awake', rowi
   if (need && (walking || !relief[need.kind]?.includes(action))) return { icon: need.kind, label: need.label, kind: 'need' };
   if (rowing) return { icon: 'row', label: resident.experience?.sailing ? 'Sailing' : 'Rowing', kind: 'activity' };
   if (walking) return { icon: 'walk', label: 'Walking', kind: 'activity' };
+  if (activityFinished(action,age,liveDrawing) && resident.experience?.outcome) {
+    return {icon:doing[action]?.[0] ?? 'think',label:finishedVisit[action] ?? 'This visit',kind:'activity',detail:resident.experience.outcome};
+  }
   if (activityFinished(action,age,liveDrawing)) return {icon:'rest',label:'Taking a breather',kind:'activity'};
   if (resident.experience?.directed) return {icon:doing[action]?.[0] ?? 'think',label:resident.experience.activity,kind:'activity'};
   if (action === 'study' && resident.experience?.learning?.topic) return { icon: 'read', label: learningLabel(resident.experience.learning.topic), kind: 'activity' };

@@ -1,3 +1,4 @@
+import { finishFieldwork } from './fieldwork.js';
 import { rememberPractice, restoreInsights, saveInsight } from './practice.js';
 import { directionPrompt, directionSchema, readDirection, recordDirection } from './self-direction.js';
 import { finishIntention, intentionDialogue, intentionDrawing } from './intentions.js';
@@ -176,8 +177,12 @@ async function chooseDirection(env,tick,resident,profile,buildings) {
     const direction=readDirection(structuredValue(result),tick.slot);
     if (direction) {
       life.lastDirection=tick.slot;
-      if (life.direction?.results.length) {
+      if (!direction.resume && life.direction?.results.length) {
         life.directionHistory=[...life.directionHistory,...life.direction.results].slice(-4);
+      }
+      if (direction.resume && life.direction) {
+        direction.started=life.direction.started ?? life.direction.at;
+        direction.results=life.direction.results.slice(-4);
       }
       life.direction=direction;
       resident.want=direction.want;
@@ -409,7 +414,9 @@ export async function runTick(env, timestamp) {
   const cafeExchange=autonomous && plan.action==='cafeChat' ? await cafeConversation(env,resident,tick.slot,plan.free?.wish?.kind==='ask' ? resident.life.wishlist.active : null) : null;
   const diary=autonomous ? liveVisit(plan,evidence,{voice,visitor,dialogue,cafeExchange}) : null;
   if (selfDirected) {
-    if (resident.life.direction) resident.want=resident.life.direction.want;
+    finishFieldwork(resident,plan);
+    if (plan.free?.fieldwork) resident.want=resident.life.fieldwork.want;
+    else if (resident.life.direction) resident.want=resident.life.direction.want;
     resident.location=plan.location;
     recordDirection(resident,plan,{drawing,workshop,tune,lesson:lessonRun?.lesson,
       dialogue:dialogue ?? {lines:resident.life.exchange?.at===tick.slot ? resident.life.exchange.lines : []},diary});

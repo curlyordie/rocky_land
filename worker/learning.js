@@ -83,7 +83,7 @@ export async function planLearning(db, { slot, previous, profile, life, question
   const visitors=question || life?.selfDirected ? [] : (await talkTopics(db,slot))
     .filter(topic=>!savedLeads.has(topic.trim().toLowerCase()))
     .map(topic=>({topic,area:classifyArea({title:topic})}));
-  const pick = question ?? chooseCuriosity({
+  const selected = question ?? chooseCuriosity({
     slot, ...inputs, visitors,lastAction: slot-(life?.fetchObservedAt ?? -Infinity)<18 ? 'watchFetch' : previous?.experience?.action ?? null, traits: life?.traits,
     seasonal:[...(life?.seasonNotices ?? []).filter(notice=>slot-notice.at<432).map(notice=>celebrations[notice.id]).filter(Boolean),
       ...(life?.weather?.notices ?? []).filter(notice=>slot-notice.at<288),
@@ -92,6 +92,7 @@ export async function planLearning(db, { slot, previous, profile, life, question
     hobbies: (profile?.hobbies ?? []).filter(item => item.status === 'active').map(item => item.id),
     interests: (profile?.interests ?? []).map(item => ({ id: item.id, label: item.label, score: item.score }))
   });
+  const pick = { ...selected, question: selected.question || `What can I find out about ${selected.label}?` };
   // A familiar flyer may make the café an appealing place to read his own question.
   const hasClue=slot-(life?.rockBookSeenAt ?? -Infinity)<144 && !life?.cafeChat;
   const location = question || (hasClue && slot%5===2) ? 'relay' : learnSpot(pick, slot);

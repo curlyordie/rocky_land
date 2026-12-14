@@ -19,7 +19,7 @@ import { isNight, landmarks as places, sleepNightId } from '../src/world-config.
 import { pickPosters } from '../src/posters.js';
 
 const runTick=(env,time)=>advanceWorld({LIFE_MODE:'legacy',...env},time);
-const names = ['RICKY', 'TICKS', 'BUDGET', 'FAIL', 'MISSING', 'ROUTES', 'SUCCESS', 'AUTONOMY', 'INTENTIONS', 'DIRECTION', 'DIRECTION_FAILURE', 'CLOCK_RECOVERY', 'PRACTICE', 'CHAT', 'BOOT', 'WEB', 'WEB2', 'WEB3', 'RANDOM', 'LEARN', 'INTEREST', 'BUDGETAPI', 'SLEEP'];
+const names = ['RICKY', 'TICKS', 'BUDGET', 'FAIL', 'MISSING', 'ROUTES', 'SUCCESS', 'AUTONOMY', 'INTENTIONS', 'DIRECTION', 'DIRECTION_FAILURE', 'CLOCK_RECOVERY', 'PRACTICE', 'FIELDWORK', 'CONTINUITY', 'CHAT', 'BOOT', 'WEB', 'WEB2', 'WEB3', 'RANDOM', 'LEARN', 'INTEREST', 'BUDGETAPI', 'SLEEP'];
 const runtime = new Miniflare({
   cf: false,
   enableDevRegistry: false,
@@ -1164,4 +1164,92 @@ test('Rocky uses a lesson, revises his work, and can put it on display in the wa
   assert.ok(secondGame.scenes[0].moves.some(([label])=>label==='Run a control trial'));
   const page=await fetchWorld('/media/workshop/'+games[1].slot+'.html');
   assert.match(await page.text(),/Play the earlier version/);
+});
+
+test('Rocky pursues a practical goal from weather and Ricky’s route without a planner', async () => {
+  resetProfileCache();
+  const DB=databases.FIELDWORK;
+  const start=Date.parse('2026-12-14T10:00:00Z')/SLOT_MS;
+  const life=lifeState(null,start-1);
+  life.weather={samples:[],notices:[{kind:'rain',at:start-1,topic:'Rain',area:'science',observation:'It rained on the way home.'}]};
+  life.dog={stops:[{location:'garden',mode:'sniff'}]};
+  await DB.batch([
+    DB.prepare('INSERT INTO ticks VALUES (?,?,?)').bind(start-1,'home',new Date((start-1)*SLOT_MS).toISOString()),
+    DB.prepare('CREATE TABLE resident_memory (slot INTEGER PRIMARY KEY REFERENCES ticks(slot), state TEXT NOT NULL)'),
+    DB.prepare('INSERT INTO resident_memory VALUES (?,?)').bind(start-1,JSON.stringify({
+      ...beginning,slot:start-1,hydration:52,fullness:100,energy:100,ricky:{fullness:100,water:100},life
+    }))
+  ]);
+  const env={DB,LIFE_MODE:'self-directed',AI_MODE:'off'};
+  let completed;
+  for (let slot=start;slot<start+20;slot++) {
+    assert.equal(await advanceWorld(env,slot*SLOT_MS),true);
+    const {resident}=await (await worker.fetch(new Request('https://local.test/api/snapshot'),env)).json();
+    if (resident.life.fieldwork && !resident.life.fieldwork.active) {
+      completed=resident;
+      break;
+    }
+  }
+  const project=completed?.life.fieldwork;
+  assert.ok(project,'a goal survives multiple unattended visits');
+  assert.match(project.want,/Find a dry place/);
+  assert.equal(project.results[0].found,false);
+  assert.ok(completed.life.fieldBuilds.some(item=>item.kind==='shelter'));
+  assert.match(project.results[1].text,/I put a shelter/);
+  assert.equal(project.results.at(-1).found,true);
+  assert.ok(project.results.at(-1).at>project.results[1].at);
+  const locations=await DB.prepare('SELECT COUNT(DISTINCT location) AS n FROM ticks WHERE slot>=?').bind(start).first('n');
+  assert.ok(locations>=2,'he leaves the same spot while following the goal and caring for himself');
+  const latest=await DB.prepare('SELECT MAX(slot) AS slot FROM activity').first('slot');
+  for (let slot=latest+1;slot<start+144;slot++) await advanceWorld(env,slot*SLOT_MS);
+  const activity=await DB.prepare('SELECT COUNT(DISTINCT t.location) AS places, COUNT(*) AS visits, SUM(a.sentence LIKE ?) AS idle FROM activity a JOIN ticks t USING(slot) WHERE a.slot>=?')
+    .bind('Taking a moment%',start).first();
+  assert.equal(activity.visits,144);
+  assert.ok(activity.places>=6,'he seeks different places across a day without model calls');
+  assert.ok(activity.idle<12,'short gaps do not become his main activity');
+  const saved=JSON.parse(await DB.prepare('SELECT state FROM resident_memory ORDER BY slot DESC LIMIT 1').first('state'));
+  assert.ok(saved.life.fieldNotes.length>=3);
+  assert.ok(new Set(saved.life.fieldNotes.map(note=>note.criterion)).size>=2);
+});
+
+test('a continued direction remembers a survey, acts on a matching condition, and skips the other branch', async t => {
+  resetProfileCache();
+  const raw=databases.CONTINUITY;
+  const DB={...withDatabaseClock(raw,'2026-12-14 12:00:00'),batch:raw.batch.bind(raw)};
+  const start=Date.parse('2026-12-14T12:00:00Z')/SLOT_MS;
+  let now=start*SLOT_MS;
+  t.mock.method(Date,'now',()=>now);
+  const life=lifeState(null,start-1);
+  life.direction=readDirection({want:'Make the lake walk easier to stay on.',why:'I want a dry stop nearby.',steps:[
+    {tool:'survey',doing:'Looking for a dry stop',place:'lake',criterion:'cover'},
+    {tool:'place',doing:'Adding cover if the approach is bare',place:'lake',object:'shelter',when:'missing'},
+    {tool:'place',doing:'Adding a second shelter if there was already one',place:'lake',object:'shelter',when:'found'}
+  ]},start-1);
+  await DB.batch([
+    DB.prepare('INSERT INTO ticks VALUES (?,?,?)').bind(start-1,'relay',new Date((start-1)*SLOT_MS).toISOString()),
+    DB.prepare('CREATE TABLE resident_memory (slot INTEGER PRIMARY KEY REFERENCES ticks(slot), state TEXT NOT NULL)'),
+    DB.prepare('INSERT INTO resident_memory VALUES (?,?)').bind(start-1,JSON.stringify({
+      ...beginning,slot:start-1,hydration:100,fullness:100,energy:100,ricky:{fullness:100,water:100},life
+    }))
+  ]);
+  let calls=0;
+  const env={DB,LIFE_MODE:'self-directed',AI_MODE:'cloudflare',AI_ACCOUNT_POLICY:'dedicated-free-ledger-only',
+    AI:{run:async (_,request)=>{
+      calls++;
+      const context=JSON.parse(request.messages[0].content);
+      assert.ok(context.last.results.some(result=>/couldn’t find a shelter/.test(result)));
+      assert.ok(context.last.results.some(result=>/left this step alone/.test(result)));
+      return {response:{resume:true,want:'Make the lake walk easier to stay on.',why:'I want to see whether the stop is usable now.',
+        review:'I found the approach bare and put cover there.',steps:[{tool:'survey',doing:'Checking the approach again',place:'lake',criterion:'cover'}]}};
+    }}};
+  for (let slot=start;slot<start+4;slot++) {
+    now=slot*SLOT_MS;
+    assert.equal(await advanceWorld(env,now),true);
+  }
+  const state=JSON.parse(await DB.prepare('SELECT state FROM resident_memory ORDER BY slot DESC LIMIT 1').first('state'));
+  assert.equal(calls,1);
+  assert.equal(state.life.direction.started,start-1);
+  assert.equal(state.life.fieldBuilds.filter(item=>item.kind==='shelter').length,1);
+  assert.deepEqual(state.life.direction.results.filter(result=>result.survey).map(result=>result.survey.found),[false,true]);
+  assert.match(state.experience.outcome,/I found a shelter/);
 });
