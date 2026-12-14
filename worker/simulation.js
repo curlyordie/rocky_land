@@ -225,6 +225,7 @@ export async function runTick(env, timestamp) {
   plan.deep = (profile?.interests.find(item=>item.id===plan.interest)?.score ?? 0) >= 3;
   // A learning session: he picks the question from his own notebook and life, and the place to think it through.
   let learning = null;
+  if (selfDirected && plan.free?.learn) plan.state.life.lastStudyAttempt=tick.slot;
   if (autonomous && plan.free?.learn) {
     learning = await planLearning(db,{slot:tick.slot,previous,profile,life:plan.state.life,question:plan.free.intentionPick ?? plan.free.wishPick}).catch(error=>{ console.warn('Learning plan skipped',error?.message); return null; });
     if (learning) {
@@ -289,6 +290,7 @@ export async function runTick(env, timestamp) {
     life.traits = lessonRun.traits;
     life.learnNudges = lessonRun.nudges;
     life.lastLearn = tick.slot;
+    if (source.url) life.lastSourcedStudy = tick.slot;
     life.lesson = {area:pick.area,topic:pick.label,title:pick.title,summary:lesson.summary,question:pick.question,reason:pick.reason,next:lesson.next,url:source.url,kind:pick.kind,depth:topic.depth,at:tick.slot};
     life.mood = {kind:'Curious',strength:lesson.confidence>.6 ? 44 : 34,reason:`${pick.question} ${lesson.summary}`.slice(0,240),source:source.url,at:tick.slot};
     if (source.url && (topic.depth>=2 || !life.favorite)) life.favorite = {title:pick.title,url:source.url};
@@ -452,6 +454,11 @@ export async function runTick(env, timestamp) {
   add('INSERT INTO resident_memory VALUES (?, ?)',JSON.stringify(resident));
   add('INSERT INTO activity VALUES (?, ?, ?)',kind,sentence);
   await db.batch(changes);
+  // The lesson is its own batch too: if his notebook can't be written, he still had the visit.
+  let lessonSaved = false;
+  if (lessonRun?.statements.length) {
+    lessonSaved = await db.batch(lessonRun.statements).then(()=>true,error=>{ console.warn('Lesson writes failed',error?.message); return false; });
+  }
   // A slow or failed decision must never prevent an already-completed visit from showing up.
   if (selfDirected) {
     const lastAttempt=resident.life.lastDirectionAttempt;
@@ -460,11 +467,6 @@ export async function runTick(env, timestamp) {
       await db.prepare('UPDATE resident_memory SET state=? WHERE slot=? AND NOT EXISTS (SELECT 1 FROM ticks WHERE slot>?)')
         .bind(JSON.stringify(resident),tick.slot,tick.slot).run();
     }
-  }
-  // The lesson is its own batch too: if his notebook can't be written, he still had the visit.
-  let lessonSaved = false;
-  if (lessonRun?.statements.length) {
-    lessonSaved = await db.batch(lessonRun.statements).then(()=>true,error=>{ console.warn('Lesson writes failed',error?.message); return false; });
   }
   if (lessonSaved) await afterLearning(db,lessonRun,tick.slot,timestamp).catch(error=>console.warn('Lesson follow-up skipped',error?.message));
   // Deep-dive bookkeeping is its own batch: a failure here is logged and never costs him the visit he just made.

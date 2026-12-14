@@ -12,7 +12,7 @@ import { chooseFreeLife, lifeState, learnWeight } from '../worker/life.js';
 import { beginning } from '../worker/resident.js';
 import { rockyStatus } from '../src/status.js';
 
-const names = ['DAY', 'AI', 'SHARE', 'HISTORY', 'CAFE', 'GROQ'];
+const names = ['DAY', 'AI', 'SHARE', 'HISTORY', 'CAFE', 'GROQ', 'STALE'];
 const runtime = new Miniflare({
   cf: false, enableDevRegistry: false, telemetry: { enabled: false },
   workers: [{ config: { name: 'learning-tests', compatibilityDate: '2025-11-01',
@@ -340,4 +340,34 @@ test('café research uses Groq first and falls back to Cloudflare on errors or t
   await DB.prepare("UPDATE research_budget SET used=12 WHERE provider='groq-learning'").run();
   assert.match((await visit(2)).lesson.summary,/^Cloudflare/);
   assert.equal(groqCalls,2);
+});
+
+test('an old notebook gets a new sourced lesson before the direction planner responds', async t => {
+  const now=Date.parse('2026-12-14T12:00:00Z');
+  const slot=now/SLOT_MS;
+  const prior=Date.parse('2026-12-11T12:00:00Z')/SLOT_MS;
+  t.mock.method(Date,'now',()=>now);
+  t.mock.method(globalThis,'fetch',fakeWiki().request);
+  const DB=clocked(db.STALE,'2026-12-14 12:00:00');
+  const life=lifeState(null,slot-1);
+  life.lesson={at:prior,title:'Tide',topic:'tides',area:'science',summary:'I read about tides.',url:'https://en.wikipedia.org/wiki/Tide'};
+  await DB.batch([
+    DB.prepare('INSERT INTO ticks VALUES (?,?,?)').bind(slot-1,'relay',new Date(now-SLOT_MS).toISOString()),
+    DB.prepare('CREATE TABLE IF NOT EXISTS resident_memory (slot INTEGER PRIMARY KEY REFERENCES ticks(slot), state TEXT NOT NULL)'),
+    DB.prepare('INSERT INTO resident_memory VALUES (?,?)').bind(slot-1,JSON.stringify({
+      ...beginning,slot:slot-1,hydration:100,fullness:100,energy:100,ricky:{fullness:100,water:100},life
+    }))
+  ]);
+  let notebookDuringPlanning;
+  const env={DB,LIFE_MODE:'self-directed',RESEARCH_MODE:'live',AI_MODE:'cloudflare',AI_ACCOUNT_POLICY:'dedicated-free-ledger-only',
+    AI:{run:async ()=>{
+      notebookDuringPlanning=await DB.prepare('SELECT slot,url,ai FROM rocky_learnings WHERE slot=? AND url IS NOT NULL').bind(slot).first();
+      throw new Error('Planner unavailable');
+    }}};
+  assert.equal(await runTick(env,now),true);
+  assert.equal(notebookDuringPlanning?.slot,slot);
+  assert.match(notebookDuringPlanning.url,/^https:\/\/en.wikipedia.org/);
+  assert.equal(notebookDuringPlanning.ai,0);
+  const notebook=await learningProfile(DB,now);
+  assert.ok(notebook.recent.some(lesson=>lesson.slot===slot && lesson.url));
 });

@@ -82,7 +82,7 @@ export function lifeState(previous, slot) {
     turningPoints:memory?.turningPoints ?? [], pursuits:memory?.pursuits ?? [], lastDive:memory?.lastDive, lastVoice:memory?.lastVoice, lastDiary:memory?.lastDiary,
     artefacts:{...memory?.artefacts}, fieldBuilds:memory?.fieldBuilds ?? [], lastFieldBuild:memory?.lastFieldBuild,
     companionThreads:(memory?.companionThreads ?? []).filter(item=>slot-item.at<companionThreadLifetime), venueVisits:memory?.venueVisits ?? [], paintings:memory?.paintings ?? [], artMemories:memory?.artMemories ?? [], opinions:memory?.opinions ?? [],
-    seasonNotices:memory?.seasonNotices ?? [], weather:memory?.weather ?? null, lastLearn:memory?.lastLearn, lesson:memory?.lesson ?? null, learnNudges:memory?.learnNudges ?? null
+    seasonNotices:memory?.seasonNotices ?? [], weather:memory?.weather ?? null, lastLearn:memory?.lastLearn, lastSourcedStudy:memory?.lastSourcedStudy, lastStudyAttempt:memory?.lastStudyAttempt, studyGapStarted:memory?.studyGapStarted, lesson:memory?.lesson ?? null, learnNudges:memory?.learnNudges ?? null
   };
 }
 

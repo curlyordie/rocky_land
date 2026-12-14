@@ -143,7 +143,15 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
       const takingABreak=direction && !direction.steps.length && !direction.results.length && slot-direction.at<2;
       const remembered=direction?.steps.length || takingABreak ? null :
         intentionOptions(state,false).sort((a,b)=>b[1]-a[1])[0]?.[0];
-      free=remembered ?? directedVisit(state,base,built);
+      const life=state.life;
+      life.studyGapStarted ??= slot;
+      if (life.lesson?.url) life.lastSourcedStudy ??= life.lesson.at;
+      const studyGap=slot-(life.lastSourcedStudy ?? life.studyGapStarted);
+      const canRead=!direction?.steps.length && !takingABreak && studyGap>=36 &&
+        slot-(life.lastStudyAttempt ?? -Infinity)>=6;
+      free=canRead ? {action:'study',location:'relay',interest:'oddities',activity:'Picking up my reading',
+        thought:'I want to see where the questions I’ve been keeping lead.',learn:true} :
+        remembered ?? directedVisit(state,base,built);
     } else free=chooseFreeLife(state,profile,built);
     action=free?.action ?? 'study';
   }
