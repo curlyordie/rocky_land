@@ -1,4 +1,5 @@
-import { openDigs } from './dig-sites.js';
+import { playerAir, pressJump, stepAir } from './player-air.js';
+import { excavationDepth, openDigs } from './dig-sites.js';
 import { fetchFlightSeconds, fetchReturns, fetchRound, fetchStage } from './fetch-round.js';
 import { venueResources } from './venue-resources.js';
 import { treeStage, wardWear } from './ward-life.js';
@@ -161,6 +162,11 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
   let frame;
   let gesture=null;
   const input=new Set();
+  const air=playerAir();
+  let lastLanding=null;
+  let excavations=[];
+  const visitorSurface=(x,z)=>Math.max(waterLevel,surfaceAt(x,z)-
+    excavations.reduce((depth,dig)=>Math.max(depth,excavationDepth(dig,x,z)),0));
   const touchInput=new Set();
   const ndc=new THREE.Vector3();
   const target=new THREE.Vector3();
@@ -184,10 +190,10 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
   const map=minimap?.getContext('2d');
 
   function report() {
-    const key=[activeRoom,near,changing,follow,canTalk,nearDog,nearWall,plaque,bedtime,atLake,atGarden,rowTime!==null].join('|');
+    const key=[activeRoom,near,changing,follow,canTalk,nearDog,nearWall,plaque,bedtime,atLake,atGarden,rowTime!==null,air.flying].join('|');
     if(key===reported) return;
     reported=key;
-    onContext({room:activeRoom,near,walking:changing,follow:follow==='rocky',followRicky:follow==='ricky',canTalk,nearDog,nearWall,plaque,bedtime,atLake,atGarden,rowing:rowTime!==null});
+    onContext({room:activeRoom,near,walking:changing,follow:follow==='rocky',followRicky:follow==='ricky',canTalk,nearDog,nearWall,plaque,bedtime,atLake,atGarden,rowing:rowTime!==null,flying:air.flying});
   }
   function resize() {
     width=element.clientWidth || 1;
@@ -225,9 +231,9 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
       return;
     }
     const {x,z}=visitor.group.position;
-    const groundY=activeRoom ? 0 : surfaceAt(x,z);
+    const groundY=activeRoom ? 0 : visitorSurface(x,z);
     eyeY=Math.abs(eyeY-groundY)>3 ? groundY : eyeY+(groundY-eyeY)*.25;
-    camera.position.set(x,1.50+eyeY,z);
+    camera.position.set(x,1.50+eyeY+air.height,z);
     const flat=Math.cos(pitch);
     target.set(x+Math.sin(yaw)*flat,camera.position.y+Math.sin(pitch),z-Math.cos(yaw)*flat);
     camera.lookAt(target);
@@ -432,6 +438,26 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
       follow=null;
       playerRoute=[]; lookAtOnArrival=null;
       yaw+=turn*dt*1.85;
+    }
+    if (rowTime === null) stepAir(air, dt, Number(input.has('climb')) - Number(input.has('descend')));
+    if (air.flying) {
+      const {position}=visitor.group;
+      const {bounds,blocks}=environment();
+      const speed=dt*12/Math.max(1,Math.hypot(across,forward));
+      const dx=(Math.sin(yaw)*forward+Math.cos(yaw)*across)*speed;
+      const dz=(-Math.cos(yaw)*forward+Math.sin(yaw)*across)*speed;
+      const move=(x,z)=>{
+        if (walkable([x,z],bounds,blocks)) {
+          lastLanding=[x,z];
+          return true;
+        }
+        return air.height>=8 && x>mapBounds[0] && x<mapBounds[2] && z>mapBounds[1] && z<mapBounds[3] && !colliders.some(([,box])=>
+          x>=box.min.x && x<=box.max.x && z>=box.min.z && z<=box.max.z &&
+          air.height+visitorSurface(x,z)<box.max.y+.5);
+      };
+      if (move(position.x+dx,position.z)) position.x+=dx;
+      if (move(position.x,position.z+dz)) position.z+=dz;
+      return;
     }
     if(!across && !forward) {
       followRocky(dt);
@@ -1124,21 +1150,23 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
 
     liftToGround();
     const actor=visibleResident();
-    canTalk=!!actor && distance(point(visitor.group),point(actor.group))<2.5 && Math.abs(ndc.x)<.45 && bedtime!=='inside' && rowTime===null;
-    near=!activeRoom && action()==='row' && age()<270 && distance(point(visitor.group),landmarks.lake.stop)<1.46 ? 'lake' : null;
+    const aerial=air.flying || air.height>1.1;
+    if (aerial) nearDog=false;
+    canTalk=!aerial && !!actor && distance(point(visitor.group),point(actor.group))<2.5 && Math.abs(ndc.x)<.45 && bedtime!=='inside' && rowTime===null;
+    near=!aerial && !activeRoom && action()==='row' && age()<270 && distance(point(visitor.group),landmarks.lake.stop)<1.46 ? 'lake' : null;
     // The "built by Rocky" plaque shows when a visitor walks up to one of his buildings.
-    plaque=activeRoom ? null : builtPlaces().find(place=>distance(point(visitor.group),place.stop)<3.3)?.id ?? null;
+    plaque=activeRoom || aerial ? null : builtPlaces().find(place=>distance(point(visitor.group),place.stop)<3.3)?.id ?? null;
     {
       const [vx,vz]=point(visitor.group);
       const [lx,lz]=lakeShape.center, [gx,gz]=landmarks.garden.center, [wx,wz]=landmarks.wall.center;
-      atLake=!activeRoom && (Math.hypot(vx-lx,vz-lz)<lakeShape.radius+4.2 || inletOpen && Math.hypot(vx-lakeInlet.center[0],vz-lakeInlet.center[1])<lakeInlet.radius+3);
-      atGarden=!activeRoom && Math.abs(vx-gx)<landmarks.garden.size[0]/2+1.2 && Math.abs(vz-gz)<landmarks.garden.size[1]/2+1.6;
-      nearWall=!activeRoom && Math.abs(vx-wx)<6.2 && vz>wz-4.6 && vz<wz-.6;
+      atLake=!aerial && !activeRoom && (Math.hypot(vx-lx,vz-lz)<lakeShape.radius+4.2 || inletOpen && Math.hypot(vx-lakeInlet.center[0],vz-lakeInlet.center[1])<lakeInlet.radius+3);
+      atGarden=!aerial && !activeRoom && Math.abs(vx-gx)<landmarks.garden.size[0]/2+1.2 && Math.abs(vz-gz)<landmarks.garden.size[1]/2+1.6;
+      nearWall=!aerial && !activeRoom && Math.abs(vx-wx)<6.2 && vz>wz-4.6 && vz<wz-.6;
     }
     report();
     if(scene===city) {
       atmosphere.update(dt,camera);
-      if(camPinned) city.fog.density*=.2;
+      if(camPinned || air.flying) city.fog.density*=.2;
       if(lookV2) {
         lookV2.update(dt,atmosphere.state);
         art.storybook.glowFor(lookV2.night);
@@ -1171,6 +1199,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     playerRoute=pathBetween(point(visitor.group),destination,environment());
   }
   function selectAt(event) {
+    if (air.flying) return;
     const rect=canvas.getBoundingClientRect();
     ndc.set((event.clientX-rect.left)/rect.width*2-1,1-(event.clientY-rect.top)/rect.height*2,0);
     ray.setFromCamera(ndc,camera);
@@ -1267,6 +1296,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     resetInteraction(walking);
   }
   function resetInteraction(walking=false) {
+    Object.assign(air,playerAir());
     near=null;
     canTalk=false;
     playerRoute=[]; lookAtOnArrival=null;
@@ -1278,7 +1308,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     onTalk();
   }
   function watchBoat() {
-    if(action()!=='row' || age()>=270) return;
+    if(air.flying || action()!=='row' || age()>=270) return;
     follow='rocky';
     followTime=0;
     playerRoute=[];
@@ -1294,6 +1324,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     input.clear();
     touchInput.clear();
     gesture=null;
+    air.lastTap=null;
   }
   function pause() {
     follow=null;
@@ -1304,14 +1335,36 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
   function keydown(event) {
     const key=event.key.toLowerCase();
     if(event.metaKey || event.ctrlKey || event.altKey || event.target?.closest('button,a,input,textarea,select,[contenteditable],dialog[open]')) return;
-    if(axes[key]) {
+    if (event.code==='Space' && rowTime===null && !camPinned && !rockyCamOn) {
+      event.preventDefault();
+      input.add('climb');
+      if (event.repeat) return;
+      if (pressJump(air,event.timeStamp,!activeRoom)) {
+        follow=null;
+        playerRoute=[]; lookAtOnArrival=null;
+        const {position}=visitor.group;
+        const {bounds,blocks}=environment();
+        if (air.flying) lastLanding=[position.x,position.z];
+        else if (lastLanding && !walkable(point(visitor.group),bounds,blocks)) {
+          position.x=lastLanding[0];
+          position.z=lastLanding[1];
+        }
+        report();
+      }
+    } else if (key==='shift' && air.flying) {
+      input.add('descend');
+    } else if(axes[key]) {
       event.preventDefault();
       input.add(axes[key]);
     } else if(key==='e' && !event.repeat) interact();
     else if(dogKeys[key] && !event.repeat) treatDog(dogKeys[key]);
     else if(key==='escape') exit();
   }
-  const keyup=event=>input.delete(axes[event.key.toLowerCase()]);
+  const keyup=event=>{
+    if (event.code==='Space') input.delete('climb');
+    else if (event.key==='Shift') input.delete('descend');
+    else input.delete(axes[event.key.toLowerCase()]);
+  };
   const pointerEvents={pointerdown:pointerDown,pointermove:pointerMove,pointerup:pointerUp,pointercancel:pointerCancel,lostpointercapture:pointerCancel};
   for(const [event,handler] of Object.entries(pointerEvents)) canvas.addEventListener(event,handler);
   window.addEventListener('keydown',keydown);
@@ -1324,9 +1377,10 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     const archaeology=state?.life?.dog?.archaeology;
     const history=includePending && archaeology?.pending
       ? [...archaeology.digs,archaeology.pending] : archaeology?.digs ?? [];
-    const digs=openDigs(history,builds,slot ?? 0);
+    excavations=builds.filter(item=>item.kind==='excavation');
+    const digs=[...openDigs(history,builds,slot ?? 0),...excavations];
     let changed=false;
-    const nextDigs=digs.map(item=>item.at).join(':');
+    const nextDigs=digs.map(item=>[item.id,item.at]).join(':');
     if(nextDigs!==digKey) {
       if(digKey!==undefined || digs.length) {
         const terrain=city.userData.updateDigs(digs);

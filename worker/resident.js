@@ -158,7 +158,7 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
       const wish=authored.directed || takingABreak ? null :
         (life.wishlist ? wishOptions(life,slot,roll,crafts)
           .filter(([item])=>item.wish.kind!=='inspect' && (item.wish.kind!=='sketch' || !!item.wish.craft.url))
-          .sort((a,b)=>b[1]-a[1])[0]?.[0] : life.lesson?.url && crafts.some(([item])=>item.craft.url) ?
+          .sort((a,b)=>b[1]-a[1])[0]?.[0] : life.lesson?.url && crafts.some(([item])=>item.craft.kind==='ship' && item.craft.url) ?
           {action:'wishDesk',location:'home',interest:'places',activity:'Opening the Wishbook',thought:'I want to try something from my reading.'} : null);
       const ship=life.wishlist?.active?.status==='building' ? crafts.find(([item])=>item.craft.wishId===life.wishlist.active.id)?.[0] : null;
       const field=authored.directed || takingABreak ? null : fieldVisit(state,base,built,{start:true,urgent:true});

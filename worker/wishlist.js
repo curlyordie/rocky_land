@@ -36,9 +36,9 @@ export function wishOptions(life, slot, roll, crafts) {
       {kind:'paint',id:item.id},2.4,{craft,interest:'art'});
   }
   if (slot-(list.lastNote ?? -Infinity)<9) return options;
-  const visible = crafts.map(([plan])=>plan.craft).filter(craft=>ideas[craft.kind] && !craft.edit && craft.stage!==2 && craft.stage!==3);
+  const visible = crafts.map(([plan])=>plan.craft).filter(craft=>(life.selfDirected ? craft.kind==='ship' : ideas[craft.kind]) && !craft.edit && craft.stage!==2 && craft.stage!==3);
   const used = new Set([active,...list.sketches,...list.archive].filter(Boolean).map(item=>item.craft.origin));
-  const idea=visible.find(craft=>!used.has(craft.origin)) ?? firstWish(life,list,slot,roll);
+  const idea=visible.find(craft=>!used.has(craft.origin)) ?? (life.selfDirected ? null : firstWish(life,list,slot,roll));
   if (idea && list.sketches.length<4) add('wishDesk','home','Writing a wish in the Wishbook','One sketch and one useful finding. If Euan approves it, the reward is getting to put it in the ward.',
     {kind:'sketch',craft:idea},active ? 1.2 : 6.2);
   const sketches=list.sketches.filter(item=>item.craft.kind!=='graffiti');
@@ -75,7 +75,7 @@ export function updateWish(life, plan, slot, lesson, roll, cafeExchange) {
   let noteThought=null;
   if (atDesk && list.noteReadAt==null) {
     list.noteReadAt=slot;
-    noteThought='Euan left a note. Sketch something I want, find one thing that makes the plan better, then ask him to approve it. The reward is seeing it go up in the ward.';
+    noteThought=life.selfDirected ? 'Euan left a note about bigger projects. I can work out what I want, research it, and bring him a plan when I need something new for the ward.' : 'Euan left a note. Sketch something I want, find one thing that makes the plan better, then ask him to approve it. The reward is seeing it go up in the ward.';
   }
   const active=list.active;
   const step=plan.free?.wish;

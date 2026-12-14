@@ -250,7 +250,7 @@ export async function learningSession(env, { slot, plan, learning, life, request
       query, reserve:provider=>reserveBudget(db,'reading-'+provider,36) }) : null);
     if (post && !seen.has(post.url)) {
       const page = {title:post.title,url:post.url,source:post.source,extract:post.observation,related:source?.related ?? []};
-      if (cafe && source) supporting.push(page);
+      if (source && (cafe || ((pick.visual || pick.area==='art') && source.thumbnail))) supporting.push(page);
       else source = page;
     }
   }

@@ -1,6 +1,7 @@
 // Rocky's drawings as real PNG files. Pure JavaScript: runs in the Worker (no canvas there) and in Node for tests.
 // The picture is rasterised from the stored strokes with anti-aliased round-capped lines, then written as an
 // 8-bit palette PNG (zlib-compressed by the platform's CompressionStream). Same strokes in, same bytes out.
+import { brushOpacity, brushPaths } from './brushes.js';
 import { INK, SHEET, strokeInk } from './drawings.js';
 
 export const PNG_SCALE = 5;
@@ -51,7 +52,7 @@ function palette(inks) {
   return colours;
 }
 
-function fillPolygon(pixels,width,height,stroke,scale,colour) {
+function fillPolygon(pixels,width,height,stroke,scale,colour,paint) {
   const points=stroke.p.map(([x,y])=>[x*scale,y*scale]);
   const rows=points.map(([,y])=>y);
   const first=Math.max(0,Math.ceil(Math.min(...rows)-.5));
@@ -68,7 +69,9 @@ function fillPolygon(pixels,width,height,stroke,scale,colour) {
     for(let i=1;i<intersections.length;i+=2) {
       const left=Math.max(0,Math.ceil(intersections[i-1]-.5));
       const right=Math.min(width,Math.ceil(intersections[i]-.5));
-      if(left<right) pixels.fill(colour,y*width+left,y*width+right);
+      if (paint) {
+        for (let x = left; x < right; x++) paint(y * width + x, 1);
+      } else if (left < right) pixels.fill(colour,y*width+left,y*width+right);
     }
   }
 }
@@ -80,40 +83,56 @@ export function rasterise(strokes, scale = PNG_SCALE) {
   const layered=strokes.some(stroke=>stroke.f);
   const custom=strokes.some(stroke=>stroke.hex);
   const inks=custom ? [...new Set(strokes.map(strokeInk))] : INK;
+  const trueColor = inks.length * STEPS >= 256 || strokes.some(stroke => stroke.brush || stroke.opacity !== undefined);
+  const rgb = trueColor ? new Uint8Array(width * height * 3) : null;
+  if (rgb) {
+    const background = hex(PNG_BACKGROUND);
+    for (let i = 0; i < rgb.length; i += 3) rgb.set(background, i);
+  }
   const indexes=new Map(inks.map((ink,index)=>[ink,index]));
   for (const stroke of strokes) {
     const base=(custom ? indexes.get(strokeInk(stroke)) : stroke.c)*STEPS;
+    const ink = rgb && hex(strokeInk(stroke));
+    const opacity = brushOpacity(stroke);
+    const paint = rgb && ((at, coverage) => {
+      for (let channel = 0; channel < 3; channel++) {
+        const i = at * 3 + channel;
+        rgb[i] = Math.round(rgb[i] + (ink[channel] - rgb[i]) * opacity * coverage);
+      }
+    });
     if(stroke.f) {
-      fillPolygon(pixels,width,height,stroke,scale,base+STEPS);
+      fillPolygon(pixels,width,height,stroke,scale,base+STEPS,paint);
       continue;
     }
     const radius = Math.max(.6, stroke.w * scale / 2);
     let x0 = width, y0 = height, x1 = 0, y1 = 0;
     // Long lines are cut into short pieces so each piece only touches a small box of pixels.
-    const pts = [];
-    stroke.p.forEach(([x, y], i) => {
-      const [px, py] = stroke.p[i - 1] ?? [x, y];
-      const pieces = Math.max(1, Math.ceil(Math.hypot(x - px, y - py) * scale / 6));
-      for (let k = i ? 1 : 0; k <= (i ? pieces : 0); k++) pts.push([(px + (x - px) * k / pieces) * scale, (py + (y - py) * k / pieces) * scale]);
-    });
     const reach = (radius + .5) * (radius + .5);
-    for (let i = 0; i < pts.length - 1; i++) {
-      const [ax, ay] = pts[i], [bx, by] = pts[i + 1];
-      const left = Math.max(0, Math.floor(Math.min(ax, bx) - radius - 1)), right = Math.min(width - 1, Math.ceil(Math.max(ax, bx) + radius + 1));
-      const top = Math.max(0, Math.floor(Math.min(ay, by) - radius - 1)), bottom = Math.min(height - 1, Math.ceil(Math.max(ay, by) + radius + 1));
-      x0 = Math.min(x0, left); x1 = Math.max(x1, right); y0 = Math.min(y0, top); y1 = Math.max(y1, bottom);
-      const dx = bx - ax, dy = by - ay, length = dx * dx + dy * dy;
-      for (let y = top; y <= bottom; y++) {
-        for (let x = left; x <= right; x++) {
-          const px = x + .5 - ax, py = y + .5 - ay;
-          const t = length ? Math.max(0, Math.min(1, (px * dx + py * dy) / length)) : 0;
-          const ex = px - dx * t, ey = py - dy * t;
-          const d2 = ex * ex + ey * ey;
-          if (d2 >= reach) continue;
-          const edge = radius + .5 - Math.sqrt(d2);
-          const level = edge >= 1 ? STEPS : Math.max(1, Math.round(edge * STEPS));
-          const at = y * width + x;
-          if (level > cover[at]) cover[at] = level;
+    for (const path of brushPaths(stroke)) {
+      const pts = [];
+      path.forEach(([x, y], i) => {
+        const [px, py] = path[i - 1] ?? [x, y];
+        const pieces = Math.max(1, Math.ceil(Math.hypot(x - px, y - py) * scale / 6));
+        for (let k = i ? 1 : 0; k <= (i ? pieces : 0); k++) pts.push([(px + (x - px) * k / pieces) * scale, (py + (y - py) * k / pieces) * scale]);
+      });
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [ax, ay] = pts[i], [bx, by] = pts[i + 1];
+        const left = Math.max(0, Math.floor(Math.min(ax, bx) - radius - 1)), right = Math.min(width - 1, Math.ceil(Math.max(ax, bx) + radius + 1));
+        const top = Math.max(0, Math.floor(Math.min(ay, by) - radius - 1)), bottom = Math.min(height - 1, Math.ceil(Math.max(ay, by) + radius + 1));
+        x0 = Math.min(x0, left); x1 = Math.max(x1, right); y0 = Math.min(y0, top); y1 = Math.max(y1, bottom);
+        const dx = bx - ax, dy = by - ay, length = dx * dx + dy * dy;
+        for (let y = top; y <= bottom; y++) {
+          for (let x = left; x <= right; x++) {
+            const px = x + .5 - ax, py = y + .5 - ay;
+            const t = length ? Math.max(0, Math.min(1, (px * dx + py * dy) / length)) : 0;
+            const ex = px - dx * t, ey = py - dy * t;
+            const d2 = ex * ex + ey * ey;
+            if (d2 >= reach) continue;
+            const edge = radius + .5 - Math.sqrt(d2);
+            const level = edge >= 1 ? STEPS : Math.max(1, Math.round(edge * STEPS));
+            const at = y * width + x;
+            if (level > cover[at]) cover[at] = level;
+          }
         }
       }
     }
@@ -124,24 +143,27 @@ export function rasterise(strokes, scale = PNG_SCALE) {
         if (!level) continue;
         cover[at] = 0;
         // Later chalk over earlier chalk: only paint if this stroke is at least as strong as what is there.
+        if (paint) {
+          paint(at, level / STEPS);
+          continue;
+        }
         const here = pixels[at], hereLevel = here ? (here - 1) % STEPS + 1 : 0;
         if (layered || level >= hereLevel || !here) pixels[at] = base + (layered && level<3 && here ? STEPS : level);
       }
     }
   }
-  return { width, height, pixels, inks };
+  return { width, height, pixels: rgb ?? pixels, inks: rgb ? null : inks };
 }
 
 // strokes -> PNG bytes. text: optional tEXt metadata (ASCII/Latin-1 only), e.g. { Title, Description }.
 export async function strokesToPng(strokes, { scale = PNG_SCALE, text = {} } = {}) {
   const { width, height, pixels, inks } = rasterise(strokes, scale);
-  const raw = new Uint8Array((width + 1) * height);
-  for (let y = 0; y < height; y++) raw.set(pixels.subarray(y * width, (y + 1) * width), y * (width + 1) + 1);
-  const colours = palette(inks);
-  const plte = new Uint8Array(colours.length * 3);
-  colours.forEach((rgb, i) => plte.set(rgb, i * 3));
-  const header = new Uint8Array([...u32(width), ...u32(height), 8, 3, 0, 0, 0]);
-  const parts = [new Uint8Array(PNG_SIGNATURE), chunk('IHDR', header), chunk('PLTE', plte)];
+  const stride = width * (inks ? 1 : 3);
+  const raw = new Uint8Array((stride + 1) * height);
+  for (let y = 0; y < height; y++) raw.set(pixels.subarray(y * stride, (y + 1) * stride), y * (stride + 1) + 1);
+  const header = new Uint8Array([...u32(width), ...u32(height), 8, inks ? 3 : 2, 0, 0, 0]);
+  const parts = [new Uint8Array(PNG_SIGNATURE), chunk('IHDR', header)];
+  if (inks) parts.push(chunk('PLTE', new Uint8Array(palette(inks).flat())));
   for (const [key, value] of Object.entries(text)) {
     const latin = String(value).normalize('NFKD').replace(/[^\x20-\x7e]/g, '').slice(0, 300);
     if (latin) parts.push(chunk('tEXt', new Uint8Array([...key, '\0', ...latin].map(ch => typeof ch === 'string' ? ch.charCodeAt(0) : ch))));

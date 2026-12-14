@@ -820,6 +820,7 @@ export function makeArt({ storybook } = {}) {
   function fieldDisplay(builds) {
     const group=new THREE.Group();
     for(const item of builds) {
+      if (item.kind==='excavation') continue;
       const [x,z]=item.point;
       const g=new THREE.Group();
       group.add(g);

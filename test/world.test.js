@@ -12,7 +12,8 @@ import { reserveChat } from '../worker/chat.js';
 import { normalizeResults, resetWebSearch, searchWeb, topicQuery, wantsWeb, webLimits } from '../worker/websearch.js';
 import { reserve, routine, runTick as advanceWorld, SLOT_MS, validateDecision } from '../worker/simulation.js';
 import { resetProfileCache } from '../worker/interests.js';
-import { lifeState } from '../worker/life.js';
+import { excavationDepth } from '../src/dig-sites.js';
+import { lifeState, liveVisit } from '../worker/life.js';
 import { operator } from '../worker/operator.js';
 import { beginning, disposition, planResident, publicResident, remember, rested, rickyRested } from '../worker/resident.js';
 import { isNight, landmarks as places, sleepNightId } from '../src/world-config.js';
@@ -1265,4 +1266,29 @@ test('a continued direction remembers a survey, acts on a matching condition, an
   assert.equal(state.life.fieldBuilds.filter(item=>item.kind==='shelter').length,1);
   assert.deepEqual(state.life.direction.results.filter(result=>result.survey).map(result=>result.survey.found),[false,true]);
   assert.match(state.experience.outcome,/I found a shelter/);
+});
+
+test('Rocky can excavate and fill land without a Wishlist decision', () => {
+  const slot = 2994480;
+  const life = lifeState(null,slot-1);
+  life.direction = readDirection({want:'Make a shallow hollow.',why:'I want to see the slope at a different level.',steps:[
+    {tool:'excavate',doing:'Dig out the hollow',x:23.4,z:18.1,radius:2,depth:1.2},
+    {tool:'remove',doing:'Fill the hollow back in',id:'last'}
+  ]},slot-1);
+  const before = {...beginning,slot:slot-1,location:'relay',energy:100,fullness:100,hydration:100,life};
+  const dig = planResident(before,slot,{autonomous:true,selfDirected:true});
+  assert.equal(dig.free.fieldBuild.kind,'excavation');
+  remember(dig,null,null);
+  liveVisit(dig,null);
+  const saved = JSON.parse(JSON.stringify(dig.state));
+  const [hollow] = saved.life.fieldBuilds;
+  assert.deepEqual(hollow.point,[23.4,18.1]);
+  assert.equal(excavationDepth(hollow,23.4,18.1),1.2);
+  assert.equal(excavationDepth(hollow,26,18.1),0);
+  saved.life.direction.steps.shift();
+  const fill = planResident(saved,slot+1,{autonomous:true,selfDirected:true});
+  assert.equal(fill.free.fieldBuild.remove,true);
+  remember(fill,null,null);
+  liveVisit(fill,null);
+  assert.deepEqual(fill.state.life.fieldBuilds,[]);
 });

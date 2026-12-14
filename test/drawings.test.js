@@ -10,7 +10,7 @@ import { GALLERY_LIMIT, validStrokes, strokesToSvg } from '../src/drawings.js';
 import { developDrawing, makePainting, paintingRequest, validPaintingBrief } from '../worker/paintings.js';
 import { lifeState } from '../worker/life.js';
 import { wallGallery } from '../src/wall.js';
-import { isPng, strokesToPng } from '../src/png.js';
+import { isPng, rasterise, strokesToPng } from '../src/png.js';
 import { landmarks } from '../src/world-config.js';
 
 const runtime = new Miniflare({
@@ -248,4 +248,29 @@ test('Rocky’s authored layout and palette survive a new painting and its revis
   assert.deepEqual(first.drawing.strokes.map(stroke=>stroke.hex),revision.drawing.strokes.map(stroke=>stroke.hex));
   const wall=wallGallery([revision.drawing,first.drawing,{topic:'Garden sculpture'},{topic:'The pier'},{topic:'the pier'}]);
   assert.deepEqual(wall.map(drawing=>drawing.topic),['Garden sculpture','The pier']);
+});
+
+test('brushes survive the drawing store and preserve size, colour and opacity in exports', async () => {
+  const slot = 180006;
+  const state = {...beginning, slot, life:lifeState(null, slot)};
+  const marks = 'b ink f00 4 1 2,5 40,5;b dry 0f0 1 1 2,16 40,16;b stipple 00f 2 1 2,26 40,26;b wash fff 8 .25 2,40 40,40';
+  const { drawing } = makePainting(state, {brief:validPaintingBrief({...brief, marks})});
+  assert.equal(validPaintingBrief({...brief, marks:'b mystery fff 1 1 1,1 2,2'}), null);
+  assert.equal(validPaintingBrief({...brief, marks:'b wash fff 1 2 1,1 2,2'}), null);
+  await ensureDrawings(DB);
+  await DB.batch(drawingStatements(DB, slot, drawing));
+  const stored = (await listDrawings(DB)).find(item => item.slot === slot);
+  assert.deepEqual(stored.strokes, drawing.strokes);
+  const svg = strokesToSvg(stored.strokes);
+  assert.match(svg, /stroke="#ff0000" stroke-width="4"/);
+  assert.match(svg, /stroke="#ffffff" stroke-width="8"[^>]*opacity="0.25"/);
+  assert.deepEqual(drawing.strokes.map(stroke => stroke.brush), ['ink','dry','stipple','wash']);
+  const { pixels, width } = rasterise(drawing.strokes, 5);
+  const pixel = (x, y) => [...pixels.slice((y * width + x) * 3, (y * width + x) * 3 + 3)];
+  assert.deepEqual(pixel(70, 25), [255, 0, 0]);
+  assert.deepEqual(pixel(70, 200), [80, 81, 96]);
+  assert.notDeepEqual(pixel(24, 130), pixel(31, 130));
+  const png = await strokesToPng(drawing.strokes);
+  assert.ok(isPng(png));
+  assert.equal(png[25], 2);
 });

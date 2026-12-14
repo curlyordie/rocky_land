@@ -9,3 +9,8 @@ export function openDigs(digs, builds, slot) {
 export function plantingDigs(digs, slot) {
   return digs.filter(dig=>slot-dig.at>=1 && slot-dig.at<plantingLifetime).reverse();
 }
+
+export function excavationDepth(dig, x, z) {
+  const distance = Math.hypot(x - dig.point[0], z - dig.point[1]);
+  return dig.depth * Math.max(0, 1 - (distance / dig.radius) ** 2);
+}

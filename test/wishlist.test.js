@@ -114,3 +114,11 @@ test('self-directed Rocky can act on an approved wish and feels the result',asyn
   assert.equal(plan.state.life.mood.kind,'Happy');
   assert.match(plan.state.life.mood.reason,/worthwhile/);
 });
+
+test('new self-directed wishes are reserved for larger projects', () => {
+  const life = {selfDirected:true,mood:{kind:'Settled'}};
+  updateWish(life,{location:'home',action:'diary'},100,null,roll);
+  const banner = {...craft,kind:'banner',target:'pub'};
+  assert.deepEqual(wishOptions(life,110,roll,[[{craft:banner},3]]),[]);
+  assert.equal(wishOptions(life,110,roll,[[{craft},3]])[0][0].wish.craft.kind,'ship');
+});

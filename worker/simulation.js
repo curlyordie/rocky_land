@@ -172,8 +172,8 @@ async function chooseDirection(env,tick,resident,profile,buildings) {
   try {
     await prepareChatLedger(env.DB);
     const day=tick.time.slice(0,10);
-    const reference=[life.lesson,...life.insights].find(item=>item?.area==='art' && item.thumbnail &&
-      item.thumbnail!==life.lastVisualReference);
+    const candidates=[life.lesson,...life.insights].filter(item=>item?.thumbnail && item.thumbnail!==life.lastVisualReference);
+    const reference=candidates.find(item=>item.visual) ?? candidates.find(item=>item.area==='art');
     const image=life.lastVisualStudy!==day ? await referencePixels(reference?.thumbnail) : null;
     reserved=await reserve(env.DB,tick.slot,day,image ? {...operator,reservation:visionReservation} : operator);
     if (!reserved) return;
@@ -321,7 +321,7 @@ export async function runTick(env, timestamp) {
     life.learnNudges = lessonRun.nudges;
     life.lastLearn = tick.slot;
     if (source.url) life.lastSourcedStudy = tick.slot;
-    life.lesson = {area:pick.area,topic:pick.label,title:pick.title,summary:lesson.summary,question:pick.question,reason:pick.reason,next:lesson.next,url:source.url,reference:source.reference ?? null,thumbnail:source.thumbnail ?? null,kind:pick.kind,depth:topic.depth,at:tick.slot};
+    life.lesson = {area:pick.area,topic:pick.label,title:pick.title,summary:lesson.summary,question:pick.question,reason:pick.reason,next:lesson.next,url:source.url,reference:source.reference ?? null,visual:pick.visual,thumbnail:source.thumbnail ?? null,kind:pick.kind,depth:topic.depth,at:tick.slot};
     if (selfDirected) saveInsight(life,life.lesson);
     life.mood = {kind:'Curious',strength:lesson.confidence>.6 ? 44 : 34,reason:`${pick.question} ${lesson.summary}`.slice(0,240),source:source.url,at:tick.slot};
     if (source.url && (topic.depth>=2 || !life.favorite)) life.favorite = {title:pick.title,url:source.url};

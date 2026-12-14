@@ -204,7 +204,7 @@ export function CityView({ snapshot, status, initialPage=null }) {
   const [unavailable,setUnavailable]=useState(false);
   const [context,setContext]=useState({ room:null, near:null, walking:false, follow:false, followRicky:false, canTalk:false, nearDog:false, nearWall:false, plaque:null, bedtime:'awake',atLake:false,atGarden:false,rowing:false });
   const [openVenue,setOpenVenue]=useState(null);
-  const { room,near,walking,follow,followRicky,canTalk,nearDog,nearWall,plaque,bedtime,rowing }=context;
+  const { room,near,walking,follow,followRicky,canTalk,nearDog,nearWall,plaque,bedtime,rowing,flying }=context;
   const pendingProject=useRef(null);
   const [shownProject,setShownProject]=useState(null);
   const [visitError,setVisitError]=useState('');
@@ -399,7 +399,7 @@ export function CityView({ snapshot, status, initialPage=null }) {
   const overview=activityOpen || phonePage==='in-progress' ? rockyOverview({snapshot,live,progress,drawings}) : null;
   const venueVisit=snapshot?.resident?.life?.venueVisits?.find(item=>item.location===room);
   return <section className={`game-view${room ? ' game-interior' : ''}`} aria-label="Playable city">
-    <div className="city-surface" ref={surface} role="region" tabIndex={0} aria-label="First-person city. Move with WASD, drag or use the left and right arrows to look, and interact with E."/>
+    <div className="city-surface" ref={surface} role="region" tabIndex={0} aria-label="First-person city. Move with WASD, drag or use the left and right arrows to look, jump with Space, double-tap Space to fly or land outdoors, and interact with E."/>
     <div className="game-vignette" aria-hidden="true"/>
     {ready && <span className="reticle" aria-hidden="true"/>}
     <span className="status-pin rocky-pin" ref={pin} hidden><StatusBubble status={rockyNow} who="rocky"/></span>
@@ -454,7 +454,10 @@ export function CityView({ snapshot, status, initialPage=null }) {
       <div className="game-controls">
         <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span>Move</span></span>
         <span><Mouse size={15}/><span>Drag to look</span></span>
-        <span>Walk through doors</span><span><kbd>E</kbd> <span>Interact</span></span>
+        <span><kbd>Space</kbd> <span>{flying ? 'Hold to rise' : 'Jump'}</span></span>
+        {!room && <span><kbd>Space</kbd> ×2 <span>{flying ? 'Land' : 'Fly'}</span></span>}
+        {flying && <span><kbd>Shift</kbd> <span>Descend</span></span>}
+        <span><kbd>E</kbd> <span>Interact</span></span>
         <span><kbd>F</kbd><kbd>G</kbd><kbd>T</kbd> <span>{pet.name}</span></span>
       </div>
       <DirectionPad scene={scene}/>

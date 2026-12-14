@@ -1,3 +1,4 @@
+import { excavationDepth } from './dig-sites.js';
 import * as THREE from 'three';
 import { bridges, cottages, downtown, heightAt, lake, lakeInlet, lookout, mapBounds, pavedCore, pier, pond, riverLevel, roads, waterDistance, waterLevel, waterways } from './world-map.js';
 import { cityTrees } from './navigation.js';
@@ -30,10 +31,25 @@ function terrainMesh(kit, snow=false, digs=[]) {
   const positions = [], colors = [];
   const tmp = new THREE.Color();
   const heights = [];
-  const holes=new Set(digs.map(({point})=>point.join(',')));
+  const holes = new Map();
+  for (const dig of digs) {
+    const [x, z] = dig.point;
+    if (dig.kind !== 'excavation') {
+      holes.set(x + ',' + z, .38);
+      continue;
+    }
+    for (let dz = Math.ceil(z - dig.radius); dz <= z + dig.radius; dz++) {
+      for (let dx = Math.ceil(x - dig.radius); dx <= x + dig.radius; dx++) {
+        const depth = excavationDepth(dig, dx, dz);
+        if (depth <= 0) continue;
+        const key = dx + ',' + dz;
+        holes.set(key, Math.max(depth, holes.get(key) ?? 0));
+      }
+    }
+  }
   for (let r = 0; r <= rows; r++) for (let q = 0; q <= cols; q++) {
     const x = extent[0] + q * step, z = extent[1] + r * step;
-    heights.push(heightAt(x,z)-(holes.has(x+','+z) ? .38 : 0));
+    heights.push(heightAt(x,z)-(holes.get(x+','+z) ?? 0));
   }
   const H = (q, r) => heights[r * (cols + 1) + q];
   const colorAt = (x, z, y) => {

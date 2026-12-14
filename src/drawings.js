@@ -1,3 +1,4 @@
+import { brushOpacity, brushPaths, brushTypes } from './brushes.js';
 // A drawing is a list of marks on a 100 x 64 sheet. Each mark has a color index, line weight and points.
 // Marks with f:true are filled shapes. The older line-art motifs are still used by posters and archived sketches.
 
@@ -270,15 +271,18 @@ export const strokeCount = strokes => strokes.reduce((n, s) => n + s.p.length, 0
 export function strokesToSvg(strokes, { background = '#16172b', width = 400 } = {}) {
   const paths = strokes.map(s => {
     const colour=strokeInk(s);
-    const coordinates=s.p.map(([x,y])=>`${x} ${y}`).join(' L');
-    return s.f ? `<path d="M${coordinates} Z" fill="${colour}" fill-rule="evenodd"/>` :
-      `<path d="M${coordinates}" stroke="${colour}" stroke-width="${s.w}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+    const opacity = s.opacity !== undefined || s.brush ? ` opacity="${brushOpacity(s)}"` : '';
+    const coordinates = brushPaths(s).map(points => 'M' + points.map(([x,y])=>`${x} ${y}`).join(' L')).join(' ');
+    return s.f ? `<path d="${coordinates} Z" fill="${colour}" fill-rule="evenodd"${opacity}/>` :
+      `<path d="${coordinates}" stroke="${colour}" stroke-width="${s.w}" fill="none" stroke-linecap="round" stroke-linejoin="round"${opacity}/>`;
   }).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SHEET.width} ${SHEET.height}" width="${width}"><rect width="100" height="64" fill="${background}"/>${paths}</svg>`;
 }
 export function validStrokes(strokes) {
   return Array.isArray(strokes) && strokes.length > 0 && strokes.length <= 140 && strokes.every(s => s &&
     Number.isInteger(s.c) && s.c >= 0 && s.c < INK.length && Number.isFinite(s.w) && s.w>=0 && s.w<=16 &&
+    (s.brush===undefined || (!s.f && brushTypes.includes(s.brush))) &&
+    (s.opacity===undefined || (Number.isFinite(s.opacity) && s.opacity>=.05 && s.opacity<=1)) &&
     (s.hex===undefined || /^#[0-9a-f]{6}$/i.test(s.hex)) && (s.f===undefined || s.f===true) && Array.isArray(s.p) && s.p.length >= (s.f ? 3 : 2) && s.p.length <= 90 &&
     s.p.every(pt => Array.isArray(pt) && pt.length === 2 && pt.every(n=>Number.isFinite(n) && Math.abs(n)<=200)));
 }
