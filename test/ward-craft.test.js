@@ -1,7 +1,8 @@
+import { CatmullRomCurve3, Vector3 } from 'three';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { wardCraftOptions, finishWardCraft } from '../worker/ward-craft.js';
-import { heightAt, setLakeInlet, waterDistance, waterLevel } from '../src/world-map.js';
+import { heightAt, pier, sailingWaypoints, setLakeInlet, waterDistance, waterLevel } from '../src/world-map.js';
 
 test('a maritime question can develop into a persistent three-visit construction project', () => {
   const roll = () => .2;
@@ -42,4 +43,23 @@ test('the new inlet adds navigably distinct water beyond the old lake shore', ()
     assert.ok(heightAt(...point)<waterLevel);
     assert.ok(waterDistance([22,-24.15])>0,'the pier approach stays above water');
   } finally {setLakeInlet(false);}
+});
+
+
+test('the expanded inlet stays connected and the full sailing circuit clears the shoreline', () => {
+  const inlet=[29,-49];
+  const oldHeight=heightAt(...inlet);
+  assert.ok(waterDistance(inlet)>0);
+  const harbor=[pier.center[0]+pier.dir[0]*pier.length/2+1.25,pier.center[1]+pier.dir[1]*pier.length/2+.4];
+  const track=new CatmullRomCurve3([harbor,...sailingWaypoints].map(([x,z])=>new Vector3(x,0,z)),true,'centripetal');
+  try {
+    setLakeInlet(true);
+    assert.ok(heightAt(...inlet)<waterLevel);
+    for (const {x,z} of track.getPoints(360)) {
+      assert.ok(waterDistance([x,z]) < -2,`boat clearance at ${x}, ${z}`);
+    }
+  } finally {
+    setLakeInlet(false);
+  }
+  assert.equal(heightAt(...inlet),oldHeight);
 });

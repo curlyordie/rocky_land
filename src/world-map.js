@@ -46,9 +46,14 @@ const inBox = ([l, t, r, b], [x, z], pad = 0) => x >= l - pad && x <= r + pad &&
 export const waterLevel = -.32;
 // Mercury Lake: round, north-east of the centre, with the pier on its south shore.
 export const lake = { center: [22, -36], radius: 10 };
-export const lakeInlet = { center:[26,-43], radius:6.5 };
+export const lakeInlet = { center:[26.5,-43], radius:9.5 };
+export const sailingWaypoints = [[27,-32],[28,-37],[32,-42],[29,-49],[24,-48],[20,-43],[16,-37],[17,-33]];
 let inletOpen = false;
-export function setLakeInlet(open) { inletOpen = !!open; }
+export function setLakeInlet(open) {
+  if (inletOpen===!!open) return;
+  inletOpen=!!open;
+  terrainCache.clear();
+}
 const lakeDistance = (x,z) => Math.min(Math.hypot(x-lake.center[0],z-lake.center[1])-lake.radius,
   inletOpen ? Math.hypot(x-lakeInlet.center[0],z-lakeInlet.center[1])-lakeInlet.radius : Infinity);
 // The river leaves the lake on its south-east side and runs south past the east end of town.

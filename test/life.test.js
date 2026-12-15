@@ -112,3 +112,20 @@ test('visitor leads can fade while Rocky keeps his own work and takes care of hi
   assert.equal(intentions.find(item=>item.subject==='A ward puzzle').status,'considering');
   assert.ok(intentions.every(item=>!item.results.length));
 });
+
+
+test('Rocky can choose to sail his finished ship after a long break in self-directed mode', () => {
+  const life=lifeState(null,baseline.slot);
+  life.ward={lake:{kind:'ship',stage:3,at:baseline.slot-70}};
+  const previous={...baseline,location:'garden',life};
+  const options={autonomous:true,selfDirected:true};
+  const slots=Array.from({length:144},(_,i)=>baseline.slot+i+1);
+  const sail=slots.map(slot=>planResident(previous,slot,options)).find(plan=>plan.action==='row');
+  assert.ok(sail);
+  remember(sail,null,null);
+  liveVisit(sail,null);
+  assert.equal(sail.state.experience.sailing,true);
+  const recent={...previous,lastRow:baseline.slot};
+  assert.ok(slots.slice(0,23).every(slot=>planResident(recent,slot,options).action!=='row'));
+  assert.notEqual(planResident({...previous,energy:10},sail.state.slot,options).action,'row');
+});

@@ -53,7 +53,7 @@ export function directionPrompt(resident, profile, buildings, maxBytes=3600) {
     interests:profile?.interests?.slice(0,4).map(item=>item.label),
     places:[...Object.keys(landmarks),...buildings.slice(-6).map(item=>item.id)],
     objects:life.fieldBuilds.slice(-4).map(({id,kind,location,point,title})=>[id,kind,location,point,short(title,26)]),
-    tools:{observe:'visit a place',survey:'test a condition',row:'take out my boat',write:'write text in my journal',read:'look up a subject',sketch:'make a visible sketch',
+    tools:{observe:'visit a place',survey:'test a condition',row:'take out my boat on Mercury Lake; sail the expanded inlet if my ship is rigged',write:'write text in my journal',read:'look up a subject',sketch:'make a visible sketch',
       excavate:'dig a depression in the land',prototype:'make a small playable or readable work',music:'compose',talk:'speak to Ricky',rest:'sleep',plant:'tend the garden',
       place:objects,exhibit:'put an earlier artwork on display in the ward',revise:'move, turn or recolor an existing object',remove:'take down an existing object'}
   };
@@ -187,7 +187,7 @@ export function recordDirection(state, plan, {drawing,workshop,tune,lesson,dialo
     surveyWard(state.life,{location:plan.location,site,criterion:step.criterion}) : null;
   const results={
     observe:'I stopped at '+place+(site ? ' near '+site.join(', ')+' on '+surfaceKind(site) : '')+'. The sky was '+weather+'.',
-    survey:measured?.text,row:'I took the boat out on Mercury Lake.',
+    survey:measured?.text,row:state.experience.sailing ? 'I sailed beyond the old shoreline and back to the pier.' : 'I took the boat out on Mercury Lake.',
     write:diary, read:lesson?.summary, sketch:drawing?.caption, prototype:workshop && ('I made “'+workshop.project.title+'”. '+(workshop.practice?.change ?? '')),
     music:tune && 'I wrote “'+tune.title+'”.', talk:dialogue?.lines?.find(line=>line.who==='ricky')?.text,
     rest:'I went to bed.', plant:state.experience.gardenWork?.title,

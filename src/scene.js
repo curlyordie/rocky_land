@@ -15,7 +15,7 @@ import { createDog } from './dog.js';
 import { builtPlaces, cityLocation, cottagePlaces, district, homeInterior, kennel, landmarks, placeOf, wallLayout } from './world-config.js';
 import { DRAW_MS, DRAW_START_MS, drawingProgress, paintBoard, paintGallery, paintKennelWindow, paintPoster, revealStrokes, wallGallery } from './wall.js';
 import { cityLayout, footprint, pathBetween, setCityLayout, walkable } from './navigation.js';
-import { downtown as _downtown, lake as lakeShape, lakeInlet, setLakeInlet, lookout as lookoutSpot, mapBounds, pier, roads, surfaceAt, waterDistance, waterLevel, waterways, bridges as bridgeList, pond } from './world-map.js';
+import { downtown as _downtown, lake as lakeShape, lakeInlet, sailingWaypoints, setLakeInlet, lookout as lookoutSpot, mapBounds, pier, roads, surfaceAt, waterDistance, waterLevel, waterways, bridges as bridgeList, pond } from './world-map.js';
 const pierEnd=[pier.center[0]+pier.dir[0]*pier.length/2,pier.center[1]+pier.dir[1]*pier.length/2];
 import { createRockyRig, disposeRockyModel, loadRockyModel } from './rocky-model.js';
 
@@ -55,7 +55,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
   boat.group.rotation.y=Math.PI/2;
   city.add(boat.group);
   const sailingCourse=new THREE.CatmullRomCurve3([harbor,
-    ...[[27,-32],[29,-38],[27,-46],[23,-44],[17,-39],[17,-34]].map(([x,z])=>new THREE.Vector3(x,boatY,z))
+    ...sailingWaypoints.map(([x,z])=>new THREE.Vector3(x,boatY,z))
   ],true,'centripetal');
   let ship=null, inletOpen=false, worksKey='', decorations=null;
   let cityPlan={};

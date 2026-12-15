@@ -8,6 +8,8 @@ import { chooseFreeLife, lifeState, publicLife, restoredLife } from './life.js';
 import { pet, sleepNightId } from '../src/world-config.js';
 import { thresholds } from '../src/status.js';
 import { selectable } from './topics.js';
+import { WORLD_SLOT_MS } from '../src/life-world.js';
+import { weatherAt } from '../src/sky-clock.js';
 
 const schema = `CREATE TABLE IF NOT EXISTS resident_memory (
   slot INTEGER PRIMARY KEY REFERENCES ticks(slot),
@@ -92,6 +94,20 @@ export function applyVisitorFeeds(state, feeds = {}) {
   return state;
 }
 
+function sailingVisit(state, previous) {
+  const {slot,life,energy}=state;
+  const ship=life.ward?.lake;
+  if (ship?.stage!==3 || energy<=45) return null;
+  const elapsed=slot-(state.lastRow ?? ship.at ?? slot);
+  if (elapsed<24 || weatherAt(slot*WORLD_SLOT_MS).kind==='rain') return null;
+  const nearLake=['lake','garden'].includes(previous?.location);
+  const chance=Math.min(.45,.12+(elapsed-24)/240+(nearLake ? .12 : 0));
+  if (roll(slot,901)>=chance) return null;
+  return {action:'row',location:'lake',interest:'nature',activity:'Taking the sailing ship out on Mercury Lake',
+    thought:nearLake ? 'I could see the mast from the path. It’s been a while since I took her out.' :
+      'I’ve been thinking about that stretch of water beyond the old shore. I feel like taking the ship out.'};
+}
+
 export function planResident(previous, slot, { night = false, feeds, affinity = {}, built = [], autonomous = false, selfDirected = false, profile, visitorTopic } = {}) {
   const base=previous ?? beginning;
   const elapsed=previous ? Math.min(12,Math.max(1,slot-previous.slot)) : 1;
@@ -161,8 +177,9 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
           .sort((a,b)=>b[1]-a[1])[0]?.[0] : life.lesson?.url && crafts.some(([item])=>item.craft.kind==='ship' && item.craft.url) ?
           {action:'wishDesk',location:'home',interest:'places',activity:'Opening the Wishbook',thought:'I want to try something from my reading.'} : null);
       const approved=approvedWishWork(life,crafts);
+      const sail=authored.directed || takingABreak || canRead ? null : sailingVisit(state,base);
       const field=authored.directed || takingABreak ? null : fieldVisit(state,base,built,{start:true,urgent:true});
-      free=approved ?? (authored.directed || takingABreak ? authored : wish ?? field ??
+      free=approved ?? (authored.directed || takingABreak ? authored : sail ?? wish ?? field ??
         (canRead ? {action:'study',location:'relay',interest:'oddities',activity:'Picking up my reading',
           thought:'I want to see where the questions I’ve been keeping lead.',learn:true} : remembered) ??
         fieldVisit(state,base,built,{start:true}) ?? authored);
