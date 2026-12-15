@@ -1071,7 +1071,7 @@ test('Rocky keeps working from memory while his direction provider fails', async
   }
   const snapshot=await (await worker.fetch(new Request('https://local.test/api/snapshot'),env)).json();
   const intentions=snapshot.resident.life.intentions;
-  assert.ok(snapshot.resident.life.practice.some(item=>item.title==='Chiaroscuro' && item.kind==='art'));
+  assert.ok(!snapshot.resident.life.practice.some(item=>item.title==='Chiaroscuro' && item.kind==='art'), 'a failed authoring call does not publish a stock painting');
   assert.ok(intentions.find(item=>item.subject==='Wildflowers and pollinators').results.some(result=>result.destination==='garden'));
   assert.ok(calls>3 && calls<=operator.dailyDecisions);
   const usage=await DB.prepare("SELECT COUNT(*) AS n FROM ai_usage WHERE reserved=? AND status='complete'").bind(operator.reservation).first('n');
@@ -1117,7 +1117,7 @@ test('Rocky uses a lesson, revises his work, and can put it on display in the wa
     {at:gameLesson,title:'Positive feedback',area:'science',summary:'An amplified result can become the next input.',url:gameSource}
   ];
   life.direction=readDirection({want:'Try the reflected light from two distances.',why:'I want to see which edge still reads across the path.',steps:[
-    {tool:'sketch',subject:'Late light at the pier',doing:'Painting at a distance',study:artLesson,composition:'open'},
+    {tool:'sketch',subject:'Late light at the pier',doing:'Painting at a distance',study:artLesson,composition:'open',marks:'b stipple fc8 3 1 15,45 50,45;b stipple 48c 2 1 10,52 70,52'},
     {tool:'sketch',subject:'Late light at the pier',doing:'Moving closer',previous:first,study:artLesson,composition:'close'},
     {tool:'exhibit',doing:'Showing the second version where I began',previous:first+1,place:'lake'}
   ]},first-1);

@@ -7,7 +7,7 @@ import { runTick, SLOT_MS } from '../worker/simulation.js';
 import { beginning, planResident } from '../worker/resident.js';
 import { chooseSubject, drawingStatements, ensureDrawings, listDrawings, makeDrawing } from '../worker/drawings.js';
 import { GALLERY_LIMIT, validStrokes, strokesToSvg } from '../src/drawings.js';
-import { developDrawing, makePainting, paintingRequest, validPaintingBrief } from '../worker/paintings.js';
+import { developDrawing, drawingIdea, makePainting, paintingRequest, validPaintingBrief } from '../worker/paintings.js';
 import { lifeState } from '../worker/life.js';
 import { wallGallery } from '../src/wall.js';
 import { isPng, rasterise, strokesToPng } from '../src/png.js';
@@ -212,37 +212,35 @@ test('an autonomous draw visit saves an AI-authored painting and renders it thro
   assert.equal(studio.drawings[0].study.style,brief.style);
 });
 
-test('Bauhaus studies of perspective and sculpture have different subjects and compositions', async () => {
-  const state={slot:180004,art:{bauhaus:{practices:3,source:'https://en.wikipedia.org/wiki/Bauhaus'}},life:lifeState(null,180004)};
-  const draw=subject=>developDrawing(state,{directed:{subject,composition:'close'},interest:'art'});
-  const street=draw('Perspective (graphical)');
-  const sculpture=draw('Garden sculpture design');
-  assert.equal(street.record.style,sculpture.record.style);
-  assert.equal(street.record.scene,'street');
-  assert.equal(sculpture.record.scene,'sculpture');
-  assert.match(street.drawing.why,/pavement edges/);
-  assert.match(sculpture.drawing.why,/space between the two forms/);
-  const forms=work=>work.drawing.strokes.filter(mark=>mark.f).slice(1).map(mark=>mark.p);
-  assert.ok(forms(street).length>=12 && forms(sculpture).length>=12);
-  assert.notDeepEqual(forms(street),forms(sculpture));
-  for (const {drawing} of [street,sculpture]) {
-    assert.ok(validStrokes(drawing.strokes));
-    assert.ok(isPng(await strokesToPng(drawing.strokes)));
-  }
+test('Rocky rejects near-identical layouts across titles and palettes and waits for authored art', () => {
+  const state={slot:180004,life:lifeState(null,180004)};
+  state.life.insights=[{at:20,title:'Pointillism',summary:'Separate colour marks can blend at a distance.',url:'https://example.test/study',style:'pointillism'}];
+  const free={directed:{subject:'Late light',study:20},interest:'art'};
+  const idea=drawingIdea(state,free,[]);
+  assert.equal(idea.insight.at,20);
+  assert.match(paintingRequest(state,null,idea).prompt.currentIdea.study.takeaway,/blend at a distance/);
+  assert.equal(developDrawing(state,free,idea),null);
+  const first=validPaintingBrief({...brief,marks:'f a83bd2 20,40 40,15 60,40;l fff 1 10,30 60,30'});
+  const second=validPaintingBrief({...brief,title:'A different title',style:'New style',marks:'f 123 21,41 41,15 59,40;l 987 1 11,31 60,30'});
+  const {drawing}=developDrawing(state,free,idea,first);
+  assert.equal(drawing.url,'https://example.test/study');
+  assert.equal(developDrawing(state,free,drawingIdea(state,free,[drawing]),second),null);
 });
 
 test('Rocky’s authored layout and palette survive a new painting and its revision', () => {
   const state={slot:180004,life:lifeState(null,180004)};
   const marks='f 234 0,0 100,0 100,64 0,64;f f81 15,40 60,28 60,51 15,53;f bdc 35,29 43,14 55,23;'+
     'e f81 73,15 5,5;l bdc 1 12,59 55,53;l 234 2 18,42 59,30;l bdc 1 20,47 40,44';
-  const first=developDrawing(state,{directed:{subject:'Late light',styleName:'Glass dusk',marks},interest:'art',thought:'An experiment with warm light.'});
+  const original={directed:{subject:'Late light',styleName:'Glass dusk',marks},interest:'art',thought:'An experiment with warm light.'};
+  const first=developDrawing(state,original,drawingIdea(state,original,[]));
   assert.deepEqual([...new Set(first.drawing.strokes.map(stroke=>stroke.hex))],['#223344','#ff8811','#bbddcc']);
   assert.equal(first.drawing.strokes.length,7);
   assert.equal(first.drawing.motif,'painting-open-1:Glass dusk');
   state.life.practice=[{...first.record,at:state.slot}];
   state.slot++;
-  const revision=developDrawing(state,{directed:{subject:'Late light',previous:state.slot-1,composition:'off-center'},
-    interest:'art',thought:'Moving the light off-centre.'});
+  const edit={directed:{subject:'Late light',previous:state.slot-1,composition:'off-center'},
+    interest:'art',thought:'Moving the light off-centre.'};
+  const revision=developDrawing(state,edit,drawingIdea(state,edit,[first.drawing]));
   assert.equal(revision.record.parent,state.slot-1);
   assert.notDeepEqual(first.drawing.strokes,revision.drawing.strokes);
   assert.deepEqual(first.drawing.strokes.map(stroke=>stroke.hex),revision.drawing.strokes.map(stroke=>stroke.hex));
