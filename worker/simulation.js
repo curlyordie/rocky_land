@@ -151,8 +151,9 @@ async function decide(env, tick, resident, session, autonomous=false, visitor=nu
   } catch (error) {
     console.warn('AI decision failed', error?.name);
     if (reserved) {
-      await env.DB.prepare("UPDATE ai_usage SET status = 'uncertain' WHERE decision_slot = ?")
-        .bind(tick.slot).run().catch(() => {});
+      // An unfinished sketch keeps its full reservation without pausing unrelated AI work.
+      await env.DB.prepare('UPDATE ai_usage SET status = ? WHERE decision_slot = ?')
+        .bind(work ? 'complete' : 'uncertain',tick.slot).run().catch(() => {});
     }
     return null;
   }
