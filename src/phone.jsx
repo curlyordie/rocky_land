@@ -419,6 +419,20 @@ function InProgressPage({ report,onVisit,state,recent,recap,returning,open }) {
       <h3>{project.title}</h3>
       <ProjectDetails project={project} onVisit={onVisit}/>
     </article>)}
+    {(state?.life?.fieldworkReuse || state?.life?.fieldworkHistory?.length>0) && <details className="thought-card soft phone-more">
+      <summary>What he found around the ward</summary>
+      {state.life.fieldworkReuse && <div>
+        <p>{state.life.fieldworkReuse.text}</p>
+        <ProjectVisit visit={state.life.fieldworkReuse.visit} onVisit={onVisit}/>
+      </div>}
+      {state.life.fieldworkHistory?.map(project=>{
+        const result=project.results.at(-1);
+        return <div key={result?.at ?? project.want}>
+          <h3>{project.want}</h3>
+          {result && <><p>{result.text}</p><ProjectVisit visit={result.visit} onVisit={onVisit}/></>}
+        </div>;
+      })}
+    </details>}
     <details className="thought-card soft phone-more">
       <summary>More from the ward</summary>
       {recap.length>0 && <div>

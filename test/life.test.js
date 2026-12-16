@@ -1,3 +1,5 @@
+import { weatherAt } from '../src/sky-clock.js';
+import { finishFieldwork } from '../worker/fieldwork.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { beginning, planResident, publicResident, remember } from '../worker/resident.js';
@@ -128,4 +130,31 @@ test('Rocky can choose to sail his finished ship after a long break in self-dire
   const recent={...previous,lastRow:baseline.slot};
   assert.ok(slots.slice(0,23).every(slot=>planResident(recent,slot,options).action!=='row'));
   assert.notEqual(planResident({...previous,energy:10},sail.state.slot,options).action,'row');
+});
+
+test('a verified shelter changes Rocky’s route on a later rainy visit and survives reload', () => {
+  const start=baseline.slot;
+  const slot=Array.from({length:10000},(_,offset)=>start+offset).find(slot=>weatherAt(slot*600000).kind==='rain');
+  assert.ok(slot);
+  const point=[-10.4,-3.1];
+  const shelter={id:91,kind:'shelter',point,at:slot-5};
+  const life=lifeState(null,slot-1);
+  life.fieldBuilds=[shelter];
+  life.fieldwork={want:'Find cover',location:'relay',criterion:'cover',anchor:point,phase:'verify',results:[]};
+  const state={...baseline,life,slot:slot-2,experience:{},view:''};
+  finishFieldwork(state,{free:{fieldwork:'verify'},location:'relay'});
+  assert.equal(life.fieldNotes[0].objectId,shelter.id);
+  const previous={...baseline,slot:slot-1,location:'relay',life:JSON.parse(JSON.stringify(life))};
+  const options={autonomous:true,selfDirected:true};
+  const plan=planResident(previous,slot,options);
+  assert.equal(plan.free.fieldwork,'reuse');
+  assert.deepEqual(plan.free.site,point);
+  remember(plan,null,null);
+  finishFieldwork(plan.state,plan);
+  assert.deepEqual(plan.state.life.fieldworkReuse.visit.point,point);
+  assert.equal(plan.state.life.lastShelterUse,slot);
+  assert.notEqual(planResident(plan.state,slot+1,options).free?.fieldwork,'reuse');
+  assert.notEqual(planResident({...previous,life:{...previous.life,fieldBuilds:[]}},slot,options).free?.fieldwork,'reuse');
+  const moved={...shelter,point:[point[0]+1,point[1]]};
+  assert.notEqual(planResident({...previous,life:{...previous.life,fieldBuilds:[moved]}},slot,options).free?.fieldwork,'reuse');
 });

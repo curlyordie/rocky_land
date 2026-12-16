@@ -230,7 +230,7 @@ export async function runTick(env, timestamp) {
   const profile=await cachedProfile(db);
   const autonomous=usesAutonomy(env);
   const selfDirected=env.LIFE_MODE==='self-directed';
-  const visitor=autonomous && !selfDirected ? await presenceSince(db,timestamp) : null;
+  const visitor=autonomous ? await presenceSince(db,timestamp) : null;
   if (autonomous) previous=await withSavedWishDecision(db,previous);
   // His own buildings: he studies in the ones that match what he is reading about.
   const buildings = await loadBuildings(db,{create:true});
@@ -438,10 +438,11 @@ export async function runTick(env, timestamp) {
     ? intention ? intentionDialogue(intention) : !selfDirected ? await companionDialogue(env,resident,tick.slot,tick.location,{allowChange:true}) : null
     : null;
   const cafeExchange=autonomous && plan.action==='cafeChat' ? await cafeConversation(env,resident,tick.slot,plan.free?.wish?.kind==='ask' ? resident.life.wishlist.active : null) : null;
-  const diary=autonomous ? liveVisit(plan,evidence,{voice,visitor,dialogue,cafeExchange}) : null;
+  const diary=autonomous ? liveVisit(plan,evidence,{voice,visitor:selfDirected ? null : visitor,dialogue,cafeExchange}) : null;
   if (selfDirected) {
-    finishFieldwork(resident,plan);
-    if (plan.free?.fieldwork) resident.want=resident.life.fieldwork.want;
+    finishFieldwork(resident,plan,visitor);
+    if (plan.free?.fieldwork==='reuse') resident.want=plan.free.thought;
+    else if (plan.free?.fieldwork && resident.life.fieldwork) resident.want=resident.life.fieldwork.want;
     else if (resident.life.direction) resident.want=resident.life.direction.want;
     resident.location=plan.location;
     recordDirection(resident,plan,{drawing,workshop,tune,lesson:lessonRun?.lesson,

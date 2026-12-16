@@ -1,7 +1,8 @@
 import { approvedWishWork, wishOptions } from './wishlist.js';
 import { wardCraftOptions } from './ward-craft.js';
 import { roll } from './life.js';
-import { fieldVisit } from './fieldwork.js';
+import { cafeChatVisit, cafeChatWeight } from './cafe-chat.js';
+import { fieldVisit, rememberedShelterVisit } from './fieldwork.js';
 import { directedVisit } from './self-direction.js';
 import { considerIntentions, intentionOptions } from './intentions.js';
 import { chooseFreeLife, lifeState, publicLife, restoredLife } from './life.js';
@@ -178,8 +179,11 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
           {action:'wishDesk',location:'home',interest:'places',activity:'Opening the Wishbook',thought:'I want to try something from my reading.'} : null);
       const approved=approvedWishWork(life,crafts);
       const sail=authored.directed || takingABreak || canRead ? null : sailingVisit(state,base);
-      const field=authored.directed || takingABreak ? null : fieldVisit(state,base,built,{start:true,urgent:true});
-      free=approved ?? (authored.directed || takingABreak ? authored : sail ?? wish ?? field ??
+      const shelter=authored.directed || takingABreak || canRead || approved ? null : rememberedShelterVisit(state,base,built);
+      const social=authored.directed || takingABreak || canRead || approved || shelter ? null :
+        slot-(life.cafeChat?.lastAt ?? -Infinity)>=24 && cafeChatWeight(life,slot)>0 && roll(slot,902)<.16 ? cafeChatVisit : null;
+      const field=authored.directed || takingABreak || shelter || social ? null : fieldVisit(state,base,built,{start:true,urgent:true});
+      free=approved ?? (authored.directed || takingABreak ? authored : sail ?? wish ?? shelter ?? social ?? field ??
         (canRead ? {action:'study',location:'relay',interest:'oddities',activity:'Picking up my reading',
           thought:'I want to see where the questions I’ve been keeping lead.',learn:true} : remembered) ??
         fieldVisit(state,base,built,{start:true}) ?? authored);

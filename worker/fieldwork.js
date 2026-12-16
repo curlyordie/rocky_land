@@ -3,6 +3,7 @@ import { weatherAt } from '../src/sky-clock.js';
 import { WORLD_SLOT_MS } from '../src/life-world.js';
 import { groundNear } from './artefacts.js';
 import { roll } from './life.js';
+import { cityLayout, pathBetween } from '../src/navigation.js';
 import { surveyWard } from './ward-observation.js';
 
 const places=Object.keys(landmarks);
@@ -20,6 +21,26 @@ function chooseSite(state,previous) {
     const nearby=placeOf(current)?.stop ? 1/(1+gap(landmarks[id].stop,placeOf(current).stop)/15) : 0;
     return {id,score:novelty+nearby+Number(id===lead)*1.2};
   }).sort((a,b)=>b.score-a.score)[0].id;
+}
+
+export function rememberedShelterVisit(state, previous, built=[]) {
+  const {life,slot}=state;
+  if (slot-(life.lastShelterUse ?? -Infinity)<18 || weatherAt(slot*WORLD_SLOT_MS).kind!=='rain') return null;
+  const from=previous?.experience?.site ?? placeOf(previous?.location)?.stop;
+  if (!from) return null;
+  const layout=cityLayout();
+  for (const note of life.fieldNotes ?? []) {
+    if (note.criterion!=='cover' || note.objectId==null || !note.objectPoint) continue;
+    const shelter=life.fieldBuilds.find(item=>item.id===note.objectId && item.kind==='shelter');
+    if (!shelter || gap(shelter.point,note.objectPoint)>.25 || gap(shelter.point,from)>22 || !pathBetween(from,shelter.point,layout).length) continue;
+    const obstructed=built.some(place=>place.center && gap(shelter.point,place.center)<Math.hypot(...place.size.slice(0,2))/2);
+    if (obstructed) continue;
+    return {action:'observe',location:note.location,site:shelter.point,interest:'places',
+      activity:'Going back to a shelter he checked before',
+      thought:'Rain again. I know somewhere nearby with a roof.',
+      fieldwork:'reuse',shelterId:shelter.id};
+  }
+  return null;
 }
 
 export function fieldVisit(state,previous,built,{start=false,urgent=false}={}) {
@@ -45,6 +66,9 @@ export function fieldVisit(state,previous,built,{start=false,urgent=false}={}) {
     project={want:goals[criterion]+' near '+name,
       why:reasons[criterion]+(dogLead ? ' Ricky’s been over that way.' : ''),criterion,location,
       anchor:landmarks[location].stop,phase:'check',started:slot,readyAt:slot,results:[]};
+    if (life.fieldwork?.closedAt!=null) {
+      life.fieldworkHistory=[life.fieldwork,...(life.fieldworkHistory ?? [])].slice(0,6);
+    }
     life.fieldwork=project;
   }
   if (slot<project.readyAt) return null;
@@ -73,24 +97,44 @@ export function fieldVisit(state,previous,built,{start=false,urgent=false}={}) {
 }
 
 // Persist observations separately from narration, so a return visit can change the next action.
-export function finishFieldwork(state,plan) {
+export function finishFieldwork(state,plan,visitor=null) {
   const phase=plan.free?.fieldwork;
   if (!phase) return;
   const {life,slot}=state;
+  if (phase==='reuse') {
+    const shelter=life.fieldBuilds.find(item=>item.id===plan.free.shelterId && item.kind==='shelter');
+    if (!shelter) return;
+    life.lastShelterUse=slot;
+    const place=placeOf(plan.location)?.name ?? 'the ward';
+    const text='I came back to the shelter near '+place+' when it started raining. I knew where to stop this time.';
+    life.fieldworkReuse={at:slot,text,visit:{location:plan.location,point:shelter.point}};
+    state.view=text;
+    state.experience.outcome=text;
+    if (life.thought) life.thought={...life.thought,text};
+    if (life.journal.at(-1)?.slot===slot) life.journal=[...life.journal.slice(0,-1),{...life.journal.at(-1),text}];
+    return;
+  }
   const project=life.fieldwork;
   const {location,anchor,criterion}=project;
   const observed=surveyWard(life,{location,site:phase==='alternate' ? plan.free.site : anchor,criterion});
-  const made=plan.free.fieldBuild;
+  const made=plan.free.fieldBuild && life.fieldBuilds.find(item=>item.id===plan.free.fieldBuild.id && item.at===slot);
   const text=made ? 'I put a '+made.kind+' within reach of the approach. I’ll come back and check it.' :
-    phase==='blocked' ? 'I didn’t find a spot for a change on this visit. I’m leaving it for now.' : observed.text;
+    phase==='blocked' ? 'I didn’t find a usable spot on this visit.' : observed.text;
   let next={...project,results:[...project.results,{...observed,text,at:slot,visit:{location,point:made?.point ?? observed.point}}].slice(-4)};
   if (made) {
     next={...next,phase:'verify',readyAt:slot+checkAfter};
+  } else if ((phase==='verify' || phase==='blocked') && ['cover','seating'].includes(criterion) &&
+      !observed.found && !project.retried && life.fieldBuilds.length<60) {
+    next={...next,phase:'build',retried:true,readyAt:slot+12};
   } else if (phase==='check' && !observed.found) {
     next={...next,phase:criterion==='access' ? 'alternate' : 'build',readyAt:slot+1};
   } else {
     next={...next,closedAt:slot};
-    life.fieldNotes=[{location,at:slot,criterion,found:observed.found,text},...(life.fieldNotes ?? []).filter(note=>note.location!==location)].slice(0,12);
+    life.fieldNotes=[{...observed,at:slot,text},...(life.fieldNotes ?? []).filter(note=>note.location!==location || note.criterion!==criterion)].slice(0,12);
+    if (visitor!=null && phase==='verify' && observed.found && slot-(life.lastFieldShare ?? -Infinity)>=36) {
+      life.lastFieldShare=slot;
+      life.asides=[{text:'I went back to check something. '+text,where:placeOf(location)?.name,activity:plan.activity,at:95}];
+    }
   }
   life.fieldwork=next;
   state.view=text;
