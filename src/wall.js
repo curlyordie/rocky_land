@@ -1,3 +1,4 @@
+import { repeatsDrawing } from './drawing-similarity.js';
 import { brushOpacity, brushPaths } from './brushes.js';
 import { SHEET, strokeInk } from './drawings.js';
 
@@ -11,10 +12,24 @@ export function drawingProgress(slot, now = Date.now()) {
   return Math.min(1, Math.max(0, (now - slot * SLOT_LENGTH_MS - DRAW_START_MS) / DRAW_MS));
 }
 
+export function wallDrawing(drawings, slot, working) {
+  return working ? drawings.find(drawing=>drawing.slot===slot) ?? null : drawings[0] ?? null;
+}
+
+export function groupWallDrawings(drawings) {
+  const distinct=[], similar=[];
+  for (const drawing of drawings) {
+    const group=drawing.strokes && repeatsDrawing(drawing.strokes,distinct.filter(item=>item.strokes)) ? similar : distinct;
+    group.push(drawing);
+  }
+  return {distinct,similar};
+}
+
 export function wallGallery(drawings) {
   const featured=drawings[0];
   const seen=new Set(featured ? [featured.topic?.toLowerCase()] : []);
-  return drawings.slice(1).filter(drawing=>{
+  const earlier=groupWallDrawings(drawings).distinct.filter(drawing=>drawing!==featured);
+  return earlier.filter(drawing=>{
     const subject=drawing.topic?.toLowerCase();
     if (seen.has(subject)) return false;
     seen.add(subject);

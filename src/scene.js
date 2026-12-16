@@ -13,7 +13,7 @@ import { look, tierFor } from './look.js';
 import { createAtmosphere } from './atmosphere.js';
 import { createDog } from './dog.js';
 import { builtPlaces, cityLocation, cottagePlaces, district, homeInterior, kennel, landmarks, placeOf, wallLayout } from './world-config.js';
-import { DRAW_MS, DRAW_START_MS, drawingProgress, paintBoard, paintGallery, paintKennelWindow, paintPoster, revealStrokes, wallGallery } from './wall.js';
+import { DRAW_MS, DRAW_START_MS, drawingProgress, paintBoard, paintGallery, paintKennelWindow, paintPoster, revealStrokes, wallDrawing, wallGallery } from './wall.js';
 import { cityLayout, footprint, pathBetween, setCityLayout, walkable } from './navigation.js';
 import { downtown as _downtown, lake as lakeShape, lakeInlet, sailingWaypoints, setLakeInlet, lookout as lookoutSpot, mapBounds, pier, roads, surfaceAt, waterDistance, waterLevel, waterways, bridges as bridgeList, pond } from './world-map.js';
 const pierEnd=[pier.center[0]+pier.dir[0]*pier.length/2,pier.center[1]+pier.dir[1]*pier.length/2];
@@ -127,6 +127,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
   const wall=city.userData.wall;
   let drawings=[];
   let wallDirty=true;
+  let boardKey;
   let wallPainted=-1;
   let wallLive={progress:1,tip:null};
   let sleepClock=0;
@@ -574,16 +575,20 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
   // Keeps the board in step with the clock of the visit it belongs to, so every visitor sees the same stroke at the same moment.
   function updateWall() {
     if(!wall) return;
-    const current=drawings[0];
-    const live=!!current && action()==='draw' && current.slot===worldSlot;
+    const working=drawingNow();
+    const current=wallDrawing(drawings,worldSlot,working);
+    const live=working && !!current;
     const progress=live ? drawingProgress(current.slot) : 1;
+    const key=[working,current?.slot,progress===1].join(':');
     wallLive.progress=progress;
     const [vx,vz]=point(visitor.group);
     const close=!activeRoom && distance([vx,vz],landmarks.wall.center)<26;
-    if(!wallDirty && !(live && progress<1 && close && elapsed-wallPainted>.14)) return;
+    if(!wallDirty && key===boardKey && !(live && progress<1 && close && elapsed-wallPainted>.14)) return;
+    boardKey=key;
     wallPainted=elapsed;
     if(wallDirty) paintGallery(wall.gallery.canvas,wallGallery(drawings));
-    paintBoard(wall.board.canvas,current,progress,{time:elapsed});
+    paintBoard(wall.board.canvas,current,progress,{time:elapsed,
+      ...(working ? {waiting:"Rocky is working out a new piece."} : {})});
     wallLive.tip=current && progress<1 ? revealStrokes(current.strokes,progress).tip : null;
     wall.board.texture.needsUpdate=true;
     if(wallDirty) wall.gallery.texture.needsUpdate=true;

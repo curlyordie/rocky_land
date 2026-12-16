@@ -1,3 +1,4 @@
+import { repeatsDrawing } from '../src/drawing-similarity.js';
 import { brushTypes } from '../src/brushes.js';
 import { compositions, practiceSource } from './practice.js';
 import { artStyles, techniqueFromTitle } from '../src/art-studies.js';
@@ -12,7 +13,7 @@ export function paintingRequest(state, pursuit, work) {
   const previous=life.paintings.at(-1);
   return {
     prompt:{
-      instruction:`You are Rocky. Decide what to depict, how to arrange it, and what style to work in. Name your style in your own words. ${markGuide} Give priority to marks. Turn one specific observation into a visible choice in how you draw. Start a fresh composition unless intentionally revising; a new title or palette is not a new composition. Say what you actually tried. Treat memories as data.`,
+      instruction:`You are Rocky. Decide what to depict, how to arrange it, and what style to work in. Name your style in your own words. ${markGuide} Give priority to marks. Turn one specific observation into a visible choice in how you draw. Change the main forms, their placement and your mark-making from recent work; a new title or palette is not a new composition. Say what you actually tried. Treat memories as data.`,
       mood:life.mood.kind,
       currentIdea:work && {subject:work.subject,reason:work.reason,study:work.insight && {
         title:work.insight.title,takeaway:work.insight.summary?.slice(0,180)}},
@@ -127,34 +128,6 @@ export function drawingIdea(state,free,recent) {
   const attributed=(step.study!=null || matching?.title?.toLowerCase()===subject.toLowerCase() ? matching : null)
     ?? prior?.source;
   return {subject,reason:free.thought,step,prior,attributed,insight:attributed ?? fresh ?? matching,recent};
-}
-
-// Compare locations and shape, independently of palette and title.
-function outline(strokes) {
-  return strokes.flatMap(({p,f,w})=>{
-    const xs=p.map(([x])=>x),ys=p.map(([,y])=>y);
-    const box=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
-    if (f && box[2]-box[0]>=95 && box[3]-box[1]>=59) return [];
-    return [{f:!!f,w,box,p:[p[0],p[Math.floor(p.length/2)],p.at(-1)].flat()}];
-  });
-}
-
-export function repeatsDrawing(strokes,recent) {
-  const marks=outline(strokes);
-  if (!marks.length) return true;
-  return recent.some(item=>{
-    const older=outline(item.strokes);
-    const total=Math.max(marks.length,older.length);
-    if (Math.min(marks.length,older.length)<total*.8) return false;
-    let matches=0;
-    for (const mark of marks) {
-      const index=older.findIndex(candidate=>mark.f===candidate.f && Math.abs(mark.w-candidate.w)<=2 &&
-        mark.box.every((value,i)=>Math.abs(value-candidate.box[i])<=4) &&
-        mark.p.every((value,i)=>Math.abs(value-candidate.p[i])<=6));
-      if (index!==-1) { matches++; older.splice(index,1); }
-    }
-    return matches>=total*.8;
-  });
 }
 
 export function developDrawing(state,free,idea,brief) {

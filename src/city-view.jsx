@@ -14,7 +14,7 @@ import { StatusBubble } from './bubble.jsx';
 import { rickyStatus, rockyStatus } from './status.js';
 import { strokesToSvg } from './drawings.js';
 import { look } from './look.js';
-import { drawingProgress } from './wall.js';
+import { drawingProgress, groupWallDrawings } from './wall.js';
 import { currentActivity, inProgressReport } from './current-activity.js';
 
 const placeIcons = { gallery: Images, garden: Sprout, lake: Waves, relay: Monitor, university: GraduationCap, kitchen: Utensils, pub: Music2, diner: Coffee, market: ShoppingCart, home: House, wall: Palette, lookout: Compass, playpark: PawPrint };
@@ -91,6 +91,13 @@ function WallGallery({ onClose }) {
     return () => controller.abort();
   }, []);
   const when = value => new Date(value.replace(' ', 'T') + (value.endsWith('Z') ? '' : 'Z')).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const grid=items=><ul className="wall-grid">{items.map(item => <li key={item.id}>
+      <Chalk drawing={item}/>
+      <strong>{item.topic}</strong>
+      <small>{item.why ? item.why : item.caption}</small>
+      <span>{when(item.created_at)}{item.url && <> · <a href={item.url} target="_blank" rel="noopener noreferrer">Source</a></>} · <a href={`/media/drawings/${item.id}.png?download=1`} download>PNG</a></span>
+    </li>)}</ul>;
+  const {distinct,similar}=groupWallDrawings(state.items ?? []);
   return <dialog ref={ref} className="map-dialog wall-gallery" onCancel={event => { event.preventDefault(); onClose(); }} aria-labelledby="wall-title">
     <div className="map-head">
       <div><span className="ui-label"><Palette size={14}/> Chalk wall</span><h2 id="wall-title">Rocky’s drawings</h2></div>
@@ -99,12 +106,8 @@ function WallGallery({ onClose }) {
     {state.error && <p>The gallery won’t load right now. Try again in a moment.</p>}
     {!state.items && !state.error && <p>Fetching the wall…</p>}
     {state.items && !state.items.length && <p>Rocky hasn’t drawn anything yet. Give him a bit.</p>}
-    {state.items && state.items.length > 0 && <ul className="wall-grid">{state.items.map(item => <li key={item.id}>
-      <Chalk drawing={item}/>
-      <strong>{item.topic}</strong>
-      <small>{item.why ? item.why : item.caption}</small>
-      <span>{when(item.created_at)}{item.url && <> · <a href={item.url} target="_blank" rel="noopener noreferrer">Source</a></>} · <a href={`/media/drawings/${item.id}.png?download=1`} download>PNG</a></span>
-    </li>)}</ul>}
+    {distinct.length>0 && grid(distinct)}
+    {similar.length>0 && <details><summary>Similar drawings ({similar.length})</summary>{grid(similar)}</details>}
   </dialog>;
 }
 
@@ -291,7 +294,7 @@ export function CityView({ snapshot, status, initialPage=null }) {
   const age=worldSeconds(world?.slot,now);
   const reading=readingAt(research,age);
   const residentState=snapshot?.resident;
-  const drawingVisit=residentState?.experience?.action==='draw';
+  const drawingVisit=residentState?.experience?.action==='draw' && !!residentState.experience.drawing;
   const liveDrawing=drawingVisit && drawingProgress(world?.slot,now)<1;
   useEffect(()=>{
     larder.current=residentState?.pantry ? { pantry:{...residentState.pantry}, ricky:{...residentState.ricky}, asleep:residentState.asleep } : null;

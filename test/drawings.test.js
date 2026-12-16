@@ -9,7 +9,7 @@ import { chooseSubject, drawingStatements, ensureDrawings, listDrawings, makeDra
 import { GALLERY_LIMIT, validStrokes, strokesToSvg } from '../src/drawings.js';
 import { developDrawing, drawingIdea, makePainting, paintingRequest, validPaintingBrief } from '../worker/paintings.js';
 import { lifeState } from '../worker/life.js';
-import { wallGallery } from '../src/wall.js';
+import { groupWallDrawings, wallDrawing, wallGallery } from '../src/wall.js';
 import { isPng, rasterise, strokesToPng } from '../src/png.js';
 import { landmarks } from '../src/world-config.js';
 
@@ -271,4 +271,23 @@ test('brushes survive the drawing store and preserve size, colour and opacity in
   const png = await strokesToPng(drawing.strokes);
   assert.ok(isPng(png));
   assert.equal(png[25], 2);
+});
+
+
+test('the wall leaves the live canvas empty until Rocky has a drawing for this visit', () => {
+  const prior={slot:180000};
+  const newest={slot:180001};
+  assert.equal(wallDrawing([prior],180001,true),null);
+  assert.equal(wallDrawing([newest,prior],180001,true),newest);
+  assert.equal(wallDrawing([prior],180001,false),prior);
+});
+
+test('small added details do not make the same composition a new gallery image', () => {
+  const main={strokes:[
+    {f:true,w:0,p:[[10,40],[20,15],[35,40]]},
+    {f:true,w:0,p:[[48,10],[64,20],[49,40]]},
+    {w:3,p:[[28,34],[70,26]]}
+  ]};
+  const copy={strokes:[...main.strokes,...Array.from({length:8},(_,i)=>({w:1,p:[[70+i,42],[71+i,42]]}))]};
+  assert.deepEqual(groupWallDrawings([main,copy]),{distinct:[main],similar:[copy]});
 });
