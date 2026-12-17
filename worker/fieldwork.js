@@ -125,7 +125,7 @@ export function finishFieldwork(state,plan,visitor=null) {
     next={...next,phase:'verify',readyAt:slot+checkAfter};
   } else if ((phase==='verify' || phase==='blocked') && ['cover','seating'].includes(criterion) &&
       !observed.found && !project.retried && life.fieldBuilds.length<60) {
-    next={...next,phase:'build',retried:true,readyAt:slot+12};
+    next={...next,phase:'build',retried:true,readyAt:slot+checkAfter};
   } else if (phase==='check' && !observed.found) {
     next={...next,phase:criterion==='access' ? 'alternate' : 'build',readyAt:slot+1};
   } else {
