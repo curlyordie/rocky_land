@@ -48,3 +48,25 @@ export function practiceContext(life) {
       practiceText(item.style ? artStyles[item.style]?.name : item.rule,24),practiceText(item.change,64)])
   };
 }
+
+// Select older sourced lessons from the durable notebook using the current project's vocabulary.
+export async function recallStudies(db, life) {
+  const phrase=[life.direction?.want,life.direction?.steps[0]?.subject,life.favorite?.title,life.lesson?.title]
+    .filter(Boolean).join(' ').toLowerCase();
+  const terms=[...new Set(phrase.match(/[a-z0-9]{4,}/g) ?? [])]
+    .filter(word=>!['this','that','from','want','make','with','project','learn','trying'].includes(word)).slice(0,6);
+  if (!terms.length) return [];
+  const clause="lower(t.name || ' ' || l.summary) LIKE ?";
+  try {
+    const {results}=await db.prepare(`SELECT l.slot AS at,t.name AS title,t.area,l.summary,l.url
+      FROM rocky_learnings l JOIN rocky_topics t ON t.slug=l.topic
+      WHERE l.url IS NOT NULL AND l.kind<>'skim' AND (${terms.map(()=>clause).join(' OR ')})
+      ORDER BY (${terms.map(()=>clause).join(' + ')}) DESC,l.slot DESC LIMIT 6`)
+      .bind(...terms.map(term=>'%'+term+'%'),...terms.map(term=>'%'+term+'%')).all();
+    const seen=new Set((life.insights ?? []).map(item=>item.url));
+    return (results ?? []).filter(item=>!seen.has(item.url) && seen.add(item.url)).slice(0,3);
+  } catch (error) {
+    if (!/no such table/.test(error?.message ?? '')) console.warn('Notebook recall unavailable',error?.name);
+    return [];
+  }
+}

@@ -4,6 +4,8 @@ A first-person cyberpunk neighborhood where visitors can walk, follow Rocky, ent
 
 **[Follow the first-time Cloudflare hosting guide](docs/cloudflare-setup.md)** to put Rocky Land on a free `workers.dev` address.
 
+[Rocky’s projects and Workshop releases](docs/rocky-autonomy.md) covers project history, owner controls, and the dedicated GitHub workspace.
+
 ## Run the populated demo
 
 Use Node.js 22.12 or newer and npm 10 or 11. From the repository root, run:

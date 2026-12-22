@@ -401,6 +401,10 @@ export function CityView({ snapshot, status, initialPage=null }) {
   const collection=room ? venueResources(placeOf(room),Math.floor(now/600000)) : null;
   const overview=activityOpen || phonePage==='in-progress' ? rockyOverview({snapshot,live,progress,drawings}) : null;
   const venueVisit=snapshot?.resident?.life?.venueVisits?.find(item=>item.location===room);
+  const liveRelease=snapshot?.releases?.releases.find(item=>item.slot===snapshot.releases.active);
+  const workshop=snapshot?.workshop ?? [];
+  const arcadeProject=workshop.find(item=>item.type!=='zine' && item.slot===(shownProject?.slot ?? liveRelease?.project))
+    ?? (shownProject?.slot == null ? workshop.find(item=>item.type!=='zine') : null);
   return <section className={`game-view${room ? ' game-interior' : ''}`} aria-label="Playable city">
     <div className="city-surface" ref={surface} role="region" tabIndex={0} aria-label="First-person city. Move with WASD, drag or use the left and right arrows to look, jump with Space, double-tap Space to fly or land outdoors, and interact with E."/>
     <div className="game-vignette" aria-hidden="true"/>
@@ -427,7 +431,7 @@ export function CityView({ snapshot, status, initialPage=null }) {
       {room && <button className="hud-button hud-text" type="button" onClick={()=>scene.current?.exit()}><ArrowLeft size={16}/> Outside</button>}
     </div>
     {collection && openVenue===room && <VenueView key={room} collection={collection} visit={venueVisit} room={room} selection={shownProject}
-      workshop={snapshot?.workshop?.find(item=>item.type!=='zine' && (shownProject?.slot==null || item.slot===shownProject.slot))} onClose={()=>setOpenVenue(null)}/>}
+      workshop={arcadeProject} onClose={()=>setOpenVenue(null)}/>}
     {activityOpen && (!room || openVenue!==room) && <ActivityPanel onClose={closeActivity} overview={overview} onOpen={openPhone} onVisit={ready ? visitProject : null}/>}
     <button className="mini-map" type="button" aria-label="Open map" onClick={()=>setMapOpen(true)} hidden={!!room}>
       <canvas ref={minimap} width={192} height={118} aria-hidden="true"/>

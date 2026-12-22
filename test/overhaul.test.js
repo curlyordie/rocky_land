@@ -1,0 +1,179 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFile, readdir } from 'node:fs/promises';
+import { Miniflare } from 'miniflare';
+import worker from '../worker/index.js';
+import { adoptDirection, projectId, repeatingFailure, stepSignature } from '../worker/lifework.js';
+import { lifeState } from '../worker/life.js';
+import { publishNextRelease, releasePlayable } from '../worker/releases.js';
+import { beginning, residentMemory } from '../worker/resident.js';
+import { readDirection } from '../worker/self-direction.js';
+import { runTick, SLOT_MS } from '../worker/simulation.js';
+import { validGame } from '../worker/workshop-games.js';
+
+const game={resource:'Ink',start:3,scenes:[
+  {text:'The printer is running dry.',moves:[['Test one letter',1,-1],['Make a whole print',2,-3]]},
+  {text:'The letter works.',moves:[]}, {text:'The print is ready.',moves:[]}
+]};
+const gameTwo={...game,start:2,scenes:[
+  {text:'The plate jams.',moves:[['Clean the plate',3,1],['Finish early',1,0]]},
+  ...game.scenes.slice(1),{text:'The plate is clear.',moves:[['Make a print',2,-3],['Finish early',1,0]]}
+]};
+
+test('game releases reject reachable dead ends even if other choices can finish',()=>{
+  const trapped=structuredClone(gameTwo);
+  trapped.scenes[0].moves[0][2]=-2;
+  trapped.scenes[3].moves=[['Make a print',2,-2]];
+  trapped.scenes[0].moves.push(['Print from here',2,0]);
+  assert.equal(validGame(trapped),true);
+  assert.equal(releasePlayable(trapped),false);
+  assert.equal(releasePlayable(gameTwo),true);
+});
+
+test('Rocky can park and resume an earlier ambition and must change a repeatedly failed method',()=>{
+  const life=lifeState(null,6300);
+  const want='Build a book about typesetting';
+  const step={tool:'read',doing:'Looking up printing',subject:'Movable type'};
+  const plan=(value,slot)=>readDirection({want,why:'I want to be able to print my own book.',steps:[step],...value},slot);
+  assert.ok(adoptDirection(life,plan({horizon:'several days'},6300),6300));
+  const signature=stepSignature(life.direction.steps[0]);
+  life.direction.results=[6301,6302].map(at=>({status:'failed',text:'No readable source returned.',at,signature}));
+  assert.ok(repeatingFailure(life,life.direction.steps[0],6303));
+  assert.equal(repeatingFailure(life,readDirection({want,why:'Different sources.',steps:[{...step,subject:'Letterpress studio'}]},6303).steps[0],6303),false);
+  assert.equal(adoptDirection(life,plan({disposition:'completed',steps:[],resume:true},6303),6303),false);
+  assert.equal(adoptDirection(life,plan({},6303),6303),false);
+  assert.ok(adoptDirection(life,plan({want:'Look out over the lake',steps:[]},6304),6304));
+  assert.equal(life.personalProjects[0].disposition,'parked');
+  const restored=lifeState({life:JSON.parse(JSON.stringify(life))},6500);
+  assert.ok(adoptDirection(restored,plan({project:6300},6500),6500));
+  assert.equal(projectId(restored.direction),6300);
+  assert.equal(restored.direction.horizon,'several days');
+  assert.equal(restored.direction.results.length,2);
+});
+
+test('scheduled visits across three days use old evidence, produce revised work, and publish verified releases',async t=>{
+  const runtime=new Miniflare({cf:false,enableDevRegistry:false,telemetry:{enabled:false},workers:[{config:{
+    name:'release-tests',compatibilityDate:'2025-11-01',
+    manifest:{mainModule:'index.js',modules:{'index.js':{type:'esm',contents:'export default {fetch(){return new Response()}}'}}},
+    env:{DB:{type:'d1',id:'overhaul-test'}}
+  }}]});
+  t.after(()=>runtime.dispose());
+  const database=await runtime.getD1Database('DB');
+  const files=(await readdir(new URL('../migrations/',import.meta.url))).filter(file=>file.endsWith('.sql')).sort();
+  const migrations=await Promise.all(files.map(file=>readFile(new URL('../migrations/'+file,import.meta.url),'utf8')));
+  await database.batch(migrations.join('\n').split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
+  const start=Date.parse('2026-12-14T12:00:00Z')/SLOT_MS;
+  let now=start*SLOT_MS;
+  const DB={prepare:sql=>database.prepare(sql.replaceAll("'now'", "'"+new Date(now).toISOString()+"'")),batch:database.batch.bind(database)};
+  t.mock.method(Date,'now',()=>now);
+  const oldSlot=start-4400;
+  const source='https://en.wikipedia.org/wiki/Letterpress_printing';
+  const life=lifeState(null,start-1);
+  life.favorite={title:'Letterpress',url:source};
+  life.insightsRestored=true;
+  life.direction=readDirection({want:'Look around',why:'Check whether the street is dry.',
+    steps:[{tool:'observe',doing:'Checking the street',place:'relay'}]},start-1);
+  await DB.batch([
+    DB.prepare('INSERT INTO rocky_topics(slug,name,area,first_slot,last_slot) VALUES (?,?,?,?,?)').bind('letterpress','Letterpress','art',oldSlot,oldSlot),
+    DB.prepare('INSERT INTO rocky_learnings(slot,topic,kind,question,summary,url,confidence,created_at) VALUES (?,?,?,?,?,?,?,?)')
+      .bind(oldSlot,'letterpress','followup','Why proof a single letter?','A single proof saves ink before a whole print.',source,1,new Date(oldSlot*SLOT_MS).toISOString()),
+    DB.prepare('INSERT INTO ticks VALUES (?,?,?)').bind(start-1,'home',new Date((start-1)*SLOT_MS).toISOString()),
+    DB.prepare('CREATE TABLE IF NOT EXISTS resident_memory(slot INTEGER PRIMARY KEY REFERENCES ticks(slot), state TEXT NOT NULL)'),
+    DB.prepare('INSERT INTO resident_memory VALUES (?,?)').bind(start-1,JSON.stringify({
+      ...beginning,slot:start-1,energy:100,hydration:100,fullness:100,ricky:{fullness:100,water:100},life
+    }))
+  ]);
+  let drafted=0;
+  const memorySeen=[];
+  const env={DB,LIFE_MODE:'self-directed',AI_MODE:'cloudflare',AI_ACCOUNT_POLICY:'dedicated-free-ledger-only',
+    WISH_APPROVAL_KEY:'test-owner',ROCKY_GITHUB_REPO:'curlyordie/rocky-workshop',ROCKY_GITHUB_TOKEN:'fake-token',
+    AI:{async run(model,request){
+      const context=JSON.parse(request.messages[0].content);
+      if (!context.continuity) return {response:{}};
+      memorySeen.push(context.practice.studied.find(([slot])=>slot===oldSlot));
+      const want='Make a small letterpress game',why='A proof saves ink. I want players to decide when they have enough evidence.';
+      const subject='Proof before printing';
+      if (drafted++===0) return {response:{want,why,horizon:'several days',steps:[
+        {tool:'prototype',doing:'Model the one-letter proof',study:oldSlot,subject,game},
+        {tool:'release',doing:'Try to release a work I cannot find',previous:1}
+      ]}};
+      const work=(await DB.prepare('SELECT MIN(slot) AS slot FROM rocky_workshop').first())?.slot;
+      if (drafted===2) return {response:{want,why,resume:true,steps:[
+        {tool:'release',doing:'Release the saved proof game',previous:work},
+        {tool:'prototype',doing:'Add a jam and a way to clean the plate',study:oldSlot,subject,previous:work,game:gameTwo}
+      ]}};
+      const latest=await DB.prepare('SELECT MAX(slot) AS slot FROM rocky_workshop').first('slot');
+      if (drafted===3) return {response:{want,why,resume:true,steps:[{tool:'release',doing:'Release the game with a repair choice',previous:latest}]}};
+      return {response:{want,why,resume:true,steps:[],disposition:'completed'}};
+    }}
+  };
+  const request=(path,init)=>worker.fetch(new Request('https://local.test'+path,init),env);
+  const owner=action=>request('/api/rocky/owner',{headers:{Authorization:'Bearer test-owner'},...(action && {method:'POST',body:JSON.stringify(action)})});
+  await runTick(env,now);
+  assert.ok(memorySeen[0]);
+  assert.equal(projectId((await residentMemory(DB)).life.direction),start);
+  assert.equal((await residentMemory(DB)).life.direction.steps.length,2);
+  assert.equal(await runTick(env,now),false);
+  for (const day of [0,144,288]) {
+    for (let offset=1;offset<=27;offset++) {
+      now=(start+day+offset)*SLOT_MS;
+      await runTick({...env},now);
+    }
+  }
+  const snapshot=await (await request('/api/snapshot')).json();
+  const journey=snapshot.resident.life.personalProjects.find(item=>item.id===start);
+  assert.equal(journey.horizon,'several days');
+  assert.ok(journey.milestones.some(item=>item.tool==='release' && item.status==='failed'));
+  assert.equal(journey.milestones.filter(item=>item.tool==='release' && item.status==='completed').length,2);
+  assert.ok((await DB.prepare('SELECT COUNT(DISTINCT location) AS n FROM ticks').first('n'))>=4);
+  assert.ok((await DB.prepare('SELECT MAX(n) AS max FROM (SELECT COUNT(*) AS n FROM ai_usage GROUP BY utc_day)').first('max'))<=12);
+  const [latest,earlier]=snapshot.releases.releases;
+  assert.equal(snapshot.releases.active,latest.slot);
+  assert.equal(snapshot.workshop.find(item=>item.slot===earlier.project).lineage.source.url,source);
+  const preview=await request(earlier.play);
+  assert.match(preview.headers.get('content-security-policy'),/default-src 'none'/);
+  assert.match(await preview.text(),/printer is running dry/);
+  assert.equal((await request('/api/rocky/owner')).status,401);
+  assert.equal((await owner({action:'planning-cap',value:10000})).status,400);
+  assert.equal((await (await owner({action:'planning-cap',value:500})).json()).planningCap,500);
+  assert.equal((await owner({action:'pause'})).status,200);
+  assert.equal(await runTick(env,now+SLOT_MS),false);
+  assert.equal((await owner({action:'resume'})).status,200);
+  assert.equal((await (await owner({action:'rollback',slot:earlier.slot})).json()).liveRelease,earlier.slot);
+
+  const commit='a'.repeat(40);
+  let content;
+  const calls=[];
+  const fakeGitHub=async(url,options)=>{
+    calls.push([url,options.method]);
+    assert.equal(options.headers.Authorization,'Bearer fake-token');
+    assert.match(url,/^https:\/\/api\.github\.com\/repos\/curlyordie\/rocky-workshop\/contents\/projects\/\d+\.html/);
+    if (url.endsWith('?ref=main')) return new Response(null,{status:404});
+    if (options.method==='PUT') {
+      const body=JSON.parse(options.body);
+      assert.equal(body.branch,'main');
+      assert.match(body.message,/Rocky Land project/);
+      content=body.content;
+      return Response.json({commit:{sha:commit}},{status:201});
+    }
+    assert.ok(url.endsWith('?ref='+commit));
+    return Response.json({content});
+  };
+  assert.equal(await publishNextRelease({...env,ROCKY_GITHUB_REPO:'curlyordie/rocky_land'},now,fakeGitHub),false);
+  assert.equal((await owner({action:'disable-github'})).status,200);
+  assert.equal(await publishNextRelease(env,now,fakeGitHub),false);
+  assert.equal(calls.length,0);
+  assert.equal((await owner({action:'enable-github'})).status,200);
+  assert.equal(await publishNextRelease(env,now,fakeGitHub),true);
+  assert.equal(calls.length,3);
+  const blocked=async()=>new Response(null,{status:403});
+  for (let attempt=0;attempt<4;attempt++) assert.equal(await publishNextRelease(env,now+attempt*16*60_000,blocked),false);
+  const report=await (await request('/api/rocky/releases')).json();
+  assert.equal(report.active,earlier.slot);
+  assert.equal(report.releases[0].commit,'https://github.com/curlyordie/rocky-workshop/commit/'+commit);
+  assert.equal(report.releases[1].status,'failed');
+  assert.equal(report.releases[1].attempts,3);
+  assert.equal((await owner({action:'retry-publish',slot:latest.slot})).status,200);
+  assert.equal((await (await request('/api/rocky/releases')).json()).releases[1].status,'queued');
+  assert.ok((await (await owner()).json()).projects.some(project=>project.id===start));
+});

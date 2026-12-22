@@ -56,7 +56,7 @@ export function Tune({ tune,onVisit }) {
   </article>;
 }
 
-export function StudioView({ projects = [], onVisit }) {
+export function StudioView({ projects = [], releases, onVisit }) {
   const { data, error } = useGallery();
   const tunes = data?.tunes ?? [], drawings = data?.drawings ?? [];
   return <>
@@ -77,6 +77,16 @@ export function StudioView({ projects = [], onVisit }) {
         {project.source && <a href={project.source} target="_blank" rel="noopener noreferrer">Inspiration</a>}
       </div>
     </article>)}</div> : <div className="empty">His workshop is quiet for now.</div>}
+    {releases?.releases.length>0 && <section>
+      <h2 className="mind-heading">Workshop releases</h2>
+      <div className="mind-grid">{releases.releases.map(item=><article className="record workshop-project" key={item.slot}>
+        <h3>{item.title}</h3><p>{item.note}</p>
+        <div className="workshop-links">
+          <a href={item.play} target="_blank" rel="noopener noreferrer">{item.slot===releases.active ? 'Play current release' : 'Play this version'}</a>
+          {item.commit && <a href={item.commit} target="_blank" rel="noopener noreferrer">Verified GitHub commit</a>}
+        </div>
+      </article>)}</div>
+    </section>}
     {data && <>
       <h2 className="mind-heading"><Music2 size={15}/> Tunes <small className="count">{data.totals.tunes} so far · up to {data.limits.tunesPerDay} a day</small></h2>
       {tunes.length ? <div className="tune-list">{tunes.map(tune => <Tune key={tune.id} tune={tune} onVisit={onVisit}/>)}</div>

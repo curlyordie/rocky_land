@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { InterestsView } from './interests-view.jsx';
 import { StudioView } from './studio-view.jsx';
+import { OwnerView } from './owner-view.jsx';
 import { CityPlanView } from './city-plan-view.jsx';
 import { JournalView } from './journal-view.jsx';
 import { LearningView } from './learning-view.jsx';
@@ -28,7 +29,7 @@ export const apps = [
   { id:'wishlist', label:'Wishlist', icon:Heart, tint:'#f4b8a6', detail:'Things Rocky wants to add' },
   { id:'after-hours', label:'After Hours', icon:MessagesSquare, tint:'#a5edd3', detail:'His chats at Relay Net Café' }
 ];
-const titles = { 'in-progress': 'What’s Next', mood: 'Mood', thoughts: 'Thoughts', learning: 'Learning', interests: 'Interests', hobbies: 'Hobbies', ricky: pet.name, talk: 'Talk', studio: 'Studio', city: 'City', journal: 'Journal', 'after-hours': 'After Hours', wishlist: 'Wishlist' };
+const titles = { 'in-progress': 'What’s Next', mood: 'Mood', thoughts: 'Thoughts', learning: 'Learning', interests: 'Interests', hobbies: 'Hobbies', ricky: pet.name, talk: 'Talk', studio: 'Studio', city: 'City', journal: 'Journal', 'after-hours': 'After Hours', wishlist: 'Wishlist', owner: 'Owner controls' };
 // Old page addresses still open the right page of the phone.
 export const pageFromPath = pathname => {
   const key = pathname.replace(/\/$/, '').slice(1);
@@ -397,6 +398,20 @@ function InProgressPage({ report,onVisit,state,recent,recap,returning,open }) {
         : <p>{state?.want ?? 'He hasn’t settled on anything yet.'}</p>}
       {wish && wish.craft.kind!=='graffiti' && <button type="button" className="phone-text-link" onClick={()=>open('wishlist')}>{wish.title} · {wishStatuses[wish.status]} <ChevronRight size={13}/></button>}
     </section>
+    {state?.life?.personalProjects?.length>0 && <details className="thought-card soft phone-more">
+      <summary>Project history</summary>
+      {state.life.personalProjects.map(project=><article key={project.id}>
+        <h3>{project.title}</h3>
+        <p>{{active:'Ongoing',parked:'On hold',completed:'Completed',abandoned:'Set aside'}[project.status]} · {project.horizon}</p>
+        <p>{project.why}</p>
+        {project.steps.length>0 && <p>Next up · {project.steps[0]}</p>}
+        {project.milestones.slice(-3).map(item=><p key={item.at}>
+          {item.status==='failed' && <strong>Attempt failed · </strong>}{item.text}
+          {item.link && <> <a href={item.link} target="_blank" rel="noopener noreferrer">Play it</a></>}
+          {item.source && <> <a href={item.source} target="_blank" rel="noopener noreferrer">Source</a></>}
+        </p>)}
+      </article>)}
+    </details>}
     <section className="thought-card" aria-label="Rocky right now" aria-live="polite">
       <span className="thought-where">Right now</span>
       <h3>{now?.label ?? 'Waiting for the next world update'}</h3>
@@ -440,7 +455,7 @@ function InProgressPage({ report,onVisit,state,recent,recap,returning,open }) {
         {recap.map(item=><p key={item.at+item.text}>{item.text}</p>)}
       </div>}
       <div className="phone-extra-links">
-        {[['studio','Studio'],['city','City and builds'],['ricky','Ricky’s finds and chats'],['journal','Journal'],['thoughts','Rocky’s thoughts'],['mood','Mood and needs']].map(([id,label])=>
+        {[['studio','Studio'],['city','City and builds'],['ricky','Ricky’s finds and chats'],['journal','Journal'],['thoughts','Rocky’s thoughts'],['mood','Mood and needs'],['owner','Owner controls']].map(([id,label])=>
           <button key={id} type="button" className="phone-text-link" onClick={()=>open(id)}>{label} <ChevronRight size={13}/></button>)}
       </div>
     </details>
@@ -521,7 +536,8 @@ export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rick
       case 'ricky': return <RickyPage chats={snapshot?.rickyChats} fallback={state?.life?.exchange} dog={state?.life?.dog} status={rickyNow} threads={state?.life?.companionThreads}/>;
       case 'in-progress': return <InProgressPage report={progress} onVisit={onVisit} state={state} recent={recent} recap={recap}
         returning={previousVisit!=null} open={setPage}/>;
-      case 'studio': return <StudioView projects={snapshot?.workshop} onVisit={onVisit}/>;
+      case 'studio': return <StudioView projects={snapshot?.workshop} releases={snapshot?.releases} onVisit={onVisit}/>;
+      case 'owner': return <OwnerView/>;
       case 'city': return <CityPlanView fieldBuilds={state?.life?.fieldBuilds} editing={state?.life?.ward?.editing} onVisit={onVisit}/>;
       case 'journal': return <JournalView snapshot={snapshot} status={status}/>;
       default: return null;

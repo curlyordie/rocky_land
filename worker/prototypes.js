@@ -1,4 +1,4 @@
-import { gameShape, validGame } from './workshop-games.js';
+import { designGame, gameShape, validGame } from './workshop-games.js';
 import { gameRules, practiceSource, practiceText } from './practice.js';
 
 const close = text => ({text,moves:[]});
@@ -66,7 +66,7 @@ function reviseGame(prior) {
   return null;
 }
 
-export function developPrototype(state,free,topic,recent) {
+export async function developPrototype(env,state,free,topic,recent,date) {
   const step=free.directed ?? {};
   const reference=step.previous ?? free.intention?.previous;
   const previous=recent.find(item=>reference!=null ? item.slot===reference : item.topic.toLowerCase()===topic.toLowerCase());
@@ -74,13 +74,20 @@ export function developPrototype(state,free,topic,recent) {
     {title:free.intention.subject,url:free.intention.url,summary:free.intention.reason} : previous?.game?.lineage?.source ?? null);
   const rule=gameRules.includes(step.rule) ? step.rule : previous?.game?.lineage?.rule ?? workshopRule(source,topic);
   const resource=step.resource || previous?.game?.resource || ({sequence:'Cues',feedback:'Signal',tradeoff:'Reserve'})[rule];
-  const authored=validGame(step.game) && (!previous?.game || gameShape(step.game)!==gameShape(previous.game));
+  const distinct=game=>validGame(game) && !recent.some(item=>item.game && gameShape(item.game)===gameShape(game));
+  const authored=distinct(step.game) ? step.game : null;
   const revision=previous?.game && !authored && rule===previous.game.lineage?.rule ? reviseGame(previous.game) : null;
-  const game=authored ? step.game : revision?.game ?? localGame(rule,resource,source);
-  if (!validGame(game) || (previous?.game && gameShape(game)===gameShape(previous.game))) return null;
-  const change=authored ? (previous ? 'I changed the playable rules and checked that two endings are reachable.' :
+  const draft=authored ?? (revision && distinct(revision.game) ? revision.game : null);
+  const designed=!draft && (!step.rule || previous) ? await designGame(env,{
+    slot:state.slot,date,idea:{design:[free.thought,step.doing,source?.summary].filter(Boolean).join(' ')},
+    topic,recent
+  }) : null;
+  const game=draft ?? designed ?? localGame(rule,resource,source);
+  if (!validGame(game)) return null;
+  if (!distinct(game)) return null;
+  const change=authored || designed ? (previous ? 'I changed the playable rules and checked that two endings are reachable.' :
     'I tried rules of my own and checked that two endings are reachable.') :
-    revision?.change ?? explanations[rule];
+    (game===revision?.game ? revision.change : explanations[rule]);
   const lineage={rule,change,revision:previous ? (previous.game?.lineage?.revision ?? 1)+1 : 1,...(previous ? {parent:previous.slot,parentTitle:previous.title} : {}),
     ...(source ? {source:{title:source.title,url:source.url}} : {})};
   return {game:{...game,lineage},source,change,parent:previous?.slot,rule};

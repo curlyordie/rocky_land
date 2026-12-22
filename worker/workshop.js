@@ -73,7 +73,7 @@ export async function makeProject(env, state, profile, free, date, voice) {
   const prototypeType=formats.includes(prototype?.format) && prototype.format!=='custom' ? prototype.format :
     ({music:'rhythm',tech:'circuit',networks:'circuit',science:'circuit',places:'supply'}[prototype?.area] ?? 'zine');
   const proposed=prototype ? prototypeType : formats.includes(idea?.type) ? idea.type : null;
-  const practice=state.life.selfDirected && prototype ? developPrototype(state,free,topic,recent) : null;
+  const practice=state.life.selfDirected && prototype ? await developPrototype(env,state,free,topic,recent,date) : null;
   if (state.life.selfDirected && prototype && !practice) return null;
   const game=practice?.game ?? ((!proposed || proposed==='custom') ? await designGame(env,{slot:state.slot,idea,memory:activity,topic,recent,date}) : null);
   const available=formats.filter(type=>type!=='custom');

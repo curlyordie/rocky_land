@@ -1,6 +1,8 @@
+import { adoptDirection } from './lifework.js';
+import { githubConfigured, releaseReport, stageRelease, worldControls } from './releases.js';
 import { planWithReference, referencePixels, visionNeurons, visionReservation } from './vision-study.js';
 import { finishFieldwork } from './fieldwork.js';
-import { rememberPractice, restoreInsights, saveInsight } from './practice.js';
+import { recallStudies, rememberPractice, restoreInsights, saveInsight } from './practice.js';
 import { directionPrompt, directionSchema, readDirection, recordDirection } from './self-direction.js';
 import { finishIntention, intentionDialogue, intentionDrawing } from './intentions.js';
 import { talkTopics } from './talk-memory.js';
@@ -162,12 +164,20 @@ async function decide(env, tick, resident, session, autonomous=false, visitor=nu
 async function chooseDirection(env,tick,resident,profile,buildings) {
   const life=resident.life;
   const now=Date.now();
+  const checkingSetbacks=life.projectMomentum?.setbacks>=2;
   if (life.direction?.steps.length || resident.experience.action==='sleep' ||
-      tick.slot-(life.lastDirection ?? -Infinity)<9 ||
+      tick.slot-(life.lastDirection ?? -Infinity)<(checkingSetbacks ? 4 : 9) ||
       tick.slot-(life.lastDirectionAttempt ?? -Infinity)<2 ||
       now<tick.slot*SLOT_MS || now-(tick.slot*SLOT_MS)>=SLOT_MS ||
       env.AI_MODE!=='cloudflare' || availability(env)!=='ready') return;
-  const prompt=directionPrompt(resident,profile,buildings,operator.maxPromptBytes);
+  const [remembered,releases,control]=await Promise.all([recallStudies(env.DB,life),releaseReport(env.DB),worldControls(env.DB)]);
+  if (control.paused || !control.planningCap) return;
+  for (const lesson of [...remembered].reverse()) saveInsight(life,lesson);
+  const lastRelease=releases.releases.find(item=>item.slot===releases.active);
+  const publishing=control.githubDisabled ? 'GitHub paused by owner' : githubConfigured(env) ? lastRelease?.commit ? 'GitHub commit verified' :
+    lastRelease?.error ?? lastRelease?.status : 'GitHub awaits owner setup';
+  const prompt=directionPrompt(resident,profile,buildings,operator.maxPromptBytes,lastRelease &&
+    {project:lastRelease.project,title:lastRelease.title,publishing});
   if (new TextEncoder().encode(prompt).length>operator.maxPromptBytes) return;
   let reserved=false;
   try {
@@ -176,7 +186,8 @@ async function chooseDirection(env,tick,resident,profile,buildings) {
     const candidates=[life.lesson,...life.insights].filter(item=>item?.thumbnail && item.thumbnail!==life.lastVisualReference);
     const reference=candidates.find(item=>item.visual) ?? candidates.find(item=>item.area==='art');
     const image=life.lastVisualStudy!==day ? await referencePixels(reference?.thumbnail) : null;
-    reserved=await reserve(env.DB,tick.slot,day,image ? {...operator,reservation:visionReservation} : operator);
+    const policy={...operator,scheduledNeurons:control.planningCap,reservation:image ? visionReservation : operator.reservation};
+    reserved=await reserve(env.DB,tick.slot,day,policy);
     if (!reserved) return;
     life.lastDirectionAttempt=tick.slot;
     if (image) {
@@ -188,17 +199,9 @@ async function chooseDirection(env,tick,resident,profile,buildings) {
     const content=image && typeof result.response==='string' ?
       {...result,response:result.response.trim().replace(/^```(?:json)?\s*|\s*```$/gi,'')} : result;
     const direction=readDirection(structuredValue(content),tick.slot);
-    if (direction) {
+    if (direction && adoptDirection(life,direction,tick.slot)) {
       life.lastDirection=tick.slot;
-      if (!direction.resume && life.direction?.results.length) {
-        life.directionHistory=[...life.directionHistory,...life.direction.results].slice(-4);
-      }
-      if (direction.resume && life.direction) {
-        direction.started=life.direction.started ?? life.direction.at;
-        direction.results=life.direction.results.slice(-4);
-      }
-      life.direction=direction;
-      resident.want=direction.want;
+      resident.want=life.direction.want;
     }
     await env.DB.prepare("UPDATE ai_usage SET status='complete', reserved=COALESCE(?,reserved) WHERE decision_slot=?")
       .bind(image ? visionNeurons(result?.usage) : neuronsFor(result?.usage),tick.slot).run();
@@ -225,6 +228,7 @@ export async function runTick(env, timestamp) {
   if (!Number.isFinite(timestamp) || timestamp < 0) throw new Error('Invalid scheduled time');
   const tick = routine(timestamp);
   const db = env.DB;
+  if ((await worldControls(db)).paused) return false;
   let previous = await residentMemory(db,tick.slot,{initialize:true});
   const feeds = await pendingFeeds(db,{create:true});
   const profile=await cachedProfile(db);
@@ -438,6 +442,10 @@ export async function runTick(env, timestamp) {
     ? intention ? intentionDialogue(intention) : !selfDirected ? await companionDialogue(env,resident,tick.slot,tick.location,{allowChange:true}) : null
     : null;
   const cafeExchange=autonomous && plan.action==='cafeChat' ? await cafeConversation(env,resident,tick.slot,plan.free?.wish?.kind==='ask' ? resident.life.wishlist.active : null) : null;
+  const release=plan.free?.directed?.tool==='release' && !plan.free.blocked && !plan.free.skipped
+    ? await stageRelease(db,tick.slot,plan.free.directed.previous,plan.free.thought).catch(()=>{
+      return {status:'failed',text:'The release could not be saved. My workshop project is still available.'};
+    }) : null;
   const diary=autonomous ? liveVisit(plan,evidence,{voice,visitor:selfDirected ? null : visitor,dialogue,cafeExchange}) : null;
   if (selfDirected) {
     finishFieldwork(resident,plan,visitor);
@@ -445,10 +453,10 @@ export async function runTick(env, timestamp) {
     else if (plan.free?.fieldwork && resident.life.fieldwork) resident.want=resident.life.fieldwork.want;
     else if (resident.life.direction) resident.want=resident.life.direction.want;
     resident.location=plan.location;
-    recordDirection(resident,plan,{drawing,workshop,tune,lesson:lessonRun?.lesson,
+    recordDirection(resident,plan,{drawing,workshop,tune,lesson:lessonRun?.lesson,source:lessonRun?.source,release,
       dialogue:dialogue ?? {lines:resident.life.exchange?.at===tick.slot ? resident.life.exchange.lines : []},diary});
   }
-  if (intention) finishIntention(resident,plan,{drawing,workshop,tune,lesson:lessonRun?.lesson,dialogue});
+  if (intention) finishIntention(resident,plan,{drawing,workshop,tune,lesson:lessonRun?.lesson,source:lessonRun?.source,release,dialogue});
   if(workshop && (!intention || resident.life.idea?.title===intention.subject)) resident.life.idea=null;
   if(autonomous && resident.life.thought) resident.view=resident.life.thought.text;
   let kind = plan.action==='study' ? 'learn' : plan.action==='row' ? 'row' : 'life';
@@ -457,6 +465,9 @@ export async function runTick(env, timestamp) {
   const changes = [];
   const add = (sql,...values) => changes.push(db.prepare(sql).bind(tick.slot,...values));
   if (workshop) changes.push(...workshop.statements);
+  if (release?.statements) changes.push(...release.statements);
+  const directedLesson=plan.free?.directed?.tool==='read' && !!lessonRun?.statements.length;
+  if (directedLesson) changes.push(...lessonRun.statements);
   if (diary) add('INSERT INTO diary VALUES (?, ?)',diary);
   if(plan.action==='diary' && diary) kind='diary';
   if (fact) add('INSERT INTO research VALUES (?, ?, ?, ?, ?)',fact.source,fact.observation,fact.url,fact.fixture);
@@ -511,8 +522,8 @@ export async function runTick(env, timestamp) {
   add('INSERT INTO activity VALUES (?, ?, ?)',kind,sentence);
   await db.batch(changes);
   // The lesson is its own batch too: if his notebook can't be written, he still had the visit.
-  let lessonSaved = false;
-  if (lessonRun?.statements.length) {
+  let lessonSaved = directedLesson;
+  if (!directedLesson && lessonRun?.statements.length) {
     lessonSaved = await db.batch(lessonRun.statements).then(()=>true,error=>{ console.warn('Lesson writes failed',error?.message); return false; });
   }
   // A slow or failed decision must never prevent an already-completed visit from showing up.

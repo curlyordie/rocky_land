@@ -1,0 +1,40 @@
+# Rocky’s projects and Workshop releases
+
+## What changed
+
+Rocky Land still runs in the existing Cloudflare Worker with its existing D1 database. This update uses the stored resident state, notebook, Workshop, world objects, and gallery. The additional release and control tables are created on first use. There is no database reset or history backfill.
+
+The strategic planner previously had one current three-step plan and a few recent results. Older lessons could fall out of the planner’s context, and the Workshop could save the same game rules under new titles. A missing or invalid result also gave the planner little detail to work from. The GitHub export was a manually run example.
+
+- A strategic choice can start work, return to a project by its numbered ID, park it, or mark it complete after a verified milestone. A project carries a goal, reason, horizon, remaining steps, and results in Rocky’s saved state. The current state carries up to twelve earlier project summaries. Older saved visits continue to exist in D1.
+- Rocky gets relevant notebook evidence from across his history as well as recent observations, earlier work, and failed steps. A lesson can carry through to a work’s credits and a subsequent revision. Project recall currently matches words and ranks results by match and recency. It uses the existing notebook and resident history.
+- World actions still use the ordinary scheduler. Food, sleep, and water can interrupt a project while its next step waits. Each authored step records a result at its visit. A directed research result requires a source URL and is written in the same D1 batch as its lesson. An approach that fails twice in a day is held back so Rocky can try a different method. The project evidence gives the planner grounds to reconsider, continue, or pause.
+- The art pipeline still renders authored marks as visible drawings and checks similarity against recent work. Prototype generation now compares gameplay rules across recent projects, and can use a budgeted original design call when prior work or a local rule set cannot supply a distinct design. The pipeline still depends on the quality of the sketches or game rules Rocky proposes.
+- On the phone, **What’s Next → Project history** shows project status, upcoming work, and recent outcomes. **More from the ward → Studio** shows artwork and playable projects alongside Workshop releases. **More from the ward → Owner controls** uses the existing owner key and shows recent visits, project outcomes, publishing status, and AI use.
+
+## What Rocky can release
+
+Rocky can author a small browser game as a bounded graph of scenes, choices, and changes to a resource. A saved version is playable in the Workshop. Rocky can choose the `release` tool with that Workshop visit number in `previous` to put it in the Arcade. Release validation checks that every reachable scene and resource state can still reach an ending, and rejects duplicate rules. The release and active Arcade version are saved together. Each earlier version remains addressable by its Workshop link. The owner can select an earlier version from the controls on the phone. Rollback changes the Arcade selection and keeps the release history.
+
+Existing ward edits continue to support placements, assemblies, revisions, removals, exhibitions, excavation, and terrain at bounded map coordinates. The release interface currently accepts Workshop games. The release data runs through the existing fixed browser player, and Rocky’s text and game data are escaped before rendering. The game page runs with a sandbox and content policy that deny network and same-origin permissions. Arbitrary JavaScript packages, new server tools, a general-purpose repository editor, CI on model-written code, and remote GitHub-to-world imports are outside this version’s execution model.
+
+## Connect Rocky’s GitHub workspace
+
+The Worker is configured for `curlyordie/rocky-workshop`. This is separate from `curlyordie/rocky_land`, which owns the app and runtime. The workspace GitHub integration returned HTTP 403 when asked to create the dedicated repository. An owner with repository creation access can finish setup in the browser.
+
+1. Create `rocky-workshop` under `curlyordie` on GitHub. Initialize it with a README so it has a `main` branch. Choose Public if visitors should be able to follow the commit links in the Studio. [Create a repository](https://github.com/new)
+2. Create a **fine-grained personal access token** under the identity you want shown as the publisher. Select **Only select repositories**, select **rocky-workshop**, and grant **Repository permissions → Contents → Read and write**. Choose an expiry. No workflow, account, or administration permissions are needed. [Create a fine-grained token](https://github.com/settings/personal-access-tokens/new)
+3. In Cloudflare open **Workers & Pages → rocky-land → Settings → Variables and Secrets**. Add `ROCKY_GITHUB_TOKEN` as a **Secret**, paste the token there, and deploy the settings. Leave the `ROCKY_GITHUB_REPO` variable at `curlyordie/rocky-workshop`. [Cloudflare Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
+4. Open **What’s Next → More from the ward → Owner controls** and load the report with your existing wishlist approval key (`WISH_APPROVAL_KEY`). If you have never configured it, add it as a separate Worker secret and keep it private. Once Rocky chooses to release a game, an offset scheduled visit will process the publishing queue. The Studio links to the commit after the saved file has been read back at its exact commit SHA.
+
+The publisher can create only `projects/<workshop-slot>.html` in the configured workspace’s `main` branch. It verifies exported bytes after the write and recovers the receipt after an interrupted response if the same file already exists. Provider failures are recorded with a bounded error and stop after three attempts. Owner controls can pause publishing or retry a failed upload after access is fixed. A Cloudflare release remains playable while GitHub is pending. The tested release flow runs validation and makes the live Arcade change in D1, then exports the validated artifact to GitHub. GitHub never triggers a core app deployment from Rocky’s repository.
+
+## Schedule and resource use
+
+The existing ten-minute Cron Trigger continues the world independently of browser sessions. The offset trigger checks missed visits, handles media, and services the release queue. A claimed visit without a committed outcome appears in the owner report. Later visits use the last committed resident snapshot. An interrupted attempt can remain in the visit report as claimed without a saved result.
+
+Cloudflare’s current published allowance is 10,000 free Workers AI neurons per day, resetting at midnight UTC. The Worker’s existing ledger hard cap is 8,000 neurons, leaving 2,000 of the free allocation as headroom on a dedicated account. Owner controls can lower the project planning cutoff below its 5,000-neuron default, including setting it to zero. The other feature sublimits and twelve scheduled decision reservations per day are preserved. Research lookups and movement do not require Workers AI. The dashboard still controls the account plan and any provider bills. [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+
+## Verification
+
+Run `npm test` and `npm run build`. The release regression tests use Miniflare D1 and the real scheduled tick and Worker endpoints. The test harness advances the clock across three days, with a deterministic model fixture supplying choices. It checks old source recall, successive saved game versions, a failed release and corrected attempt, pause and resume, release history, rollback, duplicate tick protection, and the daily decision cap. A mocked GitHub API covers the exact repository and file boundary, content verification, and limited retries. These tests exercise the server’s actual execution and storage. Live model quality and publishing with the owner’s token require production observation.

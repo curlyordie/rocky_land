@@ -1,3 +1,4 @@
+import { githubConfigured, publishNextRelease, releaseReport, setWorldControl, worldControls } from './releases.js';
 import { readTalk, talkSession } from './talk-memory.js';
 import { saveWishDecision, withSavedWishDecision } from './wishlist.js';
 import { usesAutonomy } from './life.js';
@@ -34,6 +35,15 @@ const safety = {
 };
 const json = (value, status = 200, headers = {}) => Response.json(value, { status, headers: { ...safety, ...headers } });
 
+async function matchesOwner(request, env) {
+  if (!env.WISH_APPROVAL_KEY) return false;
+  const key=request.headers.get('authorization')?.replace(/^Bearer /,'') ?? '';
+  if (!key || key.length>256) return false;
+  const digest=async value=>new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)));
+  const [actual,expected]=await Promise.all([digest(key),digest(env.WISH_APPROVAL_KEY)]);
+  return actual.reduce((diff,byte,i)=>diff | (byte ^ expected[i]),0)===0;
+}
+
 async function snapshot(db, mode, autonomous) {
   const queries = [
     'SELECT t.slot, t.location, t.created_at, a.kind, a.sentence FROM activity a JOIN ticks t USING(slot) ORDER BY a.slot DESC LIMIT 1',
@@ -52,9 +62,16 @@ async function snapshot(db, mode, autonomous) {
   const resident = publicResident(await withSavedWishDecision(db,memory),current);
   if (resident) Object.assign(resident, liveRicky(memory, feeds), { latestTune });
   const posters = pickPosters(profile, memory?.slot ?? 0);
+  const releases=autonomous ? await releaseReport(db) : null;
+  const workshop=autonomous ? await workshopRows(db) : [];
+  const live=releases?.releases.find(item=>item.slot===releases.active);
+  if (live && !workshop.some(item=>item.slot===live.project)) {
+    const released=await workshopRows(db,live.project);
+    if (released) workshop.push(released);
+  }
   return { world:current, resident, activity: activity.results, diary: diary.results,
     research: research.results.map(note=>({ ...note, session:sessions.get(note.slot) ?? null })),
-    gallery: gallery.results, rickyChats, ...(autonomous ? {workshop:(await workshopRows(db)).map(publicProject)} : {}), posters, demo: mode === 'mock', city: publicCity(buildings, world.results[0]?.slot, memory) };
+    gallery: gallery.results, rickyChats, ...(autonomous ? {workshop:workshop.map(publicProject),releases} : {}), posters, demo: mode === 'mock', city: publicCity(buildings, world.results[0]?.slot, memory) };
 }
 
 // Rocky's city: his buildings, what's going up, what he's planning and what he's closest to wanting next.
@@ -69,6 +86,41 @@ async function cityReport(db) {
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
+    if (pathname==='/api/rocky/releases' && ['GET','HEAD'].includes(request.method)) {
+      const response=await releaseReport(env.DB).then(
+        report=>json(report),()=>json({error:'Releases temporarily unavailable'},503));
+      return request.method==='HEAD' ? new Response(null,response) : response;
+    }
+    if (pathname==='/api/rocky/owner') {
+      if (!['GET','POST'].includes(request.method)) return json({error:'Method not allowed'},405,{Allow:'GET, POST'});
+      const origin=request.headers.get('origin');
+      if (origin && origin!==new URL(request.url).origin) return json({error:'Cross-origin request'},403);
+      if (!await matchesOwner(request,env)) return json({error:'Owner key required'},401);
+      try {
+        if (request.method==='POST') {
+          let input;
+          try { input=JSON.parse(await readLimited(request.body,256)); }
+          catch { return json({error:'Invalid control request'},400); }
+          const releaseChange=['rollback','retry-publish'].includes(input?.action);
+          if (!['pause','resume','rollback','retry-publish','planning-cap','enable-github','disable-github'].includes(input?.action) ||
+              (releaseChange && !Number.isSafeInteger(input.slot))) return json({error:'Invalid control request'},400);
+          if (!await setWorldControl(env.DB,input.action,input.slot ?? input.value)) {
+            return releaseChange ? json({error:'No release available for that change'},404) : json({error:'Invalid planning cap'},400);
+          }
+          return json(await worldControls(env.DB));
+        }
+        const [control,releases,ticks,budget,memory]=await Promise.all([
+          worldControls(env.DB),releaseReport(env.DB),
+          env.DB.prepare('SELECT t.slot,t.location,t.created_at,a.sentence FROM ticks t LEFT JOIN activity a USING(slot) ORDER BY t.slot DESC LIMIT 14').all(),
+          budgetStatus(env),residentMemory(env.DB)
+        ]);
+        return json({...control,githubConfigured:githubConfigured(env),releases,ticks:ticks.results,budget,
+          projects:memory?.life ? publicResident(memory)?.life?.personalProjects : []});
+      } catch (error) {
+        console.warn('Owner control unavailable',error?.name);
+        return json({error:'Owner controls temporarily unavailable'},503);
+      }
+    }
     const project=/^\/media\/workshop\/(\d{1,12})\.html$/.exec(pathname);
     if(project || pathname==='/api/rocky/workshop') {
       if(!['GET','HEAD'].includes(request.method)) return json({error:'Method not allowed'},405,{Allow:'GET, HEAD'});
@@ -227,6 +279,11 @@ export default {
     }
     ctx.waitUntil(recoverMissedTick(env,event.scheduledTime).catch(error=>{
       console.error('Missed world tick recovery failed',error?.name);
-    }).then(()=>mediaUpkeep(env)));
+    }).then(async()=>{
+      const upkeep=await mediaUpkeep(env);
+      try { await publishNextRelease(env,event.scheduledTime); }
+      catch (error) { console.error('Workshop publishing failed',error?.name); }
+      return upkeep;
+    }));
   }
 };
