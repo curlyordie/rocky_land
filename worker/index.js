@@ -1,4 +1,5 @@
 import { githubConfigured, publishNextRelease, releaseReport, setWorldControl, worldControls } from './releases.js';
+import { changeInstallation, deployNextInstallation, installationPreview, installationReport } from './installations.js';
 import { readTalk, talkSession } from './talk-memory.js';
 import { saveWishDecision, withSavedWishDecision } from './wishlist.js';
 import { usesAutonomy } from './life.js';
@@ -23,7 +24,12 @@ async function recoverMissedTick(env, timestamp) {
   if (env.LIFE_MODE!=='self-directed') return;
   const {slot}=routine(timestamp);
   const claimed=await env.DB.prepare('SELECT slot FROM ticks WHERE slot>=? LIMIT 1').bind(slot).first();
-  if (!claimed) await runTick(env,timestamp);
+  if (!claimed) return runTick(env,timestamp);
+  const failed=await env.DB.prepare('SELECT slot FROM rocky_tick_failures WHERE slot=? AND attempts=1').bind(slot).first().catch(error=>{
+    if (!/no such table: (?:main\.)?rocky_tick_failures/.test(error?.message ?? '')) throw error;
+    return null;
+  });
+  if (failed) return runTick(env,timestamp,{retry:true});
 }
 
 const safety = {
@@ -34,6 +40,8 @@ const safety = {
   'Cache-Control': 'no-store'
 };
 const json = (value, status = 200, headers = {}) => Response.json(value, { status, headers: { ...safety, ...headers } });
+const projectSafety={...safety,'Content-Type':'text/html; charset=utf-8',
+  'Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox allow-scripts allow-popups"};
 
 async function matchesOwner(request, env) {
   if (!env.WISH_APPROVAL_KEY) return false;
@@ -62,8 +70,7 @@ async function snapshot(db, mode, autonomous) {
   const resident = publicResident(await withSavedWishDecision(db,memory),current);
   if (resident) Object.assign(resident, liveRicky(memory, feeds), { latestTune });
   const posters = pickPosters(profile, memory?.slot ?? 0);
-  const releases=autonomous ? await releaseReport(db) : null;
-  const workshop=autonomous ? await workshopRows(db) : [];
+  const [releases,workshop,installations]=autonomous ? await Promise.all([releaseReport(db),workshopRows(db),installationReport(db)]) : [null,[],[]];
   const live=releases?.releases.find(item=>item.slot===releases.active);
   if (live && !workshop.some(item=>item.slot===live.project)) {
     const released=await workshopRows(db,live.project);
@@ -71,7 +78,7 @@ async function snapshot(db, mode, autonomous) {
   }
   return { world:current, resident, activity: activity.results, diary: diary.results,
     research: research.results.map(note=>({ ...note, session:sessions.get(note.slot) ?? null })),
-    gallery: gallery.results, rickyChats, ...(autonomous ? {workshop:workshop.map(publicProject),releases} : {}), posters, demo: mode === 'mock', city: publicCity(buildings, world.results[0]?.slot, memory) };
+    gallery: gallery.results, rickyChats, ...(autonomous ? {workshop:workshop.map(publicProject),releases,installations} : {}), posters, demo: mode === 'mock', city: publicCity(buildings, world.results[0]?.slot, memory) };
 }
 
 // Rocky's city: his buildings, what's going up, what he's planning and what he's closest to wanting next.
@@ -86,6 +93,21 @@ async function cityReport(db) {
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
+    const wardManifest=/^\/api\/rocky\/ward\/(\d{1,12})$/.exec(pathname);
+    const wardPreview=/^\/media\/ward\/(\d{1,12})\.html$/.exec(pathname);
+    if (pathname==='/api/rocky/ward' || wardManifest || wardPreview) {
+      if (!['GET','HEAD'].includes(request.method)) return json({error:'Method not allowed'},405,{Allow:'GET, HEAD'});
+      try {
+        const match=wardManifest ?? wardPreview;
+        const item=match ? await installationPreview(env.DB,Number(match[1])) : null;
+        const response=!match ? json({installations:await installationReport(env.DB)}) : !item ? json({error:'Not found'},404) :
+          wardPreview ? new Response(item.html,{headers:projectSafety}) : json(item.doc);
+        return request.method==='HEAD' ? new Response(null,response) : response;
+      } catch(error) {
+        console.warn('Ward installation unavailable',error?.name);
+        return json({error:'Ward installations temporarily unavailable'},503);
+      }
+    }
     if (pathname==='/api/rocky/releases' && ['GET','HEAD'].includes(request.method)) {
       const response=await releaseReport(env.DB).then(
         report=>json(report),()=>json({error:'Releases temporarily unavailable'},503));
@@ -101,20 +123,23 @@ export default {
           let input;
           try { input=JSON.parse(await readLimited(request.body,256)); }
           catch { return json({error:'Invalid control request'},400); }
-          const releaseChange=['rollback','retry-publish'].includes(input?.action);
-          if (!['pause','resume','rollback','retry-publish','planning-cap','enable-github','disable-github'].includes(input?.action) ||
+          const wardChange=['ward-rollback','ward-hide'].includes(input?.action);
+          const releaseChange=wardChange || ['rollback','retry-publish'].includes(input?.action);
+          if ((!releaseChange && !['pause','resume','planning-cap','enable-github','disable-github'].includes(input?.action)) ||
               (releaseChange && !Number.isSafeInteger(input.slot))) return json({error:'Invalid control request'},400);
-          if (!await setWorldControl(env.DB,input.action,input.slot ?? input.value)) {
+          const saved=wardChange ? await changeInstallation(env.DB,input.action,input.slot) :
+            await setWorldControl(env.DB,input.action,input.slot ?? input.value);
+          if (!saved) {
             return releaseChange ? json({error:'No release available for that change'},404) : json({error:'Invalid planning cap'},400);
           }
           return json(await worldControls(env.DB));
         }
-        const [control,releases,ticks,budget,memory]=await Promise.all([
+        const [control,releases,ticks,budget,memory,installations]=await Promise.all([
           worldControls(env.DB),releaseReport(env.DB),
           env.DB.prepare('SELECT t.slot,t.location,t.created_at,a.sentence FROM ticks t LEFT JOIN activity a USING(slot) ORDER BY t.slot DESC LIMIT 14').all(),
-          budgetStatus(env),residentMemory(env.DB)
+          budgetStatus(env),residentMemory(env.DB),installationReport(env.DB)
         ]);
-        return json({...control,githubConfigured:githubConfigured(env),releases,ticks:ticks.results,budget,
+        return json({...control,githubConfigured:githubConfigured(env),releases,ticks:ticks.results,budget,installations,
           projects:memory?.life ? publicResident(memory)?.life?.personalProjects : []});
       } catch (error) {
         console.warn('Owner control unavailable',error?.name);
@@ -132,9 +157,7 @@ export default {
         const item=await workshopRows(env.DB,Number(project[1]));
         if(!item) return json({error:'Not found'},404);
         const save=new URL(request.url).searchParams.has('download');
-        return new Response(request.method==='HEAD' ? null : projectHtml(item),{headers:{...safety,
-          'Content-Type':'text/html; charset=utf-8',
-          'Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox allow-scripts allow-popups",
+        return new Response(request.method==='HEAD' ? null : projectHtml(item),{headers:{...projectSafety,
           'Content-Disposition':save ? `attachment; filename="rocky-${item.slot}.html"` : 'inline'
         }});
       } catch(error) {
@@ -283,6 +306,8 @@ export default {
       const upkeep=await mediaUpkeep(env);
       try { await publishNextRelease(env,event.scheduledTime); }
       catch (error) { console.error('Workshop publishing failed',error?.name); }
+      try { await deployNextInstallation(env,event.scheduledTime); }
+      catch (error) { console.error('Ward installation publishing failed',error?.name); }
       return upkeep;
     }));
   }

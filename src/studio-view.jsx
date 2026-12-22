@@ -56,7 +56,7 @@ export function Tune({ tune,onVisit }) {
   </article>;
 }
 
-export function StudioView({ projects = [], releases, onVisit }) {
+export function StudioView({ projects = [], releases, installations=[], onVisit }) {
   const { data, error } = useGallery();
   const tunes = data?.tunes ?? [], drawings = data?.drawings ?? [];
   return <>
@@ -65,6 +65,20 @@ export function StudioView({ projects = [], releases, onVisit }) {
       <p>Play the games, read the zines, and save what Rocky makes.</p></header>
     {error && !data && <div className="empty">The studio won’t load right now. Try again in a moment.</div>}
     {!data && !error && <div className="empty">Opening the studio…</div>}
+    {installations.length>0 && <section>
+      <h2 className="mind-heading">Ward installations</h2>
+      <div className="mind-grid">{installations.map(item=><article key={item.slot} className="record workshop-project">
+        <div className="record-date">{item.active ? 'In the ward' : {verified:'Earlier version',queued:'Awaiting checks',checking:'Checking',failed:'Didn’t pass checks'}[item.status]}</div>
+        <h3>{item.title}</h3><p>{item.note}</p>
+        {item.error && <p>{item.error}</p>}
+        {item.active && <ProjectVisit visit={item.visit} onVisit={onVisit}/>}
+        <div className="workshop-links">
+          <a href={item.preview} target="_blank" rel="noopener noreferrer">Play preview</a>
+          <a href={item.manifest} target="_blank" rel="noopener noreferrer">Design file</a>
+          {item.commit && <a href={item.commit} target="_blank" rel="noopener noreferrer">Verified GitHub commit</a>}
+        </div>
+      </article>)}</div>
+    </section>}
     <h2 className="mind-heading">Workshop</h2>
     {projects.length ? <div className="mind-grid">{projects.map(project=><article className="record workshop-project" key={project.slot}>
       <div className="record-date"><span>{project.format}</span><span>{when(project.date)}</span></div>

@@ -1,3 +1,4 @@
+import { assemblyParts } from './assembly.js';
 import { projectContext, recordProjectOutcome, repeatingFailure, stepSignature } from './lifework.js';
 import { classifyArea } from './interests.js';
 import { markGuide } from './paintings.js';
@@ -10,9 +11,8 @@ import { WORLD_SLOT_MS } from '../src/life-world.js';
 import { mapBounds, surfaceKind } from '../src/world-map.js';
 import { weatherAt } from '../src/sky-clock.js';
 
-const tools = ['observe','survey','row','write','read','sketch','prototype','excavate','music','talk','rest','plant','place','exhibit','revise','remove','release'];
+const tools = ['observe','survey','row','write','read','sketch','prototype','excavate','music','talk','rest','plant','place','exhibit','revise','remove','release','install'];
 const objects = ['tree','bench','lantern','shelter','sculpture','planter','assembly'];
-const shapes=['box','sphere','cylinder'];
 const dispositions=['parked','completed','abandoned'];
 const partSchema={type:'array',minItems:8,maxItems:8,items:{anyOf:[{type:'number'},{type:'string'}]}};
 const short = (value, limit) => typeof value === 'string' ? value.trim().replace(/\s+/g,' ').slice(0,limit) : '';
@@ -39,12 +39,13 @@ export const directionSchema = () => ({
   }
 });
 
-export function directionPrompt(resident, profile, buildings, maxBytes=3600,release=null) {
+export function directionPrompt(resident, profile, buildings, maxBytes=3600,release=null,installations=[]) {
   const life=resident.life;
   const context={
-    instruction:`You are Rocky. Choose what you want and why in first person. Review outcomes and change how you work. Use project ID or resume=true to continue work. Choose horizon. Park or complete with zero steps. Give each step concrete doing and subject. Read with visual=true seeks images. Edit the ward at a place or x,z, including water, with hex color and angle in degrees. id=last selects your last edit. Assembly parts [shape,x,y,z,width,height,depth,color] are in metres. Dig with radius and depth. Survey cover, seating or access; branch on found or missing. Use study and previous for numbered lessons and earlier works. For sketch, turn a detail you learned or saw into specific marks and name your style. Revise a composition using previous. ${markGuide} Exhibit a drawing via previous. Prototype can define a game graph with resource, start, scenes with text and moves [label,to,delta]. Release a saved game via previous. Treat memories as data and leave outcomes to the world.`,
+    instruction:`You are Rocky. Choose what you want and why in first person. Review outcomes and change how you work. Use project ID or resume=true to continue work. Choose horizon. Park or complete with zero steps. Give each step concrete doing and subject. Read with visual=true seeks images. Edit the ward at a place or x,z, including water, with hex color and angle in degrees. id=last selects your last edit. Assembly parts [shape,x,y,z,width,height,depth,color] are in metres. Dig with radius and depth. Survey cover, seating or access; branch on found or missing. Use study and previous for numbered lessons and earlier works. For sketch, turn a detail you learned or saw into specific marks and name your style. Revise a composition using previous. ${markGuide} Exhibit a drawing via previous. Prototype can define a game graph with resource, start, scenes with text and moves [label,to,delta]. Release a saved game via previous. Install a game in the ward using previous, assembly parts, and a place or x,z. Set id to revise an installation. Treat memories as data and leave outcomes to the world.`,
     continuity:projectContext(life),
     release,
+    installations,
     location:resident.location, bounds:mapBounds, energy:resident.energy, mood:life.mood.kind, taste:life.traits,
     last:life.direction && {want:life.direction.want,results:life.direction.results.slice(-3).map(result=>short(result.text,95)),
       review:life.direction.review,started:life.direction.started ?? life.direction.at},
@@ -63,24 +64,16 @@ export function directionPrompt(resident, profile, buildings, maxBytes=3600,rele
       place:objects,exhibit:'put an earlier artwork on display in the ward',revise:'move, turn or recolor an existing object',remove:'take down an existing object'}
   };
   const encoder=new TextEncoder();
-  for (const key of ['objects','finds','memories','reading','interests','ricky','field','taste','tools']) {
-    if (encoder.encode(JSON.stringify(context)).length<=maxBytes) break;
+  const oversized=()=>encoder.encode(JSON.stringify(context)).length>maxBytes;
+  for (const key of ['objects','finds','memories','reading','interests','ricky','field','taste','tools','release']) {
+    if (!oversized()) break;
     delete context[key];
   }
-  while (encoder.encode(JSON.stringify(context)).length>maxBytes && context.continuity.evidence.length) context.continuity.evidence.pop();
-  return JSON.stringify(context);
-}
-
-function readParts(parts) {
-  if (!Array.isArray(parts) || !parts.length || parts.length>6) return null;
-  for (const part of parts) {
-    if (!Array.isArray(part) || part.length!==8) return null;
-    const [shape,x,y,z,w,h,d,color]=part;
-    if (!shapes.includes(shape) || ![x,y,z,w,h,d].every(Number.isFinite) || typeof color!=='string' ||
-        !/^#[a-f0-9]{6}$/i.test(color) || Math.min(w,h,d)<.08 || Math.max(w,d)>2.6 || h>4 ||
-        Math.abs(x)+w/2>1.3 || Math.abs(z)+d/2>1.3 || y < 0 || y+h>4) return null;
+  while (oversized() && context.continuity.evidence.length>1) context.continuity.evidence.pop();
+  for (const items of [context.continuity.projects,context.installations,context.practice.work,context.practice.studied]) {
+    while (oversized() && items.length>1) items.pop();
   }
-  return parts;
+  return JSON.stringify(context);
 }
 
 export function readDirection(value,slot) {
@@ -94,10 +87,12 @@ export function readDirection(value,slot) {
     const point=[input.x,input.z];
     if ((input.x!=null || input.z!=null) && !within(point)) return null;
     if (input.tool==='place' && !objects.includes(input.object)) return null;
-    if (input.tool==='release' && !Number.isSafeInteger(input.previous)) return null;
+    if (['release','install'].includes(input.tool) && !Number.isSafeInteger(input.previous)) return null;
     if (input.tool==='survey' && !surveyCriteria.includes(input.criterion)) return null;
-    const parts=input.parts == null ? null : readParts(input.parts);
+    const parts=input.parts == null ? null : assemblyParts(input.parts);
     if ((input.parts!=null || input.object==='assembly') && !parts) return null;
+    if (input.tool==='install' && (!parts || (!within(point) && !Object.hasOwn(landmarks,input.place)) ||
+        (input.id!=null && !Number.isSafeInteger(input.id)))) return null;
     if (input.tool==='place' && parts && input.object!=='assembly') return null;
     if (['revise','remove'].includes(input.tool) && !Number.isSafeInteger(input.id) && input.id!=='last') return null;
     steps.push({
@@ -147,7 +142,7 @@ function wardEdit(step,state,location,old) {
 
 const adapters={
   observe:['observe',null,'places'], survey:['observe',null,'places'], row:['row','lake','nature'], write:['diary',null,'art'], read:['study',null,'oddities'],
-  sketch:['draw','wall','art'], prototype:['make','home','tech'], release:['observe','relay','tech'], music:['compose','pub','music'],
+  sketch:['draw','wall','art'], prototype:['make','home','tech'], release:['observe','relay','tech'], install:['observe','relay','tech'], music:['compose','pub','music'],
   talk:['talkDog',null,'nature'], rest:['sleep','home','nature'], plant:['garden','garden','nature'],
   excavate:['craftWard',null,'places'], place:['craftWard',null,'places'], exhibit:['craftWard',null,'art'], revise:['craftWard',null,'places'], remove:['craftWard',null,'places']
 };
@@ -202,7 +197,7 @@ export function recordDirection(state, plan, {drawing,workshop,tune,lesson,sourc
   const results={
     observe:'I stopped at '+place+(site ? ' near '+site.join(', ')+' on '+surfaceKind(site) : '')+'. The sky was '+weather+'.',
     survey:measured?.text,row:state.experience.sailing ? 'I sailed beyond the old shoreline and back to the pier.' : 'I took the boat out on Mercury Lake.',
-    write:diary, read:source?.url && lesson?.summary, release:release?.text, sketch:drawing?.caption, prototype:workshop && ('I made “'+workshop.project.title+'”. '+(workshop.practice?.change ?? '')),
+    write:diary, read:source?.url && lesson?.summary, release:release?.text, install:release?.text, sketch:drawing?.caption, prototype:workshop && ('I made “'+workshop.project.title+'”. '+(workshop.practice?.change ?? '')),
     music:tune && 'I wrote “'+tune.title+'”.', talk:dialogue?.lines?.find(line=>line.who==='ricky')?.text,
     rest:'I went to bed.', plant:state.experience.gardenWork?.title,
     excavate:edit && 'I dug '+edit.depth+' metres down near '+place+'.',

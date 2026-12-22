@@ -13,7 +13,7 @@ export function OwnerView() {
     try {
       if (action) {
         const response=await fetch('/api/rocky/owner',{method:'POST',headers,
-          body:JSON.stringify(['rollback','retry-publish'].includes(action) ? {action,slot:value} : {action,value})});
+          body:JSON.stringify(['rollback','retry-publish','ward-rollback','ward-hide'].includes(action) ? {action,slot:value} : {action,value})});
         if (!response.ok) throw new Error('The change could not be saved.');
       }
       const response=await fetch('/api/rocky/owner',{headers,cache:'no-store'});
@@ -69,6 +69,17 @@ export function OwnerView() {
           {item.slot!==report.liveRelease && <button type="button" disabled={pending} onClick={()=>request('rollback',item.slot)}>Make this version live</button>}
         </div>)}
       </section>
+      {report.installations?.length>0 && <section className="thought-card">
+        <h3>Ward installations</h3>
+        {report.installations.map(item=><div key={item.slot}>
+          <p>{item.title} · {item.active ? 'In the ward' : item.status}</p>
+          {item.error && <p>{item.error}</p>}
+          <a href={item.preview} target="_blank" rel="noopener noreferrer">Play preview</a>
+          {item.active && <button type="button" disabled={pending} onClick={()=>request('ward-hide',item.slot)}>Remove from ward</button>}
+          {!item.active && item.status==='verified' && <button type="button" disabled={pending}
+            onClick={()=>request('ward-rollback',item.slot)}>Make this version live</button>}
+        </div>)}
+      </section>}
       <details className="thought-card">
         <summary>Scheduled visits</summary>
         {report.ticks.map(tick=><p key={tick.slot}>{new Date(tick.created_at).toLocaleString()} · {tick.sentence ?? 'Claimed, awaiting a saved outcome'}</p>)}

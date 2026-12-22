@@ -138,20 +138,24 @@ async function githubRequest(env,request,path,options={}) {
   return {status:response.status,json:JSON.parse(await readLimited(response.body,110_000))};
 }
 
-async function verifiedCommit(env,request,row) {
-  const file='/contents/'+projectPath(row.project);
-  const content=encode(row.html);
+export async function commitArtifact(env,request,{path,branch,title,note,project,text}) {
+  if (!githubConfigured(env) || !(
+    branch==='main' && /^projects\/\d{1,12}\.html$/.test(path) ||
+    branch==='rocky-development' && /^ward\/\d{1,12}\/\d{1,12}\.json$/.test(path)
+  )) throw new Error('GitHub path is outside the workspace.');
+  const file='/contents/'+path;
+  const content=encode(text);
   const get=ref=>githubRequest(env,request,file+'?ref='+ref);
   const head=await get(branch);
   let sha;
   if (head.status===404) {
-    const message='Release '+row.title.replace(/\s+/g,' ').slice(0,90)+'\n\n'+row.note.slice(0,350)+'\n\nRocky Land project '+row.project;
+    const message='Release '+title.replace(/\s+/g,' ').slice(0,90)+'\n\n'+note.slice(0,350)+'\n\nRocky Land project '+project;
     const written=await githubRequest(env,request,file,{method:'PUT',body:JSON.stringify({branch,message,content})});
     if (written.status!==201) throw new Error('GitHub rejected the write (HTTP '+written.status+').');
     sha=written.json.commit?.sha;
   } else if (head.status===200 && head.json?.content?.replace(/\s/g,'')===content) {
     // Recover an accepted commit if the Worker stopped before saving its receipt.
-    const log=await githubRequest(env,request,'/commits?'+new URLSearchParams({sha:branch,path:projectPath(row.project),per_page:'1'}));
+    const log=await githubRequest(env,request,'/commits?'+new URLSearchParams({sha:branch,path,per_page:'1'}));
     sha=log.json?.[0]?.sha;
   } else {
     throw new Error('GitHub file unavailable or different (HTTP '+head.status+').');
@@ -161,7 +165,21 @@ async function verifiedCommit(env,request,row) {
   if (checked.status!==200 || checked.json?.content?.replace(/\s/g,'')!==content) {
     throw new Error('The committed file could not be verified.');
   }
-  return sha;
+  return {sha,text:new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(checked.json.content),char=>char.charCodeAt(0)))};
+}
+
+export async function ensureDevelopmentBranch(env,request) {
+  if (!githubConfigured(env)) throw new Error('GitHub is awaiting workspace credentials.');
+  const dev=await githubRequest(env,request,'/git/ref/heads/rocky-development');
+  if (dev.status===200) return;
+  if (dev.status!==404) throw new Error('GitHub could not read the development branch (HTTP '+dev.status+').');
+  const base=await githubRequest(env,request,'/git/ref/heads/main');
+  const sha=base.json?.object?.sha;
+  if (!commitUrl(sha)) throw new Error('GitHub workspace needs an initialized main branch.');
+  const created=await githubRequest(env,request,'/git/refs',{method:'POST',body:JSON.stringify({ref:'refs/heads/rocky-development',sha})});
+  if (created.status===201) return;
+  if (created.status===422 && (await githubRequest(env,request,'/git/ref/heads/rocky-development')).status===200) return;
+  throw new Error('GitHub could not create the development branch (HTTP '+created.status+').');
 }
 
 export async function publishNextRelease(env,now=Date.now(),request=fetch) {
@@ -181,7 +199,7 @@ export async function publishNextRelease(env,now=Date.now(),request=fetch) {
   }
   if (!row) return false;
   let sha=null,error=null;
-  try { sha=await verifiedCommit(env,request,row); }
+  try { ({sha}=await commitArtifact(env,request,{path:projectPath(row.project),branch,title:row.title,note:row.note,project:row.project,text:row.html})); }
   catch (cause) {
     // Network/provider bodies can contain sensitive data. Only retain messages from our own checks.
     error=/^GitHub |^The committed/.test(cause.message) ? cause.message : 'GitHub request could not be verified.';

@@ -294,6 +294,8 @@ export function CityView({ snapshot, status, initialPage=null }) {
   const age=worldSeconds(world?.slot,now);
   const reading=readingAt(research,age);
   const residentState=snapshot?.resident;
+  const installations=useMemo(()=>(snapshot?.installations ?? []).filter(item=>item.active),[snapshot?.installations]);
+  const nearbyInstallation=installations.find(item=>item.slot===context.nearbyInstallation);
   const drawingVisit=residentState?.experience?.action==='draw' && !!residentState.experience.drawing;
   const liveDrawing=drawingVisit && drawingProgress(world?.slot,now)<1;
   useEffect(()=>{
@@ -320,9 +322,13 @@ export function CityView({ snapshot, status, initialPage=null }) {
     // The storybook look (default) fetches its own chunk; ?look=v1 never downloads it.
     Promise.all([import('./scene.js'),look.v2 ? import('./v2/index.js') : null]).then(([{createWorld},storybook])=>{
       if (!active) return;
-      scene.current=createWorld(element,{storybook,initialWorld:latest.current.world,pin:pin.current,rickyPin:rickyPin.current,minimap:minimap.current,onContext:setContext,onTalk:()=>openPhone('talk'),onDog:showDogNote,onDogFood:dogFood,onDogFed:dogFed});
+      scene.current=createWorld(element,{storybook,initialWorld:latest.current.world,pin:pin.current,rickyPin:rickyPin.current,minimap:minimap.current,
+        onContext:setContext,onTalk:()=>openPhone('talk'),onDog:showDogNote,onDogFood:dogFood,onDogFed:dogFed,
+        onPlayInstallation:slot=>{
+          if (latest.current.installations?.some(item=>item.slot===slot)) window.open('/media/ward/'+slot+'.html','_blank','noopener,noreferrer');
+        }});
       scene.current.setCity(latest.current.city);
-      scene.current.update(latest.current.world,latest.current.resident);
+      scene.current.update(latest.current.world,latest.current.resident,latest.current.installations);
       element.querySelector('canvas')?.addEventListener('webglcontextlost',onLost,{once:true});
       setReady(true);
     }).catch(error=>{
@@ -350,9 +356,9 @@ export function CityView({ snapshot, status, initialPage=null }) {
   useEffect(()=>{ latest.current.city=cityPlaces; scene.current?.setCity(cityPlaces); },[cityPlaces]);
   useEffect(()=>{ scene.current?.posters(snapshot?.posters ?? []); },[world?.slot,ready,snapshot?.posters]);
   useEffect(()=>{
-    latest.current={...latest.current,world,resident:residentState};
-    scene.current?.update(world,residentState);
-  },[world,residentState]);
+    latest.current={...latest.current,world,resident:residentState,installations};
+    scene.current?.update(world,residentState,installations);
+  },[world,residentState,installations]);
   useEffect(()=>{
     if(mapOpen || phonePage!==null || galleryOpen) scene.current?.pause();
   },[mapOpen,phonePage,galleryOpen]);
@@ -447,8 +453,11 @@ export function CityView({ snapshot, status, initialPage=null }) {
       {dogNote && <p className="dog-note" key={dogNote.key} role="status">{dogNote.text}</p>}
       {plaque && !room && <Plaque place={placeOf(plaque)}/>}
       {nearWall && !room && <WallCard drawing={drawings[0]} live={liveDrawing && drawings[0]?.slot===world?.slot} onOpen={()=>setGalleryOpen(true)}/>}
-      {(prompt || canTalk || nearDog) && <div className="nearby-actions">
-        {canTalk && <button className="interact-prompt" type="button" onClick={()=>scene.current?.talk()}>{!prompt && <kbd>E</kbd>}<MessageSquare size={17}/>Talk to Rocky here</button>}
+      {(prompt || canTalk || nearDog || nearbyInstallation) && <div className="nearby-actions">
+        {canTalk && <button className="interact-prompt" type="button" onClick={()=>scene.current?.talk()}>{!prompt && !nearbyInstallation && <kbd>E</kbd>}<MessageSquare size={17}/>Talk to Rocky here</button>}
+        {nearbyInstallation && <a className="interact-prompt" href={nearbyInstallation.preview} target="_blank" rel="noopener noreferrer">
+          {!prompt && <kbd>E</kbd>}<Monitor size={17}/>Play {nearbyInstallation.title}
+        </a>}
         {prompt && <button className="interact-prompt" type="button" onClick={()=>scene.current?.enterNearest()}>
           <kbd>E</kbd><Waves size={16}/>{prompt}
         </button>}

@@ -1,4 +1,5 @@
 import { adoptDirection } from './lifework.js';
+import { installationReport, stageInstallation } from './installations.js';
 import { githubConfigured, releaseReport, stageRelease, worldControls } from './releases.js';
 import { planWithReference, referencePixels, visionNeurons, visionReservation } from './vision-study.js';
 import { finishFieldwork } from './fieldwork.js';
@@ -170,14 +171,17 @@ async function chooseDirection(env,tick,resident,profile,buildings) {
       tick.slot-(life.lastDirectionAttempt ?? -Infinity)<2 ||
       now<tick.slot*SLOT_MS || now-(tick.slot*SLOT_MS)>=SLOT_MS ||
       env.AI_MODE!=='cloudflare' || availability(env)!=='ready') return;
-  const [remembered,releases,control]=await Promise.all([recallStudies(env.DB,life),releaseReport(env.DB),worldControls(env.DB)]);
+  const [remembered,releases,control,installations]=await Promise.all([
+    recallStudies(env.DB,life),releaseReport(env.DB),worldControls(env.DB),installationReport(env.DB)
+  ]);
   if (control.paused || !control.planningCap) return;
   for (const lesson of [...remembered].reverse()) saveInsight(life,lesson);
   const lastRelease=releases.releases.find(item=>item.slot===releases.active);
   const publishing=control.githubDisabled ? 'GitHub paused by owner' : githubConfigured(env) ? lastRelease?.commit ? 'GitHub commit verified' :
     lastRelease?.error ?? lastRelease?.status : 'GitHub awaits owner setup';
   const prompt=directionPrompt(resident,profile,buildings,operator.maxPromptBytes,lastRelease &&
-    {project:lastRelease.project,title:lastRelease.title,publishing});
+    {project:lastRelease.project,title:lastRelease.title,publishing},installations.sort((a,b)=>b.slot-a.slot).slice(0,3)
+    .map(item=>[item.slot,item.title.slice(0,35),item.active ? 'live' : item.status,item.error?.slice(0,64)]));
   if (new TextEncoder().encode(prompt).length>operator.maxPromptBytes) return;
   let reserved=false;
   try {
@@ -224,8 +228,27 @@ function validVoice(value) {
   };
 }
 
-export async function runTick(env, timestamp) {
+export async function runTick(env,timestamp,{retry=false}={}) {
   if (!Number.isFinite(timestamp) || timestamp < 0) throw new Error('Invalid scheduled time');
+  const attempt={retry,claimed:false};
+  try {
+    return await executeTick(env,timestamp,attempt);
+  } catch (error) {
+    if (attempt.claimed && env.LIFE_MODE==='self-directed') {
+      const slot=routine(timestamp).slot;
+      try {
+        await env.DB.batch([
+          env.DB.prepare('CREATE TABLE IF NOT EXISTS rocky_tick_failures (slot INTEGER PRIMARY KEY, attempts INTEGER NOT NULL DEFAULT 1)'),
+          env.DB.prepare(`INSERT OR IGNORE INTO rocky_tick_failures(slot)
+            SELECT slot FROM ticks WHERE slot=? AND NOT EXISTS (SELECT 1 FROM activity WHERE slot>=?)`).bind(slot,slot)
+        ]);
+      } catch (recordError) { console.warn('World retry could not be recorded',recordError?.name); }
+    }
+    throw error;
+  }
+}
+
+async function executeTick(env,timestamp,attempt) {
   const tick = routine(timestamp);
   const db = env.DB;
   if ((await worldControls(db)).paused) return false;
@@ -267,11 +290,15 @@ export async function runTick(env, timestamp) {
     }
   }
   tick.location = plan.location;
-  const claim = await db.prepare(
+  const claim = attempt.retry ? await db.prepare(`UPDATE rocky_tick_failures SET attempts=2
+    WHERE slot=? AND attempts=1 AND NOT EXISTS (SELECT 1 FROM ticks WHERE slot>?)
+    AND NOT EXISTS (SELECT 1 FROM activity WHERE slot=?) RETURNING slot`).bind(tick.slot,tick.slot,tick.slot).first() : await db.prepare(
     "INSERT INTO ticks (slot, location, created_at) SELECT ?, ?, ? " +
     "WHERE NOT EXISTS (SELECT 1 FROM ticks WHERE slot >= ?) ON CONFLICT(slot) DO NOTHING RETURNING slot"
   ).bind(tick.slot,tick.location,tick.time,tick.slot).first();
   if (!claim) return false;
+  attempt.claimed=true;
+  if (attempt.retry) await db.prepare('UPDATE ticks SET location=? WHERE slot=?').bind(tick.location,tick.slot).run();
 
   const onBreak=['sleep','row','pet','treat'].includes(plan.action);
   const studies = (plan.action==='study' && !learning && !selfDirected) || (!autonomous && env.AI_MODE==='mock' && !onBreak);
@@ -442,10 +469,17 @@ export async function runTick(env, timestamp) {
     ? intention ? intentionDialogue(intention) : !selfDirected ? await companionDialogue(env,resident,tick.slot,tick.location,{allowChange:true}) : null
     : null;
   const cafeExchange=autonomous && plan.action==='cafeChat' ? await cafeConversation(env,resident,tick.slot,plan.free?.wish?.kind==='ask' ? resident.life.wishlist.active : null) : null;
-  const release=plan.free?.directed?.tool==='release' && !plan.free.blocked && !plan.free.skipped
-    ? await stageRelease(db,tick.slot,plan.free.directed.previous,plan.free.thought).catch(()=>{
-      return {status:'failed',text:'The release could not be saved. My workshop project is still available.'};
-    }) : null;
+  const step=plan.free?.directed;
+  let release=null;
+  if (['release','install'].includes(step?.tool) && !plan.free.blocked && !plan.free.skipped) {
+    try {
+      release=step.tool==='install' ? await stageInstallation(env,tick.slot,step,plan.free.thought,buildings,resident.life.fieldBuilds) :
+        await stageRelease(db,tick.slot,step.previous,plan.free.thought);
+    } catch (error) {
+      console.warn('Project release could not be saved',error?.name);
+      release={status:'failed',text:'The release could not be saved. My Workshop project is still available.'};
+    }
+  }
   const diary=autonomous ? liveVisit(plan,evidence,{voice,visitor:selfDirected ? null : visitor,dialogue,cafeExchange}) : null;
   if (selfDirected) {
     finishFieldwork(resident,plan,visitor);
@@ -518,7 +552,9 @@ export async function runTick(env, timestamp) {
     const chat=await prepareRickyChat(db,{env:selfDirected || intention ? null : env,slot:tick.slot,resident,action:plan.action,location:tick.location});
     if(chat) changes.push(chat);
   }
-  add('INSERT INTO resident_memory VALUES (?, ?)',JSON.stringify(resident));
+  // resident_memory.state is NOT NULL. A newer claim invalidates this visit and rolls back its whole batch.
+  add('INSERT INTO resident_memory VALUES (?, CASE WHEN EXISTS (SELECT 1 FROM ticks WHERE slot>?) THEN NULL ELSE ? END)',
+    tick.slot,JSON.stringify(resident));
   add('INSERT INTO activity VALUES (?, ?, ?)',kind,sentence);
   await db.batch(changes);
   // The lesson is its own batch too: if his notebook can't be written, he still had the visit.

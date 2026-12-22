@@ -536,7 +536,7 @@ export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rick
       case 'ricky': return <RickyPage chats={snapshot?.rickyChats} fallback={state?.life?.exchange} dog={state?.life?.dog} status={rickyNow} threads={state?.life?.companionThreads}/>;
       case 'in-progress': return <InProgressPage report={progress} onVisit={onVisit} state={state} recent={recent} recap={recap}
         returning={previousVisit!=null} open={setPage}/>;
-      case 'studio': return <StudioView projects={snapshot?.workshop} releases={snapshot?.releases} onVisit={onVisit}/>;
+      case 'studio': return <StudioView projects={snapshot?.workshop} releases={snapshot?.releases} installations={snapshot?.installations} onVisit={onVisit}/>;
       case 'owner': return <OwnerView/>;
       case 'city': return <CityPlanView fieldBuilds={state?.life?.fieldBuilds} editing={state?.life?.ward?.editing} onVisit={onVisit}/>;
       case 'journal': return <JournalView snapshot={snapshot} status={status}/>;

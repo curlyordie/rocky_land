@@ -4,7 +4,9 @@ import { readFile, readdir } from 'node:fs/promises';
 import { Miniflare } from 'miniflare';
 import worker from '../worker/index.js';
 import { adoptDirection, projectId, repeatingFailure, stepSignature } from '../worker/lifework.js';
+import { deployNextInstallation } from '../worker/installations.js';
 import { lifeState } from '../worker/life.js';
+import { MEDIA_CRON } from '../worker/media.js';
 import { publishNextRelease, releasePlayable } from '../worker/releases.js';
 import { beginning, residentMemory } from '../worker/resident.js';
 import { readDirection } from '../worker/self-direction.js';
@@ -182,4 +184,100 @@ test('scheduled visits across three days use old evidence, produce revised work,
   assert.equal((await owner({action:'retry-publish',slot:latest.slot})).status,200);
   assert.equal((await (await request('/api/rocky/releases')).json()).releases[1].status,'queued');
   assert.ok((await (await owner()).json()).projects.some(project=>project.id===start));
+
+  async function buildInstallation({previous,id,x,z,remote=true,color='#847cba'}={}) {
+    const resident=await residentMemory(DB);
+    const parts=[['box',0,0,0,1.4,.8,.8,color],['cylinder',0,.8,0,.35,.4,.35,'#ffc768']];
+    resident.life.direction=readDirection({want:'Put the letterpress in the ward',why:'I want visitors to see how a proof changes the next print.',
+      steps:[{tool:'install',doing:'Building the proof stand',subject:'The Outdoor Press',place:'garden',previous,id,parts,x,z}]},resident.slot);
+    assert.ok(resident.life.direction);
+    await DB.prepare('UPDATE resident_memory SET state=? WHERE slot=?').bind(JSON.stringify({
+      ...resident,energy:100,hydration:100,fullness:100,ricky:{fullness:100,water:100},experience:{...resident.experience,action:'observe'}
+    }),resident.slot).run();
+    now+=SLOT_MS;
+    await runTick({...env,AI_MODE:'off',ROCKY_GITHUB_TOKEN:remote ? env.ROCKY_GITHUB_TOKEN : null},now);
+    assert.equal((await residentMemory(DB)).life.direction.results.at(-1).status,'completed');
+    return now/SLOT_MS;
+  }
+  const version=await buildInstallation({previous:earlier.project});
+  const installations=async()=> (await (await request('/api/rocky/ward')).json()).installations;
+  assert.equal((await installations())[0].active,false);
+  const previewPage=await request('/media/ward/'+version+'.html');
+  assert.match(previewPage.headers.get('content-security-policy'),/sandbox allow-scripts/);
+  assert.match(await previewPage.text(),/The Outdoor Press/);
+  assert.ok((await (await request('/api/rocky/ward/'+version)).json()).parts.length);
+  let branchCreated=false, wrongBytes=true;
+  const filesWritten=new Map();
+  const mockWardGit=async(url,options)=>{
+    const {pathname,searchParams}=new URL(url);
+    assert.ok(pathname.startsWith('/repos/curlyordie/rocky-workshop/'));
+    const path=pathname.slice('/repos/curlyordie/rocky-workshop'.length);
+    if (path==='/git/ref/heads/rocky-development') return branchCreated ? Response.json({object:{sha:commit}}) : new Response(null,{status:404});
+    if (path==='/git/ref/heads/main') return Response.json({object:{sha:commit}});
+    if (path==='/git/refs') {
+      assert.deepEqual(JSON.parse(options.body),{ref:'refs/heads/rocky-development',sha:commit});
+      branchCreated=true;
+      return Response.json({},{status:201});
+    }
+    if (path==='/commits') return Response.json([{sha:commit}]);
+    assert.match(path,new RegExp('^/contents/ward/'+version+'/\\d+\\.json$'));
+    if (options.method==='PUT') {
+      const body=JSON.parse(options.body);
+      assert.equal(body.branch,'rocky-development');
+      filesWritten.set(path,body.content);
+      return Response.json({commit:{sha:commit}},{status:201});
+    }
+    if (searchParams.get('ref')===commit && wrongBytes) return Response.json({content:'e30='});
+    return filesWritten.has(path) ? Response.json({content:filesWritten.get(path)}) : new Response(null,{status:404});
+  };
+  assert.equal(await deployNextInstallation(env,now,mockWardGit),false);
+  assert.equal((await installations())[0].active,false);
+  wrongBytes=false;
+  now+=16*60_000;
+  assert.equal(await deployNextInstallation(env,now,mockWardGit),true);
+  const first=(await installations())[0];
+  assert.equal(first.slot,version);
+  assert.equal(first.active,true);
+  assert.ok(first.commit.endsWith(commit));
+  now=Math.ceil(now/SLOT_MS)*SLOT_MS;
+  const revised=await buildInstallation({previous:latest.project,id:version,x:first.visit.point[0],z:first.visit.point[1],
+    remote:false,color:'#834951'});
+  assert.equal(await deployNextInstallation(env,now,()=>assert.fail('Local drafts need no GitHub call')),true);
+  const liveWard=(await (await request('/api/snapshot')).json()).installations.find(item=>item.active);
+  assert.equal(liveWard.slot,revised);
+  assert.equal(liveWard.build.kind,'assembly');
+  assert.equal((await request('/api/rocky/owner',{method:'POST',body:JSON.stringify({action:'ward-rollback',slot:version})})).status,401);
+  assert.equal((await owner({action:'ward-rollback',slot:version})).status,200);
+  assert.equal((await installations()).find(item=>item.active)?.slot,version);
+  assert.equal((await owner({action:'ward-hide',slot:version})).status,200);
+  assert.equal((await installations()).some(item=>item.active),false);
+
+  now+=SLOT_MS;
+  const failedSlot=now/SLOT_MS;
+  const tracked=new WeakSet();
+  const failedDb={
+    prepare(sql) {
+      const statement=DB.prepare(sql);
+      if (!sql.startsWith('INSERT INTO resident_memory VALUES (?, CASE')) return statement;
+      return {bind(...params) {
+        const bound=statement.bind(...params);
+        tracked.add(bound);
+        return bound;
+      }};
+    },
+    batch(statements) {
+      if (statements.some(statement=>tracked.has(statement))) throw new Error('Interrupted save');
+      return DB.batch(statements);
+    }
+  };
+  const offlineEnv={...env,AI_MODE:'off',ROCKY_GITHUB_TOKEN:null};
+  await assert.rejects(runTick({...offlineEnv,DB:failedDb},now),/Interrupted save/);
+  assert.equal(await DB.prepare('SELECT slot FROM activity WHERE slot=?').bind(failedSlot).first(),null);
+  const callbacks=[];
+  const event={cron:MEDIA_CRON,scheduledTime:now+4*60_000,noRetry(){}};
+  worker.scheduled(event,offlineEnv,{waitUntil:promise=>callbacks.push(promise)});
+  await Promise.all(callbacks);
+  assert.equal(await DB.prepare('SELECT attempts FROM rocky_tick_failures WHERE slot=?').bind(failedSlot).first('attempts'),2);
+  assert.equal((await residentMemory(DB)).slot,failedSlot);
+  assert.equal(await DB.prepare('SELECT COUNT(*) AS count FROM activity WHERE slot=?').bind(failedSlot).first('count'),1);
 });

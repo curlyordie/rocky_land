@@ -27,7 +27,7 @@ const distance = ([x,z],[a,b]) => Math.hypot(x-a,z-b);
 const angleTo = ([x,z],[a,b]) => Math.atan2(a-x,z-b);
 const angleDifference = (from,to) => Math.atan2(Math.sin(to-from),Math.cos(to-from));
 
-export function createWorld(element, { storybook, initialWorld, onContext, onTalk, onDog, onDogFood, onDogFed, pin, rickyPin, minimap }) {
+export function createWorld(element, { storybook, initialWorld, onContext, onTalk, onPlayInstallation, onDog, onDogFood, onDogFed, pin, rickyPin, minimap }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -152,6 +152,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
   let yaw=.095;
   let pitch=.055;
   let near=null;
+  let installations=[], nearbyInstallation=null;
   let canTalk=false;
   let nearWall=false, atLake=false, atGarden=false;
   let reported='';
@@ -191,10 +192,10 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
   const map=minimap?.getContext('2d');
 
   function report() {
-    const key=[activeRoom,near,changing,follow,canTalk,nearDog,nearWall,plaque,bedtime,atLake,atGarden,rowTime!==null,air.flying].join('|');
+    const key=[activeRoom,near,nearbyInstallation,changing,follow,canTalk,nearDog,nearWall,plaque,bedtime,atLake,atGarden,rowTime!==null,air.flying].join('|');
     if(key===reported) return;
     reported=key;
-    onContext({room:activeRoom,near,walking:changing,follow:follow==='rocky',followRicky:follow==='ricky',canTalk,nearDog,nearWall,plaque,bedtime,atLake,atGarden,rowing:rowTime!==null,flying:air.flying});
+    onContext({room:activeRoom,near,nearbyInstallation,walking:changing,follow:follow==='rocky',followRicky:follow==='ricky',canTalk,nearDog,nearWall,plaque,bedtime,atLake,atGarden,rowing:rowTime!==null,flying:air.flying});
   }
   function resize() {
     width=element.clientWidth || 1;
@@ -1159,6 +1160,8 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
     if (aerial) nearDog=false;
     canTalk=!aerial && !!actor && distance(point(visitor.group),point(actor.group))<2.5 && Math.abs(ndc.x)<.45 && bedtime!=='inside' && rowTime===null;
     near=!aerial && !activeRoom && action()==='row' && age()<270 && distance(point(visitor.group),landmarks.lake.stop)<1.46 ? 'lake' : null;
+    nearbyInstallation=!aerial && !activeRoom && rowTime===null ?
+      installations.find(item=>distance(point(visitor.group),item.build.point)<3.7)?.slot ?? null : null;
     // The "built by Rocky" plaque shows when a visitor walks up to one of his buildings.
     plaque=activeRoom || aerial ? null : builtPlaces().find(place=>distance(point(visitor.group),place.stop)<3.3)?.id ?? null;
     {
@@ -1323,6 +1326,7 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
   }
   function interact() {
     if(near==='lake') watchBoat();
+    else if(nearbyInstallation!=null) onPlayInstallation?.(nearbyInstallation);
     else if(canTalk) talk();
   }
   function clear() {
@@ -1394,21 +1398,23 @@ export function createWorld(element, { storybook, initialWorld, onContext, onTal
       }
       digKey=nextDigs;
     }
-    const nextFields=builds.map(item=>item.id+':'+item.at).join(';');
+    const pieces=[...builds,...installations.map(item=>item.build)];
+    const nextFields=pieces.map(item=>item.id+':'+item.at).join(';');
     if(nextFields!==fieldKey) {
       fieldKey=nextFields;
       fieldGroup?.removeFromParent();
-      fieldGroup=art.fieldDisplay(builds);
+      fieldGroup=art.fieldDisplay(pieces);
       city.add(fieldGroup);
       if(lookV2) lookV2.shade(fieldGroup);
       changed=true;
     }
     return changed;
   }
-  function syncWorld(world,state) {
+  function syncWorld(world,state,liveInstallations=[]) {
     if(activeRoom && scene.userData.updateExhibits) scene.userData.updateExhibits(venueResources(placeOf(activeRoom),world?.slot).items);
     const firstState=!residentState && !!state;
     residentState=state;
+    installations=liveInstallations;
     const cafeChannel=rooms.get('relay')?.userData.cafeChannel;
     if(cafeChannel) cafeChannel.visible=!!state?.life?.cafeChat;
     const wishDesk=rooms.get('home')?.userData.wishlist;
