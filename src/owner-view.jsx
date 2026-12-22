@@ -4,17 +4,30 @@ export function OwnerView() {
   const [key,setKey]=useState('');
   const [report,setReport]=useState(null);
   const [error,setError]=useState('');
+  const [githubCheck,setGithubCheck]=useState('');
   const [pending,setPending]=useState(false);
   const [planningCap,setPlanningCap]=useState('');
   async function request(action,value) {
     setPending(true);
     setError('');
+    setGithubCheck('');
     const headers={Authorization:'Bearer '+key,'Content-Type':'application/json'};
     try {
       if (action) {
         const response=await fetch('/api/rocky/owner',{method:'POST',headers,
-          body:JSON.stringify(['rollback','retry-publish','ward-rollback','ward-hide'].includes(action) ? {action,slot:value} : {action,value})});
-        if (!response.ok) throw new Error('The change could not be saved.');
+          body:JSON.stringify(['rollback','retry-publish','ward-rollback','ward-hide','ward-retry'].includes(action) ? {action,slot:value} : {action,value})});
+        if (!response.ok) throw new Error(action==='check-github' ? 'Could not check GitHub access.' : 'The change could not be saved.');
+        if (action==='check-github') {
+          const check=await response.json();
+          const messages={
+            readable:'GitHub confirmed access to the repository and branch.',
+            'branch-missing':'GitHub confirmed repository access. Rocky will try to create the branch on the first publish.',
+            'invalid-target':'Check the repository owner, name, and branch in the Worker settings.',
+            'missing-secret':'Add the GitHub token as an encrypted Worker secret.'
+          };
+          setGithubCheck(messages[check.status] ?? (check.http ? 'GitHub access check failed (HTTP '+check.http+').' : 'GitHub access is temporarily unavailable.'));
+          return;
+        }
       }
       const response=await fetch('/api/rocky/owner',{headers,cache:'no-store'});
       if (!response.ok) throw new Error(response.status===401 ? 'Enter your owner key.' : 'The owner report is unavailable.');
@@ -28,7 +41,7 @@ export function OwnerView() {
   return <div className="phone-page">
     <form className="thought-card" onSubmit={event=>{event.preventDefault();request();}}>
       <label>Owner key <input type="password" autoComplete="off" value={key}
-        onChange={event=>{setKey(event.target.value);setReport(null);}} required maxLength={256}/></label>
+        onChange={event=>{setKey(event.target.value);setReport(null);setGithubCheck('');}} required maxLength={256}/></label>
       <button type="submit" disabled={pending}>Load controls</button>
       {error && <p role="alert">{error}</p>}
     </form>
@@ -44,7 +57,10 @@ export function OwnerView() {
             value={planningCap} onChange={event=>setPlanningCap(event.target.value)} required/></label>
           <button type="submit" disabled={pending}>Save cutoff</button>
         </form>
-        <p>{report.githubConfigured ? (report.githubDisabled ? 'GitHub publishing paused' : 'GitHub publishing enabled') : 'GitHub publishing awaits repository access'}</p>
+        <p>{report.githubConfigured ? (report.githubDisabled ? 'GitHub publishing paused' : 'GitHub publishing configured') : 'GitHub publishing awaits workspace settings'}</p>
+        {report.githubTarget && <p>{report.githubTarget.repository} · {report.githubTarget.branch}</p>}
+        {report.githubConfigured && <button type="button" disabled={pending} onClick={()=>request('check-github')}>Check GitHub access</button>}
+        {githubCheck && <p role="status">{githubCheck}</p>}
         {report.githubConfigured && <button type="button" disabled={pending}
           onClick={()=>request(report.githubDisabled ? 'enable-github' : 'disable-github')}>
           {report.githubDisabled ? 'Enable GitHub publishing' : 'Pause GitHub publishing'}
@@ -75,6 +91,8 @@ export function OwnerView() {
           <p>{item.title} · {item.active ? 'In the ward' : item.status}</p>
           {item.error && <p>{item.error}</p>}
           <a href={item.preview} target="_blank" rel="noopener noreferrer">Play preview</a>
+          {report.githubConfigured && item.remote && item.status==='failed' && /^(GitHub |The committed)/.test(item.error ?? '') &&
+            <button type="button" disabled={pending} onClick={()=>request('ward-retry',item.slot)}>Retry GitHub upload</button>}
           {item.active && <button type="button" disabled={pending} onClick={()=>request('ward-hide',item.slot)}>Remove from ward</button>}
           {!item.active && item.status==='verified' && <button type="button" disabled={pending}
             onClick={()=>request('ward-rollback',item.slot)}>Make this version live</button>}

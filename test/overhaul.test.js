@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { readFile, readdir } from 'node:fs/promises';
 import { Miniflare } from 'miniflare';
 import worker from '../worker/index.js';
+import { checkGithubWorkspace, commitArtifact, githubTarget } from '../worker/github-workspace.js';
 import { adoptDirection, projectId, repeatingFailure, stepSignature } from '../worker/lifework.js';
 import { deployNextInstallation } from '../worker/installations.js';
 import { lifeState } from '../worker/life.js';
@@ -21,6 +22,40 @@ const gameTwo={...game,start:2,scenes:[
   {text:'The plate jams.',moves:[['Clean the plate',3,1],['Finish early',1,0]]},
   ...game.scenes.slice(1),{text:'The plate is clear.',moves:[['Make a print',2,-3],['Finish early',1,0]]}
 ]};
+const workspace={ROCKY_GITHUB_OWNER:'rocky-publisher',ROCKY_GITHUB_REPO:'world-workshop',
+  ROCKY_GITHUB_BRANCH:'rocky/creations',ROCKY_GITHUB_TOKEN:'fake-token'};
+const repository='rocky-publisher/world-workshop';
+const api='https://api.github.com/repos/'+repository;
+const branch=workspace.ROCKY_GITHUB_BRANCH;
+const branchPath='/git/ref/heads/'+branch;
+
+test('GitHub workspace settings restrict the publisher and allow read-only access checks',async()=>{
+  assert.deepEqual(githubTarget(workspace),{repository,branch});
+  assert.deepEqual(githubTarget({...workspace,ROCKY_GITHUB_REPO:repository}),{repository,branch});
+  for (const override of [
+    {ROCKY_GITHUB_REPO:'other/world-workshop'}, {ROCKY_GITHUB_REPO:'../another'},
+    {ROCKY_GITHUB_OWNER:'CurlyOrDie',ROCKY_GITHUB_REPO:'ROCKY_LAND'},
+    {ROCKY_GITHUB_BRANCH:'rocky/../creations'}, {ROCKY_GITHUB_BRANCH:'rocky#main'},
+    {ROCKY_GITHUB_BRANCH:undefined}
+  ]) {
+    const refuse=()=>assert.fail('The invalid target must never make a request');
+    const env={...workspace,...override};
+    assert.equal(githubTarget(env),null);
+    assert.deepEqual(await checkGithubWorkspace(env,refuse),{status:'invalid-target'});
+    await assert.rejects(commitArtifact(env,refuse,{path:'projects/100.html'}),/workspace settings/);
+  }
+  await assert.rejects(commitArtifact(workspace,()=>assert.fail('Internal paths are forbidden'),{path:'.github/workflows/publish.yml'}),
+    /outside the workspace/);
+  const calls=[];
+  const status=await checkGithubWorkspace(workspace,async(url,options)=>{
+    calls.push(url);
+    assert.equal(options.method,undefined);
+    assert.equal(options.redirect,'error');
+    return url===api ? Response.json({default_branch:'trunk'}) : new Response(null,{status:404});
+  });
+  assert.deepEqual(calls,[api,api+branchPath]);
+  assert.deepEqual(status,{repository,branch,status:'branch-missing',http:404});
+});
 
 test('game releases reject reachable dead ends even if other choices can finish',()=>{
   const trapped=structuredClone(gameTwo);
@@ -88,7 +123,7 @@ test('scheduled visits across three days use old evidence, produce revised work,
   let drafted=0;
   const memorySeen=[];
   const env={DB,LIFE_MODE:'self-directed',AI_MODE:'cloudflare',AI_ACCOUNT_POLICY:'dedicated-free-ledger-only',
-    WISH_APPROVAL_KEY:'test-owner',ROCKY_GITHUB_REPO:'curlyordie/rocky-workshop',ROCKY_GITHUB_TOKEN:'fake-token',
+    WISH_APPROVAL_KEY:'test-owner',...workspace,
     AI:{async run(model,request){
       const content=request.messages[0].content;
       if (!content.startsWith('{')) return {response:game};
@@ -155,11 +190,14 @@ test('scheduled visits across three days use old evidence, produce revised work,
   const fakeGitHub=async(url,options)=>{
     calls.push([url,options.method]);
     assert.equal(options.headers.Authorization,'Bearer fake-token');
-    assert.match(url,/^https:\/\/api\.github\.com\/repos\/curlyordie\/rocky-workshop\/contents\/projects\/\d+\.html/);
-    if (url.endsWith('?ref=main')) return new Response(null,{status:404});
+    assert.ok(url.startsWith(api+'/'));
+    if (url===api+branchPath) return Response.json({object:{sha:commit}});
+    const file=new URL(url);
+    assert.match(file.pathname.slice(('/repos/'+repository).length),/^\/contents\/projects\/\d+\.html$/);
+    if (file.searchParams.get('ref')===branch) return new Response(null,{status:404});
     if (options.method==='PUT') {
       const body=JSON.parse(options.body);
-      assert.equal(body.branch,'main');
+      assert.equal(body.branch,branch);
       assert.match(body.message,/Rocky Land project/);
       content=body.content;
       return Response.json({commit:{sha:commit}},{status:201});
@@ -173,17 +211,20 @@ test('scheduled visits across three days use old evidence, produce revised work,
   assert.equal(calls.length,0);
   assert.equal((await owner({action:'enable-github'})).status,200);
   assert.equal(await publishNextRelease(env,now,fakeGitHub),true);
-  assert.equal(calls.length,3);
+  assert.equal(calls.length,4);
   const blocked=async()=>new Response(null,{status:403});
   for (let attempt=0;attempt<4;attempt++) assert.equal(await publishNextRelease(env,now+attempt*16*60_000,blocked),false);
   const report=await (await request('/api/rocky/releases')).json();
   assert.equal(report.active,earlier.slot);
-  assert.equal(report.releases[0].commit,'https://github.com/curlyordie/rocky-workshop/commit/'+commit);
+  assert.equal(report.releases[0].commit,'https://github.com/'+repository+'/commit/'+commit);
   assert.equal(report.releases[1].status,'failed');
   assert.equal(report.releases[1].attempts,3);
   assert.equal((await owner({action:'retry-publish',slot:latest.slot})).status,200);
   assert.equal((await (await request('/api/rocky/releases')).json()).releases[1].status,'queued');
-  assert.ok((await (await owner()).json()).projects.some(project=>project.id===start));
+  const ownerReport=await (await owner()).json();
+  assert.ok(ownerReport.projects.some(project=>project.id===start));
+  assert.deepEqual(ownerReport.githubTarget,{repository,branch});
+  assert.equal(JSON.stringify(ownerReport).includes(workspace.ROCKY_GITHUB_TOKEN),false);
 
   async function buildInstallation({previous,id,x,z,remote=true,color='#847cba'}={}) {
     const resident=await residentMemory(DB);
@@ -210,12 +251,13 @@ test('scheduled visits across three days use old evidence, produce revised work,
   const filesWritten=new Map();
   const mockWardGit=async(url,options)=>{
     const {pathname,searchParams}=new URL(url);
-    assert.ok(pathname.startsWith('/repos/curlyordie/rocky-workshop/'));
-    const path=pathname.slice('/repos/curlyordie/rocky-workshop'.length);
-    if (path==='/git/ref/heads/rocky-development') return branchCreated ? Response.json({object:{sha:commit}}) : new Response(null,{status:404});
-    if (path==='/git/ref/heads/main') return Response.json({object:{sha:commit}});
+    assert.ok(url.startsWith(api));
+    const path=pathname.slice(('/repos/'+repository).length);
+    if (path===branchPath) return branchCreated ? Response.json({object:{sha:commit}}) : new Response(null,{status:404});
+    if (path==='') return Response.json({default_branch:'trunk'});
+    if (path==='/git/ref/heads/trunk') return Response.json({object:{sha:commit}});
     if (path==='/git/refs') {
-      assert.deepEqual(JSON.parse(options.body),{ref:'refs/heads/rocky-development',sha:commit});
+      assert.deepEqual(JSON.parse(options.body),{ref:'refs/heads/'+branch,sha:commit});
       branchCreated=true;
       return Response.json({},{status:201});
     }
@@ -223,7 +265,7 @@ test('scheduled visits across three days use old evidence, produce revised work,
     assert.match(path,new RegExp('^/contents/ward/'+version+'/\\d+\\.json$'));
     if (options.method==='PUT') {
       const body=JSON.parse(options.body);
-      assert.equal(body.branch,'rocky-development');
+      assert.equal(body.branch,branch);
       filesWritten.set(path,body.content);
       return Response.json({commit:{sha:commit}},{status:201});
     }
@@ -238,7 +280,7 @@ test('scheduled visits across three days use old evidence, produce revised work,
   const first=(await installations())[0];
   assert.equal(first.slot,version);
   assert.equal(first.active,true);
-  assert.ok(first.commit.endsWith(commit));
+  assert.equal(first.commit,'https://github.com/'+repository+'/commit/'+commit);
   now=Math.ceil(now/SLOT_MS)*SLOT_MS;
   const revised=await buildInstallation({previous:latest.project,id:version,x:first.visit.point[0],z:first.visit.point[1],
     remote:false,color:'#834951'});

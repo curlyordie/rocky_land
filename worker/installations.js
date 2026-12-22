@@ -6,7 +6,8 @@ import { loadBuildings } from './city.js';
 import { placeFor } from '../src/rocky-city.js';
 import { assemblyParts } from './assembly.js';
 import { roll } from './life.js';
-import { commitArtifact, ensureDevelopmentBranch, ensureReleaseStore, githubConfigured, releasePlayable, worldControls } from './releases.js';
+import { commitArtifact, githubCommitLinks, githubConfigured, saveGithubReceipt } from './github-workspace.js';
+import { ensureReleaseStore, releasePlayable, worldControls } from './releases.js';
 import { projectHtml, workshopRows } from './workshop.js';
 import { residentMemory } from './resident.js';
 
@@ -54,12 +55,12 @@ function nearest(point) {
   return Object.keys(landmarks).reduce((best,id)=>gap(landmarks[id].stop,point)<gap(landmarks[best].stop,point) ? id : best,'relay');
 }
 
-function publicInstallation(row,active=false) {
+function publicInstallation(row,active,commit) {
   const doc=parseManifest(row.manifest);
   if (!doc) return null;
   const location=nearest(doc.point);
   return {slot:row.slot,project:row.project,title:doc.title,note:doc.why,active,status:row.status,error:row.error,remote:!!row.remote,
-    commit:row.commit_sha ? 'https://github.com/curlyordie/rocky-workshop/commit/'+row.commit_sha : null,
+    commit:commit ?? null,
     preview:'/media/ward/'+row.slot+'.html',manifest:'/api/rocky/ward/'+row.slot,
     visit:{point:doc.point,location},build:{id:'ward-'+row.slot,at:row.slot,kind:'assembly',location,title:doc.title,
       parts:doc.parts,point:doc.point,rotation:doc.rotation,color:'#bfadca'}};
@@ -69,7 +70,8 @@ export async function installationReport(db) {
   try {
     const {results}=await db.prepare(`SELECT i.*, l.slot IS NOT NULL AS active FROM rocky_installations i
       LEFT JOIN rocky_live_installations l USING(slot) ORDER BY active DESC,i.slot DESC LIMIT 24`).all();
-    return results.map(row=>publicInstallation(row,!!row.active)).filter(Boolean);
+    const links=await githubCommitLinks(db,'ward',results);
+    return results.map(row=>publicInstallation(row,!!row.active,links.get(row.slot))).filter(Boolean);
   } catch (error) {
     if (!absent(error)) throw error;
     return [];
@@ -108,7 +110,7 @@ export async function stageInstallation(env,slot,step,why,buildings,fieldBuilds)
   if (conflict) return {status:'failed',text:'This design is already saved or has a pending version.'};
   return {status:'completed',text:'I saved “'+title+'” for a preview and placement check.',link:'/media/ward/'+slot+'.html',statements:[
     db.prepare('INSERT INTO rocky_installations(slot,project,base_slot,title,note,manifest,shape,remote) VALUES (?,?,?,?,?,?,?,?)')
-      .bind(slot,project,base,title,doc.why,manifest,shape,Number(githubConfigured(env)))
+      .bind(slot,project,base,title,doc.why,manifest,shape,Number(!!env.ROCKY_GITHUB_TOKEN))
   ]};
 }
 
@@ -127,6 +129,13 @@ export async function changeInstallation(db,action,slot) {
   let row;
   try { row=await db.prepare('SELECT * FROM rocky_installations WHERE slot=?').bind(slot).first(); }
   catch (error) { if (absent(error)) return false; throw error; }
+  if (action==='ward-retry') {
+    const queued=await db.prepare(`UPDATE rocky_installations SET status='queued',attempts=0,retry_at=0,error=NULL
+      WHERE slot=? AND remote=1 AND status='failed' AND (error LIKE 'GitHub %' OR error LIKE 'The committed%')
+      AND NOT EXISTS (SELECT 1 FROM rocky_installations pending WHERE pending.project=rocky_installations.project
+        AND pending.status IN ('queued','checking')) RETURNING slot`).bind(slot).first();
+    return !!queued;
+  }
   if (!row?.verified_at || !['ward-rollback','ward-hide'].includes(action)) return false;
   if (action==='ward-rollback') {
     const [recent,buildings,live]=await Promise.all([residentMemory(db),loadBuildings(db),liveRows(db)]);
@@ -167,12 +176,12 @@ export async function deployNextInstallation(env,now=Date.now(),request=fetch) {
     let sha=null;
     let doc=preview.doc;
     if (row.remote) {
-      await ensureDevelopmentBranch(env,request);
-      const receipt=await commitArtifact(env,request,{path:'ward/'+row.project+'/'+row.slot+'.json',branch:'rocky-development',
+      const receipt=await commitArtifact(env,request,{path:'ward/'+row.project+'/'+row.slot+'.json',
         title:row.title,note:row.note,project:row.project,text:row.manifest});
-      sha=receipt.sha;
       doc=parseManifest(receipt.text);
       if (!doc) throw new Error('The committed installation manifest did not pass validation.');
+      await saveGithubReceipt(db,'ward',row.slot,receipt);
+      sha=receipt.sha;
     }
     const [recent,buildings,live,settings]=await Promise.all([residentMemory(db),loadBuildings(db),liveRows(db),worldControls(db)]);
     const base=live.find(item=>item.project===row.project)?.slot ?? null;

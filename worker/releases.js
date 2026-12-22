@@ -1,11 +1,8 @@
-import { readLimited } from './limits.js';
+import { commitArtifact, githubCommitLinks, githubConfigured, saveGithubReceipt } from './github-workspace.js';
 import { projectHtml, workshopRows } from './workshop.js';
 import { validGame, gameShape } from './workshop-games.js';
 import { operator } from './operator.js';
 
-const repository='curlyordie/rocky-workshop';
-const branch='main';
-const root='https://api.github.com/repos/'+repository;
 const schema=[
   `CREATE TABLE IF NOT EXISTS rocky_releases (
     slot INTEGER PRIMARY KEY, project INTEGER NOT NULL UNIQUE, title TEXT NOT NULL, note TEXT NOT NULL,
@@ -20,9 +17,6 @@ const schema=[
 ];
 const absent=error=>/no such table: (?:main\.)?rocky_(?:releases|controls)/i.test(error?.message ?? '');
 const projectPath=slot=>'projects/'+slot+'.html';
-const commitUrl=sha=>/^[a-f0-9]{40}$/.test(sha ?? '') ? 'https://github.com/'+repository+'/commit/'+sha : null;
-
-export const githubConfigured=env=>env.ROCKY_GITHUB_REPO===repository && !!env.ROCKY_GITHUB_TOKEN;
 export async function ensureReleaseStore(db) {
   await db.batch(schema.map(sql=>db.prepare(sql)));
 }
@@ -41,8 +35,9 @@ export async function releaseReport(db) {
   try {
     const current=await worldControls(db);
     const result=await db.prepare('SELECT slot,project,title,note,status,commit_sha,error,attempts,retry_at FROM rocky_releases ORDER BY slot=COALESCE((SELECT live_release FROM rocky_controls WHERE id=1),-1) DESC,slot DESC LIMIT 20').all();
-    return {active:current.liveRelease,releases:(result.results ?? []).map(({commit_sha,...row})=>({
-      ...row,commit:commitUrl(commit_sha),play:'/media/workshop/'+row.project+'.html'
+    const links=await githubCommitLinks(db,'workshop',result.results);
+    return {active:current.liveRelease,releases:result.results.map(({commit_sha,...row})=>({
+      ...row,commit:links.get(row.slot) ?? null,play:'/media/workshop/'+row.project+'.html'
     }))};
   } catch (error) {
     if (!absent(error)) throw error;
@@ -123,65 +118,6 @@ export async function setWorldControl(db,action,value) {
   return true;
 }
 
-const encode=value=>btoa(Array.from(new TextEncoder().encode(value),byte=>String.fromCharCode(byte)).join(''));
-
-async function githubRequest(env,request,path,options={}) {
-  const response=await request(root+path,{
-    ...options,redirect:'error',signal:AbortSignal.timeout(4500),
-    headers:{Authorization:'Bearer '+env.ROCKY_GITHUB_TOKEN,Accept:'application/vnd.github+json',
-      'User-Agent':'Rocky-Land', 'X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json'}
-  });
-  if (!response.ok) {
-    await response.body?.cancel();
-    return {status:response.status};
-  }
-  return {status:response.status,json:JSON.parse(await readLimited(response.body,110_000))};
-}
-
-export async function commitArtifact(env,request,{path,branch,title,note,project,text}) {
-  if (!githubConfigured(env) || !(
-    branch==='main' && /^projects\/\d{1,12}\.html$/.test(path) ||
-    branch==='rocky-development' && /^ward\/\d{1,12}\/\d{1,12}\.json$/.test(path)
-  )) throw new Error('GitHub path is outside the workspace.');
-  const file='/contents/'+path;
-  const content=encode(text);
-  const get=ref=>githubRequest(env,request,file+'?ref='+ref);
-  const head=await get(branch);
-  let sha;
-  if (head.status===404) {
-    const message='Release '+title.replace(/\s+/g,' ').slice(0,90)+'\n\n'+note.slice(0,350)+'\n\nRocky Land project '+project;
-    const written=await githubRequest(env,request,file,{method:'PUT',body:JSON.stringify({branch,message,content})});
-    if (written.status!==201) throw new Error('GitHub rejected the write (HTTP '+written.status+').');
-    sha=written.json.commit?.sha;
-  } else if (head.status===200 && head.json?.content?.replace(/\s/g,'')===content) {
-    // Recover an accepted commit if the Worker stopped before saving its receipt.
-    const log=await githubRequest(env,request,'/commits?'+new URLSearchParams({sha:branch,path,per_page:'1'}));
-    sha=log.json?.[0]?.sha;
-  } else {
-    throw new Error('GitHub file unavailable or different (HTTP '+head.status+').');
-  }
-  if (!commitUrl(sha)) throw new Error('GitHub did not provide a valid commit.');
-  const checked=await get(sha);
-  if (checked.status!==200 || checked.json?.content?.replace(/\s/g,'')!==content) {
-    throw new Error('The committed file could not be verified.');
-  }
-  return {sha,text:new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(checked.json.content),char=>char.charCodeAt(0)))};
-}
-
-export async function ensureDevelopmentBranch(env,request) {
-  if (!githubConfigured(env)) throw new Error('GitHub is awaiting workspace credentials.');
-  const dev=await githubRequest(env,request,'/git/ref/heads/rocky-development');
-  if (dev.status===200) return;
-  if (dev.status!==404) throw new Error('GitHub could not read the development branch (HTTP '+dev.status+').');
-  const base=await githubRequest(env,request,'/git/ref/heads/main');
-  const sha=base.json?.object?.sha;
-  if (!commitUrl(sha)) throw new Error('GitHub workspace needs an initialized main branch.');
-  const created=await githubRequest(env,request,'/git/refs',{method:'POST',body:JSON.stringify({ref:'refs/heads/rocky-development',sha})});
-  if (created.status===201) return;
-  if (created.status===422 && (await githubRequest(env,request,'/git/ref/heads/rocky-development')).status===200) return;
-  throw new Error('GitHub could not create the development branch (HTTP '+created.status+').');
-}
-
 export async function publishNextRelease(env,now=Date.now(),request=fetch) {
   if (!githubConfigured(env)) return false;
   const control=await worldControls(env.DB);
@@ -199,7 +135,11 @@ export async function publishNextRelease(env,now=Date.now(),request=fetch) {
   }
   if (!row) return false;
   let sha=null,error=null;
-  try { ({sha}=await commitArtifact(env,request,{path:projectPath(row.project),branch,title:row.title,note:row.note,project:row.project,text:row.html})); }
+  try {
+    const receipt=await commitArtifact(env,request,{path:projectPath(row.project),title:row.title,note:row.note,project:row.project,text:row.html});
+    await saveGithubReceipt(db,'workshop',row.slot,receipt);
+    sha=receipt.sha;
+  }
   catch (cause) {
     // Network/provider bodies can contain sensitive data. Only retain messages from our own checks.
     error=/^GitHub |^The committed/.test(cause.message) ? cause.message : 'GitHub request could not be verified.';

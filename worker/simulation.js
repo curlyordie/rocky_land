@@ -1,6 +1,7 @@
 import { adoptDirection } from './lifework.js';
 import { installationReport, stageInstallation } from './installations.js';
-import { githubConfigured, releaseReport, stageRelease, worldControls } from './releases.js';
+import { githubConfigured } from './github-workspace.js';
+import { releaseReport, stageRelease, worldControls } from './releases.js';
 import { planWithReference, referencePixels, visionNeurons, visionReservation } from './vision-study.js';
 import { finishFieldwork } from './fieldwork.js';
 import { recallStudies, rememberPractice, restoreInsights, saveInsight } from './practice.js';

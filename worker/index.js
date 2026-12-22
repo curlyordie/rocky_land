@@ -1,4 +1,5 @@
-import { githubConfigured, publishNextRelease, releaseReport, setWorldControl, worldControls } from './releases.js';
+import { checkGithubWorkspace, githubConfigured, githubTarget } from './github-workspace.js';
+import { publishNextRelease, releaseReport, setWorldControl, worldControls } from './releases.js';
 import { changeInstallation, deployNextInstallation, installationPreview, installationReport } from './installations.js';
 import { readTalk, talkSession } from './talk-memory.js';
 import { saveWishDecision, withSavedWishDecision } from './wishlist.js';
@@ -123,7 +124,8 @@ export default {
           let input;
           try { input=JSON.parse(await readLimited(request.body,256)); }
           catch { return json({error:'Invalid control request'},400); }
-          const wardChange=['ward-rollback','ward-hide'].includes(input?.action);
+          if (input?.action==='check-github') return json(await checkGithubWorkspace(env));
+          const wardChange=['ward-rollback','ward-hide','ward-retry'].includes(input?.action);
           const releaseChange=wardChange || ['rollback','retry-publish'].includes(input?.action);
           if ((!releaseChange && !['pause','resume','planning-cap','enable-github','disable-github'].includes(input?.action)) ||
               (releaseChange && !Number.isSafeInteger(input.slot))) return json({error:'Invalid control request'},400);
@@ -139,7 +141,7 @@ export default {
           env.DB.prepare('SELECT t.slot,t.location,t.created_at,a.sentence FROM ticks t LEFT JOIN activity a USING(slot) ORDER BY t.slot DESC LIMIT 14').all(),
           budgetStatus(env),residentMemory(env.DB),installationReport(env.DB)
         ]);
-        return json({...control,githubConfigured:githubConfigured(env),releases,ticks:ticks.results,budget,installations,
+        return json({...control,githubConfigured:githubConfigured(env),githubTarget:githubTarget(env),releases,ticks:ticks.results,budget,installations,
           projects:memory?.life ? publicResident(memory)?.life?.personalProjects : []});
       } catch (error) {
         console.warn('Owner control unavailable',error?.name);
