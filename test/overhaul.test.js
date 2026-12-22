@@ -88,8 +88,13 @@ test('scheduled visits across three days use old evidence, produce revised work,
   const env={DB,LIFE_MODE:'self-directed',AI_MODE:'cloudflare',AI_ACCOUNT_POLICY:'dedicated-free-ledger-only',
     WISH_APPROVAL_KEY:'test-owner',ROCKY_GITHUB_REPO:'curlyordie/rocky-workshop',ROCKY_GITHUB_TOKEN:'fake-token',
     AI:{async run(model,request){
-      const context=JSON.parse(request.messages[0].content);
-      if (!context.continuity) return {response:{}};
+      const content=request.messages[0].content;
+      if (!content.startsWith('{')) return {response:game};
+      const context=JSON.parse(content);
+      if (!context.continuity) return {response:{
+        title:'Proof marks',intent:'See whether broad strokes still look like type.',critique:'The two bars needed more space.',
+        style:'Block print study',marks:'l 952 4 12,45 42,12;l 528 6 50,42 80,42'
+      }};
       memorySeen.push(context.practice.studied.find(([slot])=>slot===oldSlot));
       const want='Make a small letterpress game',why='A proof saves ink. I want players to decide when they have enough evidence.';
       const subject='Proof before printing';
@@ -114,8 +119,8 @@ test('scheduled visits across three days use old evidence, produce revised work,
   assert.equal(projectId((await residentMemory(DB)).life.direction),start);
   assert.equal((await residentMemory(DB)).life.direction.steps.length,2);
   assert.equal(await runTick(env,now),false);
-  for (const day of [0,144,288]) {
-    for (let offset=1;offset<=27;offset++) {
+  for (const [day,visits] of [[0,3],[144,7],[288,27]]) {
+    for (let offset=1;offset<=visits;offset++) {
       now=(start+day+offset)*SLOT_MS;
       await runTick({...env},now);
     }
@@ -125,6 +130,7 @@ test('scheduled visits across three days use old evidence, produce revised work,
   assert.equal(journey.horizon,'several days');
   assert.ok(journey.milestones.some(item=>item.tool==='release' && item.status==='failed'));
   assert.equal(journey.milestones.filter(item=>item.tool==='release' && item.status==='completed').length,2);
+  assert.equal(new Set(journey.milestones.map(item=>Math.floor(item.at/144))).size,3);
   assert.ok((await DB.prepare('SELECT COUNT(DISTINCT location) AS n FROM ticks').first('n'))>=4);
   assert.ok((await DB.prepare('SELECT MAX(n) AS max FROM (SELECT COUNT(*) AS n FROM ai_usage GROUP BY utc_day)').first('max'))<=12);
   const [latest,earlier]=snapshot.releases.releases;
