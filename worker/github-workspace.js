@@ -20,17 +20,51 @@ export function githubTarget(env) {
 
 export const githubConfigured=env=>!!githubTarget(env) && !!env.ROCKY_GITHUB_TOKEN;
 
-async function githubRequest(env,request,target,path,options={}) {
-  const response=await request('https://api.github.com/repos/'+target.repository+path,{
-    ...options,redirect:'error',signal:AbortSignal.timeout(4500),
-    headers:{Authorization:'Bearer '+env.ROCKY_GITHUB_TOKEN,Accept:'application/vnd.github+json',
-      'User-Agent':'Rocky-Land','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json'}
-  });
-  if (!response.ok) {
-    await response.body?.cancel();
-    return {status:response.status};
+const tokenValue=env=>typeof env.ROCKY_GITHUB_TOKEN==='string' ? env.ROCKY_GITHUB_TOKEN.trim() : '';
+const validToken=token=>/^[A-Za-z0-9._~+/-]+=*$/.test(token);
+const transportMessages={
+  timeout:'GitHub did not respond within the request timeout.',
+  network:'GitHub could not be reached from the Worker.',
+  redirect:'GitHub redirected the workspace request.',
+  response:'GitHub returned a response the Worker could not read.'
+};
+
+class GithubRequestError extends Error {
+  constructor(reason,http) {
+    super(transportMessages[reason]);
+    this.reason=reason;
+    this.http=http;
   }
-  return {status:response.status,json:JSON.parse(await readLimited(response.body,110_000))};
+}
+
+async function githubRequest(env,request,target,path,options={}) {
+  const token=tokenValue(env);
+  if (!validToken(token)) throw new Error('GitHub workspace secret is missing or has an invalid format.');
+  const signal=AbortSignal.timeout(8000);
+  let response;
+  try {
+    response=await request('https://api.github.com/repos/'+target.repository+path,{
+      ...options,redirect:'manual',signal,
+      headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json',
+        'User-Agent':'Rocky-Land','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json'}
+    });
+  } catch (error) {
+    throw new GithubRequestError(signal.aborted || error?.name==='TimeoutError' ? 'timeout' : 'network');
+  }
+  if (!response.ok) {
+    // Cancellation can itself fail when an upstream connection closes. The HTTP status still matters.
+    await response.body?.cancel().catch(()=>{});
+    const http=response.status;
+    if (http>=300 && http<400) throw new GithubRequestError('redirect',http);
+    const rateLimited=http===429 || (http===403 && (response.headers.get('X-RateLimit-Remaining')==='0' ||
+      response.headers.has('Retry-After')));
+    return {status:http,rateLimited};
+  }
+  try {
+    return {status:response.status,json:JSON.parse(await readLimited(response.body,110_000))};
+  } catch {
+    throw new GithubRequestError(signal.aborted ? 'timeout' : 'response',response.status);
+  }
 }
 
 const branchPath=branch=>'/git/ref/heads/'+branch.split('/').map(encodeURIComponent).join('/');
@@ -58,14 +92,35 @@ async function ensureBranch(env,request,target) {
 export async function checkGithubWorkspace(env,request=fetch) {
   const target=githubTarget(env);
   if (!target) return {status:'invalid-target'};
-  if (!env.ROCKY_GITHUB_TOKEN) return {status:'missing-secret',...target};
+  const token=tokenValue(env);
+  if (!token) return {status:'missing-secret',...target};
+  if (!validToken(token)) return {status:'invalid-secret-format',...target};
+  const failure=(result,stage)=>({
+    status:'unavailable',...target,stage,http:result.status,
+    reason:result.rateLimited ? 'rate-limit' : ({401:'authentication',403:'permission',404:'repository-not-found'}[result.status] ?? 'http')
+  });
+  let stage='branch';
   try {
+    const ref=await githubRequest(env,request,target,branchPath(target.branch));
+    if (ref.status===200) {
+      if (ref.json?.ref!=='refs/heads/'+target.branch || !validSha(ref.json?.object?.sha)) {
+        throw new GithubRequestError('response',200);
+      }
+      return {status:'readable',...target};
+    }
+    if (ref.status!==404) return failure(ref,stage);
+    stage='repository';
+    // GitHub can return 404 for both missing branches and inaccessible repositories.
     const repository=await githubRequest(env,request,target,'');
-    if (repository.status!==200) return {status:'unavailable',http:repository.status,...target};
-    const branch=await githubRequest(env,request,target,branchPath(target.branch));
-    return {status:branch.status===200 ? 'readable' : branch.status===404 ? 'branch-missing' : 'unavailable',http:branch.status,...target};
-  } catch {
-    return {status:'unavailable',...target};
+    if (repository.status!==200) return failure(repository,stage);
+    if (repository.json?.full_name?.toLowerCase()!==target.repository.toLowerCase()) {
+      throw new GithubRequestError('response',200);
+    }
+    return {status:'branch-missing',...target};
+  } catch (error) {
+    return {status:'unavailable',...target,stage,
+      reason:error instanceof GithubRequestError ? error.reason : 'response',
+      ...(error instanceof GithubRequestError && error.http ? {http:error.http} : {})};
   }
 }
 

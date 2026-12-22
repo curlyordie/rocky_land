@@ -50,11 +50,46 @@ test('GitHub workspace settings restrict the publisher and allow read-only acces
   const status=await checkGithubWorkspace(workspace,async(url,options)=>{
     calls.push(url);
     assert.equal(options.method,undefined);
-    assert.equal(options.redirect,'error');
-    return url===api ? Response.json({default_branch:'trunk'}) : new Response(null,{status:404});
+    assert.equal(options.redirect,'manual');
+    return url===api ? Response.json({full_name:repository,default_branch:'trunk'}) : new Response(null,{status:404});
   });
-  assert.deepEqual(calls,[api,api+branchPath]);
-  assert.deepEqual(status,{repository,branch,status:'branch-missing',http:404});
+  assert.deepEqual(calls,[api+branchPath,api]);
+  assert.deepEqual(status,{repository,branch,status:'branch-missing'});
+});
+
+test('the GitHub access check distinguishes credential, transport, and provider failures',async()=>{
+  const spaced={...workspace,ROCKY_GITHUB_TOKEN:'  fake-token\n'};
+  assert.deepEqual(await checkGithubWorkspace(spaced,async(url,options)=>{
+    assert.equal(url,api+branchPath,'a readable branch needs only one API call');
+    assert.equal(options.headers.Authorization,'Bearer fake-token');
+    return Response.json({ref:'refs/heads/'+branch,object:{sha:'a'.repeat(40)}});
+  }),{repository,branch,status:'readable'});
+
+  const invalid={...workspace,ROCKY_GITHUB_TOKEN:'Bearer something'};
+  assert.equal((await checkGithubWorkspace(invalid,()=>assert.fail('Never send a malformed secret'))).status,'invalid-secret-format');
+
+  for (const [response,reason,http] of [
+    [new Response(null,{status:401}),'authentication',401],
+    [new Response(null,{status:403}),'permission',403],
+    [new Response(null,{status:403,headers:{'X-RateLimit-Remaining':'0'}}),'rate-limit',403],
+    [Response.redirect('https://example.com/unrelated'), 'redirect',302],
+    [new Response('<html>invalid</html>'),'response',200],
+    [Response.json({ref:'refs/heads/wrong',object:{sha:'a'.repeat(40)}}),'response',200]
+  ]) {
+    let count=0;
+    assert.deepEqual(await checkGithubWorkspace(workspace,async()=>{
+      assert.equal(++count,1,'never follow a redirect or retry authorization failures');
+      return response;
+    }),{repository,branch,status:'unavailable',stage:'branch',reason,http});
+  }
+
+  const badBody=new Response(new ReadableStream({cancel(){ throw new Error('Upstream closed'); }}),{status:401});
+  assert.equal((await checkGithubWorkspace(workspace,async()=>badBody)).reason,'authentication');
+
+  const unavailable=await checkGithubWorkspace(workspace,async()=>{throw new TypeError('transport error includes '+workspace.ROCKY_GITHUB_TOKEN);});
+  assert.deepEqual(unavailable,{repository,branch,status:'unavailable',stage:'branch',reason:'network'});
+  const timeout=await checkGithubWorkspace(workspace,async()=>{throw new DOMException('deadline','TimeoutError');});
+  assert.equal(timeout.reason,'timeout');
 });
 
 test('game releases reject reachable dead ends even if other choices can finish',()=>{

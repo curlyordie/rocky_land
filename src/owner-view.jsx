@@ -23,9 +23,21 @@ export function OwnerView() {
             readable:'GitHub confirmed access to the repository and branch.',
             'branch-missing':'GitHub confirmed repository access. Rocky will try to create the branch on the first publish.',
             'invalid-target':'Check the repository owner, name, and branch in the Worker settings.',
-            'missing-secret':'Add the GitHub token as an encrypted Worker secret.'
+            'missing-secret':'Add the GitHub token as an encrypted Worker secret.',
+            'invalid-secret-format':'The Worker secret is malformed. Paste the token itself, without quotes or a Bearer prefix.'
           };
-          setGithubCheck(messages[check.status] ?? (check.http ? 'GitHub access check failed (HTTP '+check.http+').' : 'GitHub access is temporarily unavailable.'));
+          const failures={
+            authentication:'GitHub rejected the token. Check whether it has expired or been revoked.',
+            permission:'GitHub refused access. Check the token’s repository selection and Contents permission.',
+            'repository-not-found':'GitHub could not find the repository with this token. Check that the token includes the configured workspace.',
+            'rate-limit':'GitHub rate-limited the access check. Try again later.',
+            timeout:'The Worker waited eight seconds for GitHub without completing the check.',
+            network:'The Worker could not connect to GitHub.',
+            redirect:'GitHub redirected the request. Check whether the repository was renamed or transferred.',
+            response:'The Worker received a GitHub response it could not verify.'
+          };
+          const detail=check.http ? ' (HTTP '+check.http+')' : '';
+          setGithubCheck(messages[check.status] ?? ((failures[check.reason] ?? 'GitHub access check failed.')+detail));
           return;
         }
       }

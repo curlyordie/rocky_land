@@ -34,7 +34,7 @@ The production Wrangler configuration uses `ROCKY_GITHUB_OWNER=rockyland-ai`, `R
 
 The `ROCKY_GITHUB_TOKEN` credential lives in **Workers & Pages → rocky-land → Settings → Variables and Secrets** as an encrypted secret. The fine-grained token needs **Contents → Read and write** on the workspace repository. [Cloudflare Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
 
-Open **What’s Next → More from the ward → Owner controls** with the existing owner key and select **Check GitHub access** to check repository and branch access from the running Worker. This is a read-only check. A verified commit link in the Studio confirms Rocky was able to publish and read back a file at its exact commit SHA.
+Open **What’s Next → More from the ward → Owner controls** with the existing owner key and select **Check GitHub access** to check repository and branch access from the running Worker. This is a read-only check. The result distinguishes token errors, permission errors, timeouts, and GitHub response errors. A verified commit link in the Studio confirms Rocky was able to publish and read back a file at its exact commit SHA.
 
 Both Workshop HTML under `projects/` and versioned installation manifests under `ward/` are published to the configured branch. If that branch is missing, Rocky tries to create it from the workspace’s initialized default branch. The Worker recovers a receipt if a previous upload wrote the same file before being interrupted. Provider failures stop after three attempts, with an owner retry available after access is fixed. An Arcade release remains playable while its export is pending. A GitHub-connected ward installation waits for verification before it goes live.
 
