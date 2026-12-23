@@ -4,7 +4,7 @@ import { compositions, practiceSource } from './practice.js';
 import { artStyles, techniqueFromTitle } from '../src/art-studies.js';
 import { SHEET, shortTopic, validStrokes } from '../src/drawings.js';
 
-export const markGuide = 'On a 100x64 sheet, layer marks back to front, separated by semicolons. Use f hex x,y x,y x,y for a filled polygon, e hex cx,cy rx,ry for a filled ellipse, l hex width x,y x,y for a line, or b brush hex width opacity x,y x,y. Brushes: ink (solid), dry (broken), stipple (dots), wash (translucent). Width .1–16, opacity .05–1 (use ~.3 for a wash), any 3- or 6-digit hex. Repeat a point for a dot.';
+export const markGuide = 'On a 100x64 sheet, layer marks back to front, separated by semicolons. Use f hex x,y x,y x,y for a filled polygon, e hex cx,cy rx,ry for a filled ellipse, l hex width x,y x,y for a line, or b brush hex width opacity x,y x,y. Brushes: ink (solid), dry (broken), stipple (dots), wash (translucent); b always names its brush. Width .1–16, opacity .05–1 (use ~.3 for a wash). Hex is bare 3 or 6 digits, no #. Example: f 2d4a3e 10,50 40,20 70,50; b wash 89a690 4 0.3 10,15 90,15; l 1e293b 1.5 20,40 80,40. Repeat a point for a dot.';
 
 const clean=(value,length)=>typeof value==='string' ? value.replace(/[\x00-\x1f\x7f]/g,' ').trim().slice(0,length) : '';
 
@@ -38,22 +38,32 @@ export function paintingRequest(state, pursuit, work) {
   };
 }
 
+const hexColor=/^#?(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+
 function point(value) {
-  return /^\d{1,3},\d{1,2}$/.test(value) ? value.split(',').map(Number) : null;
+  const token=String(value ?? '').replace(/^[(\[]+/,'').replace(/[)\]]+$/,'');
+  if (!/^\d{1,3}(?:\.\d+)?,\d{1,3}(?:\.\d+)?$/.test(token)) return null;
+  const [x,y]=token.split(',').map(Number);
+  return x<=SHEET.width && y<=SHEET.height ? [x,y] : null;
 }
 
 function parseMark(command) {
-  const [type,...args]=command.trim().split(/\s+/);
-  const brush = type === 'b' ? args.shift() : undefined;
+  const [type,...args]=command.trim().replace(/\s*,\s*/g,',').split(/\s+/);
+  let brush = type === 'b' ? args.shift() : undefined;
+  // A b command that starts straight at its colour omitted the brush name: pick one from the opacity.
+  if (type === 'b' && !brushTypes.includes(brush) && hexColor.test(brush ?? '')) {
+    args.unshift(brush);
+    brush = Number(args[2]) < .7 ? 'wash' : 'ink';
+  }
   if (type === 'b' && !brushTypes.includes(brush)) return null;
-  const color = args.shift();
-  if (!/^(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color ?? '')) return null;
+  const color = (args.shift() ?? '').replace(/^#/, '');
+  if (!/^(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color)) return null;
   const hex='#'+(color.length===3 ? [...color].map(char=>char+char).join('') : color).toLowerCase();
   const w=type==='l' || brush ? Number(args.shift()) : 0;
   const opacity = brush ? Number(args.shift()) : undefined;
   if (brush && !(opacity >= .05 && opacity <= 1)) return null;
   const p=args.map(point);
-  if (p.some(coords=>!coords || coords[0]>SHEET.width || coords[1]>SHEET.height)) return null;
+  if (p.some(coords=>!coords)) return null;
   if (type==='e') {
     if (p.length!==2 || !p[1][0] || !p[1][1]) return null;
     const [[x,y],[rx,ry]]=p;
@@ -69,12 +79,22 @@ function parseMark(command) {
   return null;
 }
 
+const reject=(reason)=>{ console.warn('Painting rejected: '+reason); return null; };
+const excerpt=text=>String(text).replace(/\s+/g,' ').trim().slice(0,40);
+
 export function validPaintingBrief(value) {
   const title=clean(value?.title,56),intent=clean(value?.intent,80),critique=clean(value?.critique,100),label=clean(value?.style,64);
-  if (!title || !intent || !critique || !label || typeof value.marks!=='string' || value.marks.length>950) return null;
+  if (!title || !intent || !critique || !label || typeof value.marks!=='string' || value.marks.length>950)
+    return reject(!value || typeof value!=='object' ? 'no-brief' : typeof value.marks!=='string' ? 'missing-field:marks' :
+      value.marks.length>950 ? 'marks-too-long' : 'missing-field:'+[['title',title],['intent',intent],['critique',critique],['style',label]]
+        .filter(([,text])=>!text).map(([name])=>name).join(','));
   const commands=value.marks.trim();
-  const marks=commands.split(';').filter(command=>command.trim()).map(parseMark);
-  if (marks.some(mark=>!mark) || marks.length>40 || !validStrokes(marks)) return null;
+  const commandsList=commands.split(';').filter(command=>command.trim());
+  const marks=commandsList.map(parseMark);
+  const bad=marks.indexOf(null);
+  if (bad!==-1) return reject('bad-mark:'+excerpt(commandsList[bad]));
+  if (marks.length>40) return reject('too-many-marks:'+marks.length);
+  if (!validStrokes(marks)) return reject(marks.length ? 'invalid-strokes' : 'empty-marks');
   return {title,intent,critique,label,commands,marks,revisit:value.revisit===true};
 }
 
@@ -136,7 +156,13 @@ export function developDrawing(state,free,idea,brief) {
   const earlier=authoredStudy(prior?.commands);
   const reframing=earlier && compositions.includes(step.composition) && step.composition!==prior.composition;
   const strokes=brief?.marks ?? authored ?? (reframing ? moveComposition(earlier,step.composition) : null);
-  if (!strokes || repeatsDrawing(strokes,recent)) return null;
+  if (!strokes) {
+    // Without a brief or authored marks the visit simply asks the painting model, so only log real rejections.
+    if (brief || (typeof step.marks==='string' && step.marks.trim()))
+      reject(brief ? 'no-strokes' : 'bad-authored-marks:'+excerpt(step.marks));
+    return null;
+  }
+  if (repeatsDrawing(strokes,recent)) return reject('repeat');
   const source=(brief ? insight : attributed) ?? null;
   const styleName=brief?.label || (authored && step.styleName) || prior?.styleName || null;
   const style=techniqueFromTitle(styleName) ?? source?.style ?? prior?.style;

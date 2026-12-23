@@ -14,7 +14,7 @@ export const operator = Object.freeze({
   scheduledNeurons: 5500,   // Rocky's own scheduled decisions stop here so visitor chat keeps 3,000 reserve
   qualityReserve: 900,      // downgrade quality -> fast when remaining scheduled budget drops below this
   fastReserve: 200,         // downgrade fast -> skip when remaining scheduled budget drops below this
-  reservation: 145,         // worst case for one 70B call: 3,600 prompt bytes + 220 output tokens, settled to actual use
+  reservation: 149,         // worst case for one 70B call: 3,600 prompt bytes + 256 painting output tokens, settled to actual use
   fastReservation: 24,      // worst case for one 8B call: 3,600 prompt bytes + 220 output tokens
   maxPausedCalls: 3,        // this many unfinished calls in a day pause AI until midnight (each is already charged in full)
   midnightPauseMinutes: 20,
@@ -22,6 +22,7 @@ export const operator = Object.freeze({
   reflectionTokens: 128,    // Rocky's own hourly reflection stays short
   chatTokens: 100,          // 2-3 short sentences; tighter than the policy ceiling so he cannot ramble
   maxTokens: 220,           // policy ceiling (reflections use reflectionTokens, chat uses chatTokens)
+  paintingTokens: 256,      // paintings only: 220 cut off longer sketches; 256 is the validPolicy ceiling and reservation covers it
   visitorDaily: 60,         // live chats per visitor per UTC day
   visitorCooldownSeconds: 4,
   model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
