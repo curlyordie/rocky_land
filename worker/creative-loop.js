@@ -64,12 +64,13 @@ export async function syncCreativeTick({
 
   // 1. Skill evidence from real study / reading sessions
   const lesson = lessonRun?.lesson ?? null;
-  if (lesson?.title) {
+  const lessonTitle = lessonRun?.source?.url ? lessonRun.pick?.title ?? lessonRun.source.title : lesson?.title;
+  if (lessonTitle) {
     await recordSkillEvidence(db, {
-      domain: lesson.area || plan?.interest || 'research',
-      skillName: lesson.title,
-      question: lesson.summary ?? lesson.question ?? '',
-      learningRef: lesson.title,
+      domain: lessonRun?.pick?.area || lesson?.area || plan?.interest || 'research',
+      skillName: lessonTitle,
+      question: lesson?.summary ?? lessonRun.pick?.question ?? '',
+      learningRef: lessonRun?.source?.url ?? lessonTitle,
       verified: false,
     });
     skillsRecorded++;
@@ -134,7 +135,9 @@ export async function syncCreativeTick({
         })
       : (html ? validateSandboxBundle({ kind, bundleHtml: html }) : { valid: true });
 
+    const study=workshop.practice?.source?.url;
     const linkedLearnings = [...new Set([
+      ...(study ? [study] : []),
       ...(p.topic ? [p.topic] : []),
       ...matchUnappliedTopics(`${p.title} ${p.topic} ${p.note ?? ''}`, unappliedTopics),
     ])];
@@ -198,8 +201,9 @@ export async function syncCreativeTick({
       visual: strokes,
       existingArtifacts: existingNoveltyItems,
     });
+    const study=resident?.life?.practice?.find(item=>item.at===slot && item.source?.url)?.source.url;
     const linkedLearnings = [...new Set([
-      drawing.topic,
+      ...(study ? [study] : []), drawing.topic,
       ...matchUnappliedTopics(`${drawing.topic} ${drawing.caption ?? ''}`, unappliedTopics),
     ])];
 

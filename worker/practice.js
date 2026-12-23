@@ -8,14 +8,14 @@ const termsOf=value=>(practiceText(value,900).toLowerCase().match(/[a-z0-9]{4,}/
 
 export function saveInsight(life,lesson) {
   if (!lesson?.url || !lesson.summary) return;
-  const insight={at:lesson.at,title:lesson.title,area:lesson.area,summary:lesson.summary,url:lesson.url,reference:lesson.reference,thumbnail:lesson.thumbnail,visual:lesson.visual,
+  const insight={at:lesson.at,title:lesson.title,area:lesson.area,summary:lesson.summary,reaction:lesson.reaction,url:lesson.url,reference:lesson.reference,thumbnail:lesson.thumbnail,visual:lesson.visual,
     style:techniqueFromTitle(lesson.title) ?? techniqueFromTitle(lesson.topic)};
   life.insights=[insight,...(life.insights ?? []).filter(item=>item.title!==insight.title)].slice(0,12);
 }
 
 export async function restoreInsights(db,life) {
   if (life.insightsRestored) return;
-  const notes=await db.prepare(`SELECT l.slot AS at,t.name AS title,t.label AS topic,t.area,l.summary,l.url
+  const notes=await db.prepare(`SELECT l.slot AS at,t.name AS title,t.label AS topic,t.area,l.summary,l.reaction,l.url
     FROM rocky_learnings l JOIN rocky_topics t ON t.slug=l.topic WHERE l.url IS NOT NULL AND l.kind<>'skim'
     ORDER BY l.slot DESC LIMIT 10`).all().catch(()=>null);
   if (!notes) return;
@@ -49,7 +49,7 @@ export function publicPractice(items=[]) {
 
 export function practiceContext(life) {
   return {
-    studied:(life.insights ?? []).slice(0,3).map(item=>[item.at,practiceText(item.title,44),practiceText(item.summary,76),item.reference]),
+    studied:(life.insights ?? []).slice(0,3).map(item=>[item.at,practiceText(item.title,44),practiceText(item.summary,76),item.reference,practiceText(item.reaction,60)]),
     work:(life.practice ?? []).slice(0,3).map(item=>[item.at,item.kind,practiceText(item.title,42),
       practiceText(item.style ? artStyles[item.style]?.name : item.rule,24),practiceText(item.change,64)])
   };
@@ -59,7 +59,7 @@ export function practiceContext(life) {
 export async function restoreStudy(db,life,slot) {
   if (!Number.isSafeInteger(slot) || life.insights?.some(item=>item.at===slot)) return;
   try {
-    const lesson=await db.prepare("SELECT l.slot AS at,t.name AS title,t.area,l.summary,l.url FROM rocky_learnings l JOIN rocky_topics t ON t.slug=l.topic WHERE l.slot=? AND l.url IS NOT NULL AND l.kind<>'skim' LIMIT 1").bind(slot).first();
+    const lesson=await db.prepare("SELECT l.slot AS at,t.name AS title,t.area,l.summary,l.reaction,l.url FROM rocky_learnings l JOIN rocky_topics t ON t.slug=l.topic WHERE l.slot=? AND l.url IS NOT NULL AND l.kind<>'skim' LIMIT 1").bind(slot).first();
     saveInsight(life,lesson);
   } catch (error) {
     if (!/no such table/.test(error?.message ?? '')) console.warn('Workshop lesson could not be restored',error?.name);
@@ -73,7 +73,7 @@ export async function recallStudies(db, life, subject=null) {
   if (!terms.length) return [];
   const clause="lower(t.name || ' ' || l.summary) LIKE ?";
   try {
-    const {results}=await db.prepare(`SELECT l.slot AS at,t.name AS title,t.area,l.summary,l.url
+    const {results}=await db.prepare(`SELECT l.slot AS at,t.name AS title,t.area,l.summary,l.reaction,l.url
       FROM rocky_learnings l JOIN rocky_topics t ON t.slug=l.topic
       WHERE l.url IS NOT NULL AND l.kind<>'skim' AND (${terms.map(()=>clause).join(' OR ')})
       ORDER BY (${terms.map(()=>clause).join(' + ')}) DESC,l.slot DESC LIMIT 6`)

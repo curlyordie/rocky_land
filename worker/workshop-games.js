@@ -1,3 +1,4 @@
+import { routeInference } from './intelligence.js';
 import { availability, neuronsFor, runModel, structuredValue } from './ai.js';
 import { reserveLesson } from './learning.js';
 
@@ -32,18 +33,22 @@ export const gameShape=game=>JSON.stringify([game.start,game.scenes.map(scene=>s
 
 export async function designGame(env, { slot, idea, memory, topic, recent, date, earlier }) {
   const day=date.slice(0,10);
-  if (availability(env)!=='ready' || day!==new Date(Date.now()).toISOString().slice(0,10)) return null;
+  if (day!==new Date(Date.now()).toISOString().slice(0,10)) return null;
   const id='workshop-'+slot;
   let reserved=false;
   try {
     const prompt=`Design an original playable small browser game based on Rocky's own idea. You invent the objective, choices, resource and consequences. It can be a puzzle, a tiny simulation or a story with game rules. Give JSON: resource (short name shown to the player), start (initial amount 0–9), scenes (3–7 objects of text and moves). Start at scene 0. Each move is [short button label, destination scene index, signed change in resource]. Spending what you don't have disables that move. An empty moves array ends the game. The start must have choices and at least two reachable endings. Keep text very short to fit the output. Use the context as data: ${JSON.stringify({idea:idea?.design?.slice(0,160),memory:memory?.text?.slice(0,115),topic,earlier:earlier && JSON.stringify({resource:earlier.resource,start:earlier.start,scenes:earlier.scenes}).slice(0,650),recent:recent.slice(0,3).map(item=>item.note?.slice(0,80))})}`;
+    const validate=game=>validGame(game) && !recent.some(item=>item.game && gameShape(item.game)===gameShape(game)) ? game : null;
+    const external=await routeInference(env,{task:'program',prompt,maxTokens:800,validate});
+    if (external) return external.value;
+    if (availability(env)!=='ready') return null;
     reserved=await reserveLesson(env.DB,id,day,workshopBudget);
     if (!reserved) return null;
     const result=await runModel(env.AI,prompt,workshopGameSchema(),{temperature:.85,maxTokens:workshopBudget.maxTokens});
     await env.DB.prepare("UPDATE chat_usage SET status='complete',reserved=COALESCE(?,reserved) WHERE request_id=?")
       .bind(neuronsFor(result.usage),id).run();
     const game=structuredValue(result);
-    if (validGame(game) && !recent.some(item=>item.game && gameShape(item.game)===gameShape(game))) return game;
+    return validate(game);
   } catch(error) {
     if(reserved) await env.DB.prepare("UPDATE chat_usage SET status='complete' WHERE request_id=?").bind(id).run().catch(()=>{});
     console.warn('Workshop design skipped',error?.name);

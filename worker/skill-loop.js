@@ -80,10 +80,11 @@ export async function listDemonstratedSkills(db, { verifiedOnly = false, limit =
 
 // Detects when Rocky has accumulated research findings with 0 linked experiments/projects,
 // producing a concrete cognitive DELTA signal so he applies knowledge instead of hoarding summaries.
-export async function detectUnappliedResearch(db, { learnings = null, minUnapplied = 3 } = {}) {
+export async function detectUnappliedResearch(db, { learnings = null, applications = [], minUnapplied = 3 } = {}) {
   await ensureCreativeTables(db);
   const projects = await listCreativeProjects(db, { limit: 50 });
-  const appliedRefs = new Set();
+  const appliedRefs = new Set(applications.filter(item=>item?.source?.url && item.kind!=='review')
+    .map(item=>String(item.source.url).toLowerCase()));
   for (const p of projects) {
     for (const ref of p.linkedLearnings) appliedRefs.add(String(ref).toLowerCase());
   }

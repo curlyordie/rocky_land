@@ -5,18 +5,21 @@ export function OwnerView() {
   const [report,setReport]=useState(null);
   const [error,setError]=useState('');
   const [githubCheck,setGithubCheck]=useState('');
+  const [providerCheck,setProviderCheck]=useState(null);
   const [pending,setPending]=useState(false);
   const [planningCap,setPlanningCap]=useState('');
   async function request(action,value) {
     setPending(true);
     setError('');
     setGithubCheck('');
+    setProviderCheck(null);
     const headers={Authorization:'Bearer '+key,'Content-Type':'application/json'};
     try {
       if (action) {
         const response=await fetch('/api/rocky/owner',{method:'POST',headers,
           body:JSON.stringify(['rollback','retry-publish','ward-rollback','ward-hide','ward-retry'].includes(action) ? {action,slot:value} : {action,value})});
         if (!response.ok) throw new Error(action==='check-github' ? 'Could not check GitHub access.' : 'The change could not be saved.');
+        if (action==='provider-check') setProviderCheck({id:value,...await response.json()});
         if (action==='check-github') {
           const check=await response.json();
           const messages={
@@ -53,7 +56,7 @@ export function OwnerView() {
   return <div className="phone-page">
     <form className="thought-card" onSubmit={event=>{event.preventDefault();request();}}>
       <label>Owner key <input type="password" autoComplete="off" value={key}
-        onChange={event=>{setKey(event.target.value);setReport(null);setGithubCheck('');}} required maxLength={256}/></label>
+        onChange={event=>{setKey(event.target.value);setReport(null);setGithubCheck('');setProviderCheck(null);}} required maxLength={256}/></label>
       <button type="submit" disabled={pending}>Load controls</button>
       {error && <p role="alert">{error}</p>}
     </form>
@@ -77,6 +80,21 @@ export function OwnerView() {
           onClick={()=>request(report.githubDisabled ? 'enable-github' : 'disable-github')}>
           {report.githubDisabled ? 'Enable GitHub publishing' : 'Pause GitHub publishing'}
         </button>}
+      </section>
+      <section className="thought-card">
+        <h3>Intelligence and research providers</h3>
+        {report.providers ? <>
+          <p>Request limits for this world reset at midnight UTC and on the first of each UTC month.</p>
+          {report.providers.providers.map(provider=><ProviderControls key={provider.id+'-'+provider.enabled+'-'+provider.day+'-'+provider.month+'-'+provider.confirmed}
+            provider={provider} budget={report.budget} check={providerCheck?.id===provider.id ? providerCheck : null}
+            pending={pending} request={request}/>)}
+          {report.providers.events.length>0 && <details>
+            <summary>Recent provider activity</summary>
+            <ul>{report.providers.events.slice(0,16).map((event,index)=><li key={event.at+'-'+index}>
+              {new Date(event.at).toLocaleString()} · {report.providers.providers.find(item=>item.id===event.provider)?.label} · {taskLabel(event.task)} · {statusLabel(event)}
+            </li>)}</ul>
+          </details>}
+        </> : <p>Provider activity is temporarily unavailable.</p>}
       </section>
       {report.projects?.length>0 && <section className="thought-card">
         <h3>Projects and outcomes</h3>
@@ -116,4 +134,61 @@ export function OwnerView() {
       </details>
     </>}
   </div>;
+}
+
+const taskLabel=task=>task.replaceAll('-',' ');
+const statusLabel=({status,http,model,task})=>{
+  if (status==='ok' && ['catalog-check','model-discovery'].includes(task)) return 'Verified model catalog';
+  const labels={
+    ok:'Verified response','catalog-verified':'Gemini catalog verified. Confirm the free tier to check generation.',fallback:'Fallback selected','invalid-output':'Response failed validation',
+    'missing-secret':'Runtime secret missing','free-tier-unconfirmed':'Confirm the free allowance first',
+    'local-limit-or-disabled':'Disabled or local limit reached','local-limit-or-no-free-model':'Local limit reached or no eligible model available',
+    'no-free-model':'No eligible free model in the catalog','empty-result':'No usable research result',
+    'cost-suspended':'Suspended after a reported charge',backoff:'Retry later','policy_required':'Free account confirmation required',
+    'binding_missing':'Workers AI binding unavailable','http-error':http===429 ? 'Provider rate limit reached' :
+      [401,403].includes(http) ? 'Provider rejected the credential or access' : 'Provider request failed'
+  };
+  return (labels[status] ?? taskLabel(status))+(http ? ' (HTTP '+http+')' : '')+(model ? ' · '+model : '');
+};
+
+function ProviderControls({provider,budget,check,pending,request}) {
+  const [enabled,setEnabled]=useState(provider.enabled);
+  const [confirmed,setConfirmed]=useState(provider.confirmed);
+  const [day,setDay]=useState(provider.day ?? '');
+  const [month,setMonth]=useState(provider.month ?? '');
+  const native=provider.id==='cloudflare';
+  const used=provider.usage;
+  return <details>
+    <summary>{provider.label} · {provider.suspended ? 'Suspended' : !provider.configured ? 'Awaiting setup' :
+      !provider.enabled ? 'Paused' : provider.last ? statusLabel(provider.last) : 'Configured'}</summary>
+    {provider.last && <p>Last request · {statusLabel(provider.last)}</p>}
+    {provider.retryAt>Date.now() && <p>Retry after {new Date(provider.retryAt).toLocaleString()}</p>}
+    {provider.last?.remaining!=null && <p>Provider last reported {provider.last.remaining} requests remaining in its current window.</p>}
+    {native ? <p>{budget.neuronsUsed} of {budget.dailyCap} daily neurons used · {budget.calls} calls today{used ? ' · '+used.monthly+' calls this month' : ''}</p> : <>
+      <p>{used?.daily ?? 0} today · {used?.monthly ?? 0} this month · {used?.failures ?? 0} failed this month</p>
+      <p>{provider.dayRemaining} requests left today · {provider.monthRemaining} left this month</p>
+    </>}
+    {(used?.input!=null || used?.output!=null) && <p>Reported tokens this month · {used.input ?? '—'} input · {used.output ?? '—'} output</p>}
+    {(used?.estimatedInput!=null || used?.estimatedOutput!=null) && <p>Estimated additional tokens · {used.estimatedInput ?? '—'} input · {used.estimatedOutput ?? '—'} output</p>}
+    {used?.cost!=null && <p>Provider-reported cost this month · ${used.cost.toFixed(4)}</p>}
+    {provider.models.length>0 && <details><summary>Eligible models ({provider.models.length})</summary>
+      <ul>{provider.models.map(model=><li key={model.id}>{model.id}{model.context!=null ? ' · '+model.context.toLocaleString()+' context' : ''}{model.visual ? ' · image input' : ''}</li>)}</ul>
+    </details>}
+    {provider.tasks.length>0 && <details><summary>Tasks this month</summary><ul>
+      {provider.tasks.map(task=><li key={task.task+'-'+task.status}>{taskLabel(task.task)} · {task.calls} {task.status==='fallback' ? 'fallbacks' : 'responses'}</li>)}
+    </ul></details>}
+    <form onSubmit={event=>{event.preventDefault();request('provider-settings',{id:provider.id,enabled,confirmed,day:Number(day),month:Number(month)});}}>
+      <p><label><input type="checkbox" checked={enabled} onChange={event=>setEnabled(event.target.checked)}/> Enable {provider.label}</label></p>
+      {provider.confirmationRequired && <p><label><input type="checkbox" checked={confirmed} onChange={event=>setConfirmed(event.target.checked)}/>
+        {' '}I confirmed this API is included in my free allowance and cannot incur charges</label></p>}
+      {!native && <p><label>Daily requests <input type="number" min="0" max={provider.maxDay}
+        value={day} onChange={event=>setDay(event.target.value)} required/></label>
+        {' '}<label>Monthly requests <input type="number" min="0" max={provider.maxMonth}
+          value={month} onChange={event=>setMonth(event.target.value)} required/></label></p>}
+      <button type="submit" disabled={pending || (enabled && provider.confirmationRequired && !confirmed)}>Save provider settings</button>
+    </form>
+    <button type="button" disabled={pending || !provider.configured || (!provider.confirmed && provider.id!=='gemini') || !!provider.suspended}
+      onClick={()=>request('provider-check',provider.id)}>Check connection</button>
+    {check && <p role="status">{statusLabel(check)}</p>}
+  </details>;
 }

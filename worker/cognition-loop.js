@@ -146,7 +146,7 @@ export async function runCognitiveCycle({
   const [relevantMemories, characterSheet, unappliedResearch, creativeProjects] = await Promise.all([
     queryRelevantMemories(db, { keywords, limit: 6 }),
     compactCharacterContext(db).catch(() => null),
-    detectUnappliedResearch(db).catch(() => ({ triggered: false, unappliedCount: 0, topics: [] })),
+    detectUnappliedResearch(db,{applications:resident.life?.practice}).catch(() => ({ triggered: false, unappliedCount: 0, topics: [] })),
     listCreativeProjects(db, { limit: 6 }).catch(() => []),
   ]);
 

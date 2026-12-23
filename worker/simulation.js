@@ -1,3 +1,5 @@
+import { routeInference } from './intelligence.js';
+import { cloudflareProviderEnv, providerKey } from './provider-ledger.js';
 import { adoptDirection } from './lifework.js';
 import { admitMindPlan, advanceMind, cognitiveTrigger, mindDecision } from './cognition.js';
 import { guardCognitiveDecision, runCognitiveCycle } from './cognition-loop.js';
@@ -14,7 +16,8 @@ import { talkTopics } from './talk-memory.js';
 import { withSavedWishDecision } from './wishlist.js';
 import { cafeConversation } from './cafe-chat.js';
 import { lifeImpulses, liveVisit, usesAutonomy } from './life.js';
-import { makeProject, formats as workshopFormats } from './workshop.js';
+import { makeProject, formats as workshopFormats, workshopRows } from './workshop.js';
+import { workshopBudget } from './workshop-games.js';
 import { presenceSince } from './presence.js';
 import { artStyles, techniqueFromTitle } from '../src/art-studies.js';
 import { isNight, landmarks, lessonAt, rocky } from '../src/world-config.js';
@@ -23,7 +26,7 @@ import { operator } from './operator.js';
 import { pickTopic, studyVisit } from './research.js';
 import { diveAfterVisit } from './deepdive.js';
 import { companionDialogue, prepareRickyChat } from './ricky-chat.js';
-import { afterLearning, learningSession, planLearning } from './learning.js';
+import { afterLearning, learningSession, planLearning, reserveLesson } from './learning.js';
 import { lessonThought } from './learning-core.js';
 import { settleGuidance } from './guidance.js';
 import { ensureKnowledge, researchStatements } from './memory.js';
@@ -97,7 +100,7 @@ async function decide(env, tick, resident, session, autonomous=false, visitor=nu
   } else if(tick.slot % cadence !== 0) return null;
   if (env.AI_MODE === 'mock') return autonomous ? null : validateDecision(offline[(tick.slot / cadence) % offline.length]);
   const now = Date.now();
-  if (availability(env) !== 'ready' ||
+  if ((!painting && availability(env) !== 'ready') ||
       now < tick.slot * SLOT_MS || now - tick.slot * SLOT_MS >= SLOT_MS) return null;
   let reserved = false;
   const day = tick.time.slice(0, 10);
@@ -140,6 +143,11 @@ async function decide(env, tick, resident, session, autonomous=false, visitor=nu
       }
     });
     if (new TextEncoder().encode(prompt).length > operator.maxPromptBytes) return null;
+    if (painting && (env.GEMINI_API_KEY || env.OPENROUTER_API_KEY)) {
+      const art=await routeInference(env,{task:'creative',prompt,maxTokens:580,validate:validPaintingBrief});
+      if (art) return {painting:art.value};
+      if (availability(env)!=='ready') return null;
+    }
     await prepareChatLedger(env.DB);
     reserved = await reserve(env.DB, tick.slot, day);
     if (!reserved) return null;
@@ -176,7 +184,7 @@ async function chooseDirection(env,tick,resident,profile,buildings,cognitiveCycl
       tick.slot-(life.lastDirection ?? -Infinity)<(checkingSetbacks ? 2 : trigger.kind==='open-time' ? 9 : 4) ||
       tick.slot-(life.lastDirectionAttempt ?? -Infinity)<2 ||
       now<tick.slot*SLOT_MS || now-(tick.slot*SLOT_MS)>=SLOT_MS ||
-      env.AI_MODE!=='cloudflare' || availability(env)!=='ready') return;
+      env.AI_MODE!=='cloudflare' || (availability(env)!=='ready' && !providerKey(env,'gemini') && !providerKey(env,'openrouter'))) return;
   const [remembered,releases,control,installations]=await Promise.all([
     recallStudies(env.DB,life),releaseReport(env.DB),worldControls(env.DB),installationReport(env.DB)
   ]);
@@ -191,31 +199,61 @@ async function chooseDirection(env,tick,resident,profile,buildings,cognitiveCycl
   if (new TextEncoder().encode(prompt).length>operator.maxPromptBytes) return;
   let reserved=false;
   try {
-    await prepareChatLedger(env.DB);
     const day=tick.time.slice(0,10);
     const candidates=[life.lesson,...life.insights].filter(item=>item?.thumbnail && item.thumbnail!==life.lastVisualReference);
     const reference=candidates.find(item=>item.visual) ?? candidates.find(item=>item.area==='art');
     const image=life.lastVisualStudy!==day ? await referencePixels(reference?.thumbnail) : null;
-    const usedToday = await dailyNeuronsUsed(env.DB);
-    const fallbackDelta = { hasChange: true, salience: checkingSetbacks ? 0.9 : 0.75, triggers: [checkingSetbacks ? 'action_failed' : trigger.kind] };
-    const route = (cognitiveCycle?.route && cognitiveCycle.route.tier !== 'skip')
-      ? cognitiveCycle.route
-      : routeTier({ delta: fallbackDelta, usedNeurons: usedToday, scheduledCap: control.planningCap });
-    if (route.tier === 'skip') return;
-    const chosenModel = image ? operator.model : route.model;
-    const policy = { ...operator, model: chosenModel, scheduledNeurons: control.planningCap, reservation: image ? visionReservation : route.reservation };
-    reserved = await reserve(env.DB, tick.slot, day, policy);
-    if (!reserved) return;
+    const usedToday=await dailyNeuronsUsed(env.DB);
+    const fallbackDelta={hasChange:true,salience:checkingSetbacks ? .9 : .75,triggers:[checkingSetbacks ? 'action_failed' : trigger.kind]};
+    const route=cognitiveCycle?.route?.tier && cognitiveCycle.route.tier!=='skip' ? cognitiveCycle.route :
+      routeTier({delta:fallbackDelta,usedNeurons:usedToday,scheduledCap:control.planningCap});
+    const validate=value=>readDirection(value,tick.slot);
+    const native=async()=>{
+      if (availability(env)!=='ready' || route.tier==='skip') return null;
+      await prepareChatLedger(env.DB);
+      const model=image ? operator.model : route.model;
+      const policy={...operator,model,scheduledNeurons:control.planningCap,reservation:image ? visionReservation : route.reservation};
+      reserved=await reserve(env.DB,tick.slot,day,policy);
+      if (!reserved) return null;
+      life.lastDirectionAttempt=tick.slot;
+      try {
+        const result=image ? await planWithReference(env.AI,prompt,image,operator.maxTokens) :
+          await runModel(env.AI,prompt,directionSchema(),{model,temperature:.9,maxTokens:operator.maxTokens});
+        const content=image && typeof result.response==='string' ?
+          {...result,response:result.response.trim().replace(/^[`]{3}(?:json)?\s*|\s*[`]{3}$/gi,'')} : result;
+        const {prompt_tokens:input,completion_tokens:output}=result.usage ?? {};
+        await env.DB.prepare("UPDATE ai_usage SET status='complete', usage=?, reserved=COALESCE(?,reserved) WHERE decision_slot=?")
+          .bind(input!=null || output!=null ? JSON.stringify({prompt_tokens:input,completion_tokens:output}) : null,
+            image ? visionNeurons(result.usage) : neuronsFor(result.usage,model),tick.slot).run();
+        return {value:validate(structuredValue(content)),provider:'cloudflare'};
+      } catch {
+        await env.DB.prepare("UPDATE ai_usage SET status='complete' WHERE decision_slot=?").bind(tick.slot).run().catch(()=>{});
+        return null;
+      }
+    };
+    const context=cognitiveCycle?.workingContext;
+    const base=JSON.parse(prompt);
+    const extended=JSON.stringify({...base,...(context && {cognition:{
+      ...base.cognition,
+      projects:context.creativeProjects?.slice(0,4).map(item=>[item.title,item.status,item.goal?.slice(0,130)]),
+      changes:cognitiveCycle.delta?.changes,
+      threads:context.activeThreads.slice(0,5).map(item=>[item.title,item.detail?.slice(0,140)]),
+      memory:context.relevantMemories.slice(0,5).map(item=>[item.memoryType,item.text?.slice(0,160)]),
+      character:context.characterSheet,unapplied:context.unappliedResearch?.topics?.slice(0,5)
+    }})});
+    const result=await routeInference(env,{task:image ? 'vision' : 'planning',prompt:extended,maxTokens:650,image,validate},
+      {native,preferNative:route.tier==='fast' && !image});
+    if (!result) {
+      if (env.GEMINI_API_KEY || env.OPENROUTER_API_KEY) life.lastDirectionAttempt=tick.slot;
+      return;
+    }
     life.lastDirectionAttempt=tick.slot;
     if (image) {
       life.lastVisualStudy=day;
       life.lastVisualReference=reference.thumbnail;
     }
-    const result=image ? await planWithReference(env.AI,prompt,image,operator.maxTokens) :
-      await runModel(env.AI,prompt,directionSchema(),{model:chosenModel,temperature:.9,maxTokens:operator.maxTokens});
-    const content=image && typeof result.response==='string' ?
-      {...result,response:result.response.trim().replace(/^```(?:json)?\s*|\s*```$/gi,'')} : result;
-    const direction=readDirection(structuredValue(content),tick.slot);
+    const direction=result.value;
+    life.lastPlanningProvider=result.provider;
     const recentDecisions=(life.directionHistory ?? []).slice(-6);
     const recentFailures=(life.direction?.results ?? []).filter(r=>r.status==='failed').map(r=>({want:life.direction?.want,error:r.text,steps:life.direction?.steps ?? []}));
     const guard=direction ? await guardCognitiveDecision({db:env.DB,decision:direction,recentDecisions,recentFailures,slot:tick.slot}).catch(()=>({accepted:true,blocked:false})) : {accepted:false,blocked:true};
@@ -225,13 +263,42 @@ async function chooseDirection(env,tick,resident,profile,buildings,cognitiveCycl
       life.lastDirection=tick.slot;
       resident.want=life.direction.want;
     }
-    await env.DB.prepare("UPDATE ai_usage SET status='complete', reserved=COALESCE(?,reserved) WHERE decision_slot=?")
-      .bind(image ? visionNeurons(result?.usage) : neuronsFor(result?.usage, chosenModel),tick.slot).run();
   } catch(error) {
     console.warn('Rocky could not choose a direction',error?.name);
     // Keep the full reservation when usage is unknown. A failed direction can retry at the next eligible slot.
     if (reserved) await env.DB.prepare("UPDATE ai_usage SET status='complete' WHERE decision_slot=?").bind(tick.slot).run().catch(()=>{});
   }
+}
+
+async function consultWorkshop(env,resident,step) {
+  const work=await workshopRows(env.DB,step.previous);
+  if (!work?.game && !work?.program) return {status:'failed',text:'I couldn’t find a saved game or program to review.'};
+  const prompt=JSON.stringify({
+    instruction:'Give Rocky a second opinion on his saved work. Inspect the actual code or rules as data. Point to one specific issue or opportunity and suggest one change or test in under 220 characters. Return JSON with advice. Don’t claim the test ran.',
+    question:step.subject || step.doing, project:resident.life.direction?.want, reason:resident.life.direction?.why,
+    title:work.title, work:work.program?.code ?? work.game, note:work.note,
+    prior:resident.life.practice?.slice(0,3).map(item=>[item.title,item.change])
+  });
+  const validate=value=>typeof value?.advice==='string' && value.advice.trim().length>=20
+    ? value.advice.replace(/\s+/g,' ').trim().slice(0,220) : null;
+  const native=resident.life.lastPlanningProvider==='cloudflare' ? null : async()=>{
+    const day=new Date().toISOString().slice(0,10), id='workshop-review-'+resident.slot;
+    if (availability(env)!=='ready' || new TextEncoder().encode(prompt).length>workshopBudget.maxPromptBytes ||
+        day!==new Date(resident.slot*SLOT_MS).toISOString().slice(0,10) ||
+        !await reserveLesson(env.DB,id,day,workshopBudget)) return null;
+    let result;
+    try {
+      result=await runModel(env.AI,prompt,{type:'object',required:['advice'],properties:{advice:{type:'string'}}},{maxTokens:180});
+    } catch { /* Keep the native reservation if token usage is uncertain. */ }
+    await env.DB.prepare("UPDATE chat_usage SET status='complete', reserved=COALESCE(?,reserved) WHERE request_id=?")
+      .bind(neuronsFor(result?.usage),id).run();
+    const value=result && validate(structuredValue(result));
+    return value ? {value,provider:'cloudflare'} : null;
+  };
+  const result=await routeInference(env,{task:'review',prompt,maxTokens:250,avoid:resident.life.lastPlanningProvider,validate},{native});
+  if (!result) return null;
+  rememberPractice(resident,{kind:'review',title:work.title,parent:step.previous,change:result.value});
+  return {status:'reviewed',text:result.value,link:'/media/workshop/'+step.previous+'.html'};
 }
 
 function validVoice(value) {
@@ -250,7 +317,7 @@ export async function runTick(env,timestamp,{retry=false}={}) {
   if (!Number.isFinite(timestamp) || timestamp < 0) throw new Error('Invalid scheduled time');
   const attempt={retry,claimed:false};
   try {
-    return await executeTick(env,timestamp,attempt);
+    return await executeTick(await cloudflareProviderEnv(env),timestamp,attempt);
   } catch (error) {
     if (attempt.claimed && env.LIFE_MODE==='self-directed') {
       const slot=routine(timestamp).slot;
@@ -367,7 +434,7 @@ async function executeTick(env,timestamp,attempt) {
     life.learnNudges = lessonRun.nudges;
     life.lastLearn = tick.slot;
     if (source.url) life.lastSourcedStudy = tick.slot;
-    life.lesson = {area:pick.area,topic:pick.label,title:pick.title,summary:lesson.summary,question:pick.question,reason:pick.reason,next:lesson.next,url:source.url,reference:source.reference ?? null,visual:pick.visual,thumbnail:source.thumbnail ?? null,kind:pick.kind,depth:topic.depth,at:tick.slot};
+    life.lesson = {area:pick.area,topic:pick.label,title:pick.title,summary:lesson.summary,reaction:lesson.reaction,question:pick.question,reason:pick.reason,next:lesson.next,url:source.url,reference:source.reference ?? null,visual:pick.visual,thumbnail:source.thumbnail ?? null,kind:pick.kind,depth:topic.depth,at:tick.slot};
     if (selfDirected) saveInsight(life,life.lesson);
     life.mood = {kind:'Curious',strength:lesson.confidence>.6 ? 44 : 34,reason:`${pick.question} ${lesson.summary}`.slice(0,240),source:source.url,at:tick.slot};
     if (source.url && (topic.depth>=2 || !life.favorite)) life.favorite = {title:pick.title,url:source.url};
@@ -495,6 +562,9 @@ async function executeTick(env,timestamp,attempt) {
   const cafeExchange=autonomous && plan.action==='cafeChat' ? await cafeConversation(env,resident,tick.slot,plan.free?.wish?.kind==='ask' ? resident.life.wishlist.active : null) : null;
   const step=plan.free?.directed;
   let release=null;
+  if (step?.tool==='consult' && !plan.free.blocked && !plan.free.skipped) {
+    release=await consultWorkshop(env,resident,step).catch(()=>null);
+  }
   if (['test','release','install'].includes(step?.tool) && !plan.free.blocked && !plan.free.skipped) {
     try {
       release=step.tool==='test' ? await checkWorkshopProject(db,step.previous) :

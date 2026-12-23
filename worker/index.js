@@ -1,3 +1,8 @@
+import { providerPolicies, providerReport, setProvider, cloudflareProviderEnv, finishProvider, prepareProviders } from './provider-ledger.js';
+import { checkInferenceProvider } from './intelligence.js';
+import { checkJinaProvider } from './jina.js';
+import { availability, runModel, neuronsFor, structuredValue } from './ai.js';
+import { reserveLesson } from './learning.js';
 import { checkGithubWorkspace, githubConfigured, githubTarget } from './github-workspace.js';
 import { publishNextRelease, releaseReport, setWorldControl, worldControls } from './releases.js';
 import { syncGithubCiDeployments } from './creative-loop.js';
@@ -53,6 +58,28 @@ async function matchesOwner(request, env) {
   const digest=async value=>new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)));
   const [actual,expected]=await Promise.all([digest(key),digest(env.WISH_APPROVAL_KEY)]);
   return actual.reduce((diff,byte,i)=>diff | (byte ^ expected[i]),0)===0;
+}
+
+async function checkCloudflare(env) {
+  const runtime=await cloudflareProviderEnv(env);
+  const state=availability(runtime);
+  if (state!=='ready') return {status:state};
+  const day=new Date().toISOString().slice(0,10), id='provider-check-'+day;
+  if (!await reserveLesson(env.DB,id,day)) return {status:'local-limit-or-disabled'};
+  await prepareProviders(env.DB);
+  await env.DB.prepare(`INSERT INTO rocky_provider_calls(id,provider,task,model,at,status)
+    VALUES (?,'cloudflare','connection-check','@cf/meta/llama-3.3-70b-instruct-fp8-fast',?,'pending')`).bind(id,Date.now()).run();
+  let result, status='unavailable';
+  try {
+    result=await runModel(runtime.AI,'Return JSON with ok set to true.',{
+      type:'object',properties:{ok:{type:'boolean'}},required:['ok']},{maxTokens:32});
+    status=structuredValue(result)?.ok===true ? 'ok' : 'invalid-output';
+  } catch { /* The native reservation is kept if usage is unavailable. */ }
+  await env.DB.prepare("UPDATE chat_usage SET status='complete',reserved=COALESCE(?,reserved) WHERE request_id=?")
+    .bind(neuronsFor(result?.usage),id).run();
+  const {prompt_tokens:input,completion_tokens:output}=result?.usage ?? {};
+  await finishProvider(env.DB,id,{status,input,output});
+  return {status};
 }
 
 async function snapshot(db, mode, autonomous) {
@@ -145,6 +172,15 @@ export default {
           try { input=JSON.parse(await readLimited(request.body,256)); }
           catch { return json({error:'Invalid control request'},400); }
           if (input?.action==='check-github') return json(await checkGithubWorkspace(env));
+          if (input?.action==='provider-settings') {
+            return await setProvider(env,input.value) ? json({saved:true}) : json({error:'Invalid provider limits or free-tier confirmation'},400);
+          }
+          if (input?.action==='provider-check') {
+            const id=input.value;
+            if (!Object.hasOwn(providerPolicies,id)) return json({error:'Unknown provider'},400);
+            if (id==='cloudflare') return json(await checkCloudflare(env));
+            return json(await (id.startsWith('jina-') ? checkJinaProvider(env,id) : checkInferenceProvider(env,id)));
+          }
           const wardChange=['ward-rollback','ward-hide','ward-retry'].includes(input?.action);
           const releaseChange=wardChange || ['rollback','retry-publish'].includes(input?.action);
           if ((!releaseChange && !['pause','resume','planning-cap','enable-github','disable-github'].includes(input?.action)) ||
@@ -156,12 +192,12 @@ export default {
           }
           return json(await worldControls(env.DB));
         }
-        const [control,releases,ticks,budget,memory,installations]=await Promise.all([
+        const [control,releases,ticks,budget,memory,installations,providers]=await Promise.all([
           worldControls(env.DB),releaseReport(env.DB),
           env.DB.prepare('SELECT t.slot,t.location,t.created_at,a.sentence FROM ticks t LEFT JOIN activity a USING(slot) ORDER BY t.slot DESC LIMIT 14').all(),
-          budgetStatus(env),residentMemory(env.DB),installationReport(env.DB)
+          budgetStatus(env),residentMemory(env.DB),installationReport(env.DB),providerReport(env).catch(()=>null)
         ]);
-        return json({...control,githubConfigured:githubConfigured(env),githubTarget:githubTarget(env),releases,ticks:ticks.results,budget,installations,
+        return json({...control,githubConfigured:githubConfigured(env),githubTarget:githubTarget(env),releases,ticks:ticks.results,budget,installations,providers,
           projects:memory?.life ? publicResident(memory)?.life?.personalProjects : []});
       } catch (error) {
         console.warn('Owner control unavailable',error?.name);
@@ -213,10 +249,10 @@ export default {
             const {token,cookie}=talkSession(request);
             return json({turns:cookie ? [] : (await readTalk(env.DB,token)).reverse()});
           }
-          return json(await chatStatus(env));
+          return json(await chatStatus(await cloudflareProviderEnv(env)));
         }
         if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405, { Allow: 'GET, POST' });
-        const {memoryCookie,...result} = await answerChat(request, env);
+        const {memoryCookie,...result} = await answerChat(request,await cloudflareProviderEnv(env));
         return result.error ? json({ error: result.error }, result.status) : json(result,200,memoryCookie ? {'Set-Cookie':memoryCookie} : {});
       } catch (error) {
         console.error('Rocky chat failed', error?.name);
