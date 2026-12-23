@@ -152,7 +152,7 @@ async function decide(env, tick, resident, session, autonomous=false, visitor=nu
     reserved = await reserve(env.DB, tick.slot, day);
     if (!reserved) return null;
     if (new Date(Date.now()).toISOString().slice(0, 10) !== day) return null;
-    const result = await runModel(env.AI,prompt,schema,autonomous ? {temperature:.82,maxTokens:painting ? operator.maxTokens : 196} : undefined);
+    const result = await runModel(env.AI,prompt,schema,autonomous ? {temperature:.82,...(painting ? {maxTokens:operator.paintingTokens,painting:true} : {maxTokens:196})} : undefined);
     const value=structuredValue(result);
     const brief=painting ? validPaintingBrief(value) : null;
     const choice=painting ? (brief ? {painting:brief} : null) : autonomous ? validVoice(value) : validateDecision(value);

@@ -190,7 +190,7 @@ test('an autonomous draw visit saves an AI-authored painting and renders it thro
   const AI={run:async(_model,request)=>{
     calls++;
     assert.ok(request.response_format.json_schema.properties.marks);
-    assert.ok(request.max_tokens<=220);
+    assert.ok(request.max_tokens<=256);
     return {response:brief,usage:{prompt_tokens:400,completion_tokens:104}};
   }};
   const env={DB,AI,AI_MODE:'cloudflare',AI_ACCOUNT_POLICY:'dedicated-free-ledger-only'};
@@ -290,4 +290,41 @@ test('small added details do not make the same composition a new gallery image',
   ]};
   const copy={strokes:[...main.strokes,...Array.from({length:8},(_,i)=>({w:1,p:[[70+i,42],[71+i,42]]}))]};
   assert.deepEqual(groupWallDrawings([main,copy]),{distinct:[main],similar:[copy]});
+});
+
+test('sketch marks with # hex colours, a missing brush name or decimal points still validate', () => {
+  // Live failed sketch steps: slots 2996647 and 2996657.
+  const live1=validPaintingBrief({...brief, marks:'b #000000 1 0.3 10,10 20,20; l #008000 2 15,15 30,30'});
+  assert.ok(live1);
+  assert.deepEqual(live1.marks.map(mark=>mark.hex), ['#000000', '#008000']);
+  assert.equal(live1.marks[0].brush, 'wash');
+  assert.equal(live1.marks[0].opacity, .3);
+  const live2=validPaintingBrief({...brief, marks:'f #ff0000 10,10 20,20 30,30; l #00ff00 5 40,40 50,50'});
+  assert.ok(live2);
+  assert.deepEqual(live2.marks.map(mark=>mark.hex), ['#ff0000', '#00ff00']);
+  assert.equal(validPaintingBrief({...brief, marks:'b 000000 1 1 10,10 20,20'}).marks[0].brush, 'ink');
+  assert.equal(validPaintingBrief({...brief, marks:'f #f0a 10,10 20,20 30,30'}).marks[0].hex, '#ff00aa');
+  assert.equal(validPaintingBrief({...brief, marks:'f f0a 10,10 20,20 30,30'}).marks[0].hex, '#ff00aa');
+  const decimal=validPaintingBrief({...brief, marks:'l #1e293b 1.5 10.5,20.2 80,40; e fc8 (64,15) 4,8'});
+  assert.ok(decimal);
+  assert.deepEqual(decimal.marks[0].p, [[10.5, 20.2], [80, 40]]);
+  assert.ok(validPaintingBrief({...brief, marks:'l 1e293b 1.5 10, 20 80, 40'}));
+});
+
+test('genuinely invalid sketch marks are still rejected, with a logged reason', t => {
+  const reasons=[], original=console.warn;
+  console.warn=(...args)=>reasons.push(args[0]);
+  t.after(()=>{ console.warn=original; });
+  for (const marks of ['b mystery fff 1 1 1,1 2,2', 'b #mystery fff 1 1,1 2,2', 'l abc 1 1,2 3,99',
+    'l 1e293b 1 1,2 3,65', 'l 1e293b 1 -1,2 3,4', 'l 1e293b 1 101,2 3,4', 'f #ff00 1,1 2,2 3,3',
+    'f #ggg 1,1 2,2 3,3', 'f red 0,0 2,2 4,4', 'b wash fff 1 2 1,1 2,2', '', '   '])
+    assert.equal(validPaintingBrief({...brief, marks}), null, marks);
+  assert.equal(validPaintingBrief({...brief, marks:'f #ff0000 10,10 20,20 30,30; l red 1 1,1 2,2'}), null);
+  assert.equal(validPaintingBrief(null), null);
+  assert.equal(validPaintingBrief({...brief, title:''}), null);
+  assert.ok(reasons.every(reason=>reason.startsWith('Painting rejected: ')));
+  assert.ok(reasons.includes('Painting rejected: bad-mark:l red 1 1,1 2,2'));
+  assert.ok(reasons.includes('Painting rejected: empty-marks'));
+  assert.ok(reasons.includes('Painting rejected: no-brief'));
+  assert.ok(reasons.includes('Painting rejected: missing-field:title'));
 });

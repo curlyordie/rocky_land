@@ -117,7 +117,8 @@ export async function runModel(AI, prompt, schema, options = {}) {
   }
   const result = await AI.run(model, {
     messages: typeof prompt === 'string' ? [{ role: 'user', content: prompt }] : prompt,
-    max_tokens: Math.min(options.maxTokens ?? operator.reflectionTokens, operator.maxTokens),
+    max_tokens: Math.min(options.maxTokens ?? operator.reflectionTokens,
+      options.painting === true ? Math.min(operator.paintingTokens ?? operator.maxTokens, 256) : operator.maxTokens),
     ...(Number.isFinite(options.temperature) ? { temperature: options.temperature } : {}),
     ...(schema ? { response_format: { type: 'json_schema', json_schema: schema } } : {})
   });
