@@ -4,6 +4,8 @@
 // stagnation evidence + resurfaced waiting-room threads into DELTA packets.
 
 import { dailyNeuronsUsed, routeTier } from './ai.js';
+import { compactCharacterContext } from './character-sheet.js';
+import { runSleepConsolidation } from './sleep-consolidation.js';
 import { buildDelta, snapshotWorld } from './cognition-delta.js';
 import { validateDecision } from './cognition-guard.js';
 import {
@@ -42,6 +44,7 @@ function keywordsFrom(snapshot, delta) {
 
 export async function runCognitiveCycle({
   db,
+  env = null,
   resident,
   slot,
   visitor = null,
@@ -80,15 +83,19 @@ export async function runCognitiveCycle({
       })
     : prelimDelta;
 
-  // Record sleep hook cleanly on sleep transition (PR 2 consolidation placeholder — zero fake traits)
+  // Run real sleep & reflection consolidation on sleep transition (budget-aware, never crashes sleep)
   let lastSleepSlot = prevState.lastSleepSlot;
+  let sleepReport = null;
   if (delta.triggers.includes('sleep_start')) {
     lastSleepSlot = slot;
-    await recordSleepHook(db, {
+    sleepReport = await runSleepConsolidation({
+      db,
+      env,
       slot,
-      status: 'pending_consolidation',
-      episodesCount: prevState.workingMemory.length,
-      notes: 'Sleep started; consolidation hook reserved for PR 2.',
+      usedNeurons,
+    }).catch(async () => {
+      await recordSleepHook(db, { slot, status: 'fallback_recorded', episodesCount: prevState.workingMemory.length, notes: 'Sleep consolidation skipped safely.' });
+      return null;
     });
   }
 
@@ -134,7 +141,7 @@ export async function runCognitiveCycle({
 
   const activeThreads = await listThreads(db, { statuses: ['active'], limit: 12 });
   const attentionUsed = activeAttentionLoad(activeThreads);
-  const relevantMemories = await queryRelevantMemories(db, { keywords, limit: 6 });
+  const [relevantMemories, characterSheet] = await Promise.all([queryRelevantMemories(db, { keywords, limit: 6 }), compactCharacterContext(db).catch(() => null)]);
 
   const actualUsed = Number.isFinite(usedNeurons) ? usedNeurons : await dailyNeuronsUsed(db);
   const route = routeTier({
@@ -171,10 +178,12 @@ export async function runCognitiveCycle({
     delta,
     route,
     resurfaced,
+    sleepReport,
     workingContext: {
       activeThreads,
       relevantMemories,
       stagnationEvidence: delta.stagnationEvidence,
+      characterSheet,
     },
   };
 }

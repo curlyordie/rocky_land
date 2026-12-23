@@ -1,4 +1,5 @@
 import { publicMemories, publicMind } from './cognition.js';
+import { publicCharacterSheet } from './character-sheet.js';
 import { creatorTraits } from './life.js';
 import { publicProjects } from './lifework.js';
 import { publicIntentions } from './intentions.js';
@@ -26,10 +27,11 @@ function current(state,activity) {
     intention:state?.life?.direction?.steps[0]?.doing ?? state?.life?.fieldwork?.want ?? null};
 }
 
-function character(state,mind) {
+function character(state,mind,sheet=null) {
   return {name:rocky.name,creator:{identity:operator.identity,personality:operator.personality,traits:creatorTraits,
     relationships:[{name:pet.name,role:'companion'}]},developed:mind?.traits ?? [],history:mind?.history ?? [],
-    currentTraits:state?.life?.traits ?? null,relationship:{name:pet.name,conversations:state?.life?.bond?.talks ?? 0}};
+    currentTraits:state?.life?.traits ?? null,relationship:{name:pet.name,conversations:state?.life?.bond?.talks ?? 0},
+    ...(sheet ? {sheet} : {})};
 }
 
 export async function publicState(db,section) {
@@ -52,7 +54,7 @@ export async function publicState(db,section) {
   const state=await residentMemory(db);
   const mind=publicMind(state);
   if (section==='now') return {now:current(state,await latestActivity(db))};
-  if (section==='who') return {character:character(state,mind)};
+  if (section==='who') return {character:character(state,mind,await publicCharacterSheet(db).catch(()=>null))};
   if (section==='memories') {
     const notebook=await optional(db.prepare(`SELECT l.slot,t.name AS topic,l.question,l.summary,l.url AS source
       FROM rocky_learnings l JOIN rocky_topics t ON t.slug=l.topic WHERE l.url IS NOT NULL
@@ -66,8 +68,8 @@ export async function publicState(db,section) {
     return {interests:(profile?.interests ?? []).slice(0,12).map(({id,label,score,trend,sources})=>({id,label,score,trend,sources})),
       hobbies:(profile?.hobbies ?? []).map(({id,label,status,strength})=>({id,label,status,strength})),skills:mind?.skills ?? []};
   }
-  const [activity,profile]=await Promise.all([latestActivity(db),cachedProfile(db)]);
-  return {now:current(state,activity),mind,character:character(state,mind),
+  const [activity,profile,sheet]=await Promise.all([latestActivity(db),cachedProfile(db),publicCharacterSheet(db).catch(()=>null)]);
+  return {now:current(state,activity),mind,character:character(state,mind,sheet),
     interests:(profile?.interests ?? []).slice(0,5).map(({label,trend})=>({label,trend})),
     projects:state?.life ? publicProjects(state.life).slice(0,5) : [],
     recent:publicMemories(state).slice(0,6)};
