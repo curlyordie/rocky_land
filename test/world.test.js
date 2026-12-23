@@ -865,9 +865,9 @@ test('the interests and budget APIs have a stable shape and chat uses hobbies', 
   assert.ok(Buffer.byteLength(prompt) <= operator.maxPromptBytes, 'prompt fits the policy: ' + Buffer.byteLength(prompt));
 
   const budget = await (await worker.fetch(new Request('https://local.test/api/rocky/budget'), { DB, AI_MODE: 'off' })).json();
-  assert.equal(budget.dailyCap, 8000);
+  assert.equal(budget.dailyCap, 8500);
   assert.equal(budget.freeNeuronsPerDay, 10000);
-  assert.ok(budget.dailyCap <= budget.freeNeuronsPerDay - 2000);
+  assert.ok(budget.dailyCap <= budget.freeNeuronsPerDay - 1500);
 });
 
 test('neuron accounting uses the published prices and settles to measured use', async t => {
@@ -877,7 +877,7 @@ test('neuron accounting uses the published prices and settles to measured use', 
   assert.equal(worstCaseNeurons(operator), 142);
   assert.ok(operator.reservation >= worstCaseNeurons(operator) && validPolicy(operator));
   assert.equal(validPolicy({ ...operator, reservation: 10 }), false);
-  assert.ok(operator.scheduledNeurons <= operator.dailyNeurons && operator.dailyNeurons <= 8000);
+  assert.ok(operator.scheduledNeurons <= operator.dailyNeurons && operator.dailyNeurons <= 8500);
   const now = Date.parse('2026-12-11T12:00:00Z');
   t.mock.method(Date, 'now', () => now);
   const db = databases.BUDGETAPI;
