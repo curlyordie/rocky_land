@@ -1,5 +1,6 @@
 import { adoptDirection } from './lifework.js';
 import { admitMindPlan, advanceMind, cognitiveTrigger, mindDecision } from './cognition.js';
+import { guardCognitiveDecision, runCognitiveCycle } from './cognition-loop.js';
 import { installationReport, stageInstallation } from './installations.js';
 import { githubConfigured } from './github-workspace.js';
 import { checkWorkshopProject, releaseReport, stageRelease, worldControls } from './releases.js';
@@ -29,7 +30,7 @@ import { chooseSubject, drawingStatements, ensureDrawings, listDrawings, makeDra
 import { developDrawing, drawingIdea, makePainting, paintingRequest, validPaintingBrief } from './paintings.js';
 import { selectable } from './topics.js';
 import { affinity, cachedProfile, classifyArea, ensureInterests, formHobbies, logStatements, noteLearning } from './interests.js';
-import { availability, neuronsFor, paused, prepareChatLedger, runModel, structuredValue, totalUsed, validPolicy } from './ai.js';
+import { availability, dailyNeuronsUsed, neuronsFor, paused, prepareChatLedger, routeTier, runModel, structuredValue, totalUsed, validPolicy } from './ai.js';
 import { claimFeeds, disposition, interestsLabel, pendingFeeds, planResident, remember, residentMemory } from './resident.js';
 import { planTune } from './music.js';
 import { cityStep, loadBuildings, placeName, visitable } from './city.js';
@@ -164,7 +165,7 @@ async function decide(env, tick, resident, session, autonomous=false, visitor=nu
   }
 }
 
-async function chooseDirection(env,tick,resident,profile,buildings) {
+async function chooseDirection(env,tick,resident,profile,buildings,cognitiveCycle=null) {
   const life=resident.life;
   const now=Date.now();
   const trigger=cognitiveTrigger(resident);
@@ -194,8 +195,15 @@ async function chooseDirection(env,tick,resident,profile,buildings) {
     const candidates=[life.lesson,...life.insights].filter(item=>item?.thumbnail && item.thumbnail!==life.lastVisualReference);
     const reference=candidates.find(item=>item.visual) ?? candidates.find(item=>item.area==='art');
     const image=life.lastVisualStudy!==day ? await referencePixels(reference?.thumbnail) : null;
-    const policy={...operator,scheduledNeurons:control.planningCap,reservation:image ? visionReservation : operator.reservation};
-    reserved=await reserve(env.DB,tick.slot,day,policy);
+    const usedToday = await dailyNeuronsUsed(env.DB);
+    const fallbackDelta = { hasChange: true, salience: checkingSetbacks ? 0.9 : 0.75, triggers: [checkingSetbacks ? 'action_failed' : trigger.kind] };
+    const route = (cognitiveCycle?.route && cognitiveCycle.route.tier !== 'skip')
+      ? cognitiveCycle.route
+      : routeTier({ delta: fallbackDelta, usedNeurons: usedToday, scheduledCap: control.planningCap });
+    if (route.tier === 'skip') return;
+    const chosenModel = image ? operator.model : route.model;
+    const policy = { ...operator, model: chosenModel, scheduledNeurons: control.planningCap, reservation: image ? visionReservation : route.reservation };
+    reserved = await reserve(env.DB, tick.slot, day, policy);
     if (!reserved) return;
     life.lastDirectionAttempt=tick.slot;
     if (image) {
@@ -203,18 +211,21 @@ async function chooseDirection(env,tick,resident,profile,buildings) {
       life.lastVisualReference=reference.thumbnail;
     }
     const result=image ? await planWithReference(env.AI,prompt,image,operator.maxTokens) :
-      await runModel(env.AI,prompt,directionSchema(),{temperature:.9,maxTokens:operator.maxTokens});
+      await runModel(env.AI,prompt,directionSchema(),{model:chosenModel,temperature:.9,maxTokens:operator.maxTokens});
     const content=image && typeof result.response==='string' ?
       {...result,response:result.response.trim().replace(/^```(?:json)?\s*|\s*```$/gi,'')} : result;
     const direction=readDirection(structuredValue(content),tick.slot);
-    const accepted=!!direction && admitMindPlan(resident,direction) && adoptDirection(life,direction,tick.slot);
+    const recentDecisions=(life.directionHistory ?? []).slice(-6);
+    const recentFailures=(life.direction?.results ?? []).filter(r=>r.status==='failed').map(r=>({want:life.direction?.want,error:r.text,steps:life.direction?.steps ?? []}));
+    const guard=direction ? await guardCognitiveDecision({db:env.DB,decision:direction,recentDecisions,recentFailures,slot:tick.slot}).catch(()=>({accepted:true,blocked:false})) : {accepted:false,blocked:true};
+    const accepted=!!direction && !guard.blocked && admitMindPlan(resident,direction) && adoptDirection(life,direction,tick.slot);
     mindDecision(resident,direction,trigger,JSON.parse(prompt).mind,accepted);
     if (accepted) {
       life.lastDirection=tick.slot;
       resident.want=life.direction.want;
     }
     await env.DB.prepare("UPDATE ai_usage SET status='complete', reserved=COALESCE(?,reserved) WHERE decision_slot=?")
-      .bind(image ? visionNeurons(result?.usage) : neuronsFor(result?.usage),tick.slot).run();
+      .bind(image ? visionNeurons(result?.usage) : neuronsFor(result?.usage, chosenModel),tick.slot).run();
   } catch(error) {
     console.warn('Rocky could not choose a direction',error?.name);
     // Keep the full reservation when usage is unknown. A failed direction can retry at the next eligible slot.
@@ -585,7 +596,11 @@ async function executeTick(env,timestamp,attempt) {
   // A slow or failed decision must never prevent an already-completed visit from showing up.
   if (selfDirected) {
     const lastAttempt=resident.life.lastDirectionAttempt;
-    await chooseDirection(env,tick,resident,profile,plan.built);
+    const cognitiveCycle = await runCognitiveCycle({
+      db, resident, slot: tick.slot, visitor,
+      creation: workshop ? { title: workshop.project.title } : drawing ? { title: drawing.topic } : tune ? { title: tune.title } : null
+    }).catch(error => { console.warn('Cognitive cycle skipped', error?.message); return null; });
+    await chooseDirection(env,tick,resident,profile,plan.built,cognitiveCycle);
     if (resident.life.lastDirectionAttempt!==lastAttempt) {
       await db.prepare('UPDATE resident_memory SET state=? WHERE slot=? AND NOT EXISTS (SELECT 1 FROM ticks WHERE slot>?)')
         .bind(JSON.stringify(resident),tick.slot,tick.slot).run();
