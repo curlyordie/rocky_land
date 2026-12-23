@@ -208,5 +208,5 @@ test('open thread continuity & sleep hook persist across multiple simulated tick
   assert.ok(tickSleep.delta.triggers.includes('sleep_start'));
   assert.equal(tickSleep.state.lastSleepSlot, 51);
   const sleepRow = await dbB.prepare('SELECT * FROM cognitive_sleep_log WHERE slot = 51').first();
-  assert.equal(sleepRow.status, 'pending_consolidation');
+  assert.ok(sleepRow.status.startsWith('consolidated:'));
 });

@@ -597,7 +597,7 @@ async function executeTick(env,timestamp,attempt) {
   if (selfDirected) {
     const lastAttempt=resident.life.lastDirectionAttempt;
     const cognitiveCycle = await runCognitiveCycle({
-      db, resident, slot: tick.slot, visitor,
+      db, env, resident, slot: tick.slot, visitor,
       creation: workshop ? { title: workshop.project.title } : drawing ? { title: drawing.topic } : tune ? { title: tune.title } : null
     }).catch(error => { console.warn('Cognitive cycle skipped', error?.message); return null; });
     await chooseDirection(env,tick,resident,profile,plan.built,cognitiveCycle);
