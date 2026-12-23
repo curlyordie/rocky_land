@@ -51,6 +51,8 @@ export async function designGame(env, { slot, idea, memory, topic, recent, date,
   return null;
 }
 
+// Retired for new generations in PR 3; retained strictly so archived historical projects remain playable via projectHtml.
+export const RETIRED_GAME_TEMPLATES = Object.freeze(new Set(['circuit', 'supply', 'rhythm']));
 export const builtInRules={
   circuit:`
     const status=document.querySelector('#status'), board=document.querySelector('#board');

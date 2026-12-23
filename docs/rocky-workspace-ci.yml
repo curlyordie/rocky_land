@@ -1,0 +1,61 @@
+# Ready-to-install GitHub Actions workflow for rockyland-ai/rocky-workspace
+# Place at .github/workflows/verify-rocky-artifact.yml inside rockyland-ai/rocky-workspace.
+name: Verify Rocky Artifact
+
+on:
+  push:
+    branches:
+      - "rocky/**"
+      - "main"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Static security & size validation
+        run: |
+          node - <<'JS'
+          import { readdirSync, readFileSync, statSync } from 'node:fs';
+          import { join } from 'node:path';
+
+          const FORBIDDEN = [
+            /\b(?:window\.)?(?:parent|top|opener)\b/,
+            /\bdocument\.cookie\b/,
+            /\b(?:localStorage|sessionStorage|indexedDB)\b/,
+            /\/api\/rocky\/owner\b/,
+            /\bROCKY_GITHUB_TOKEN\b/,
+            /\bXMLHttpRequest\b/,
+          ];
+          const MAX_BYTES = 120_000;
+
+          function walk(dir) {
+            for (const entry of readdirSync(dir)) {
+              if (entry === '.git' || entry === 'node_modules') continue;
+              const full = join(dir, entry);
+              const st = statSync(full);
+              if (st.isDirectory()) walk(full);
+              else if (/\.(html|js|mjs|json|svg)$/i.test(entry)) {
+                if (st.size > MAX_BYTES) throw new Error(`File too large: ${full} (${st.size} bytes)`);
+                const text = readFileSync(full, 'utf8');
+                for (const re of FORBIDDEN) {
+                  if (re.test(text)) throw new Error(`Security policy violation in ${full}: ${re}`);
+                }
+              }
+            }
+          }
+          walk('.');
+          console.log('Static security and size checks passed.');
+          JS
+      - name: Syntax check JS modules
+        run: |
+          for f in $(find . -name '*.js' -o -name '*.mjs' | grep -v node_modules); do
+            node --check "$f"
+          done
