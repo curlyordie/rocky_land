@@ -85,7 +85,8 @@ export function StudioView({ projects = [], releases, installations=[], onVisit 
       <h2>{project.title}</h2><p>{project.note}</p>
       <ProjectVisit visit={workshopVisit(project)} onVisit={onVisit}/>
       <div className="workshop-links">
-        <a href={project.play} target="_blank" rel="noopener noreferrer">{project.type==='zine' ? 'Read zine' : 'Play game'}</a>
+        <a href={project.play} target="_blank" rel="noopener noreferrer">{project.type==='zine' ? 'Read zine' : project.type==='program' ? 'Run program' : 'Play game'}</a>
+        {project.code && <a href={project.code} target="_blank" rel="noopener noreferrer">Source code</a>}
         <a href={project.download} download><ArrowDownToLine size={14}/> HTML source</a>
         {project.lineage?.parent && <a href={'/media/workshop/'+project.lineage.parent+'.html'} target="_blank" rel="noopener noreferrer">Earlier version</a>}
         {project.source && <a href={project.source} target="_blank" rel="noopener noreferrer">Inspiration</a>}

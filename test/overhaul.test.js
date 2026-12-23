@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { readFile, readdir } from 'node:fs/promises';
 import { Miniflare } from 'miniflare';
 import worker from '../worker/index.js';
+import { admitMindPlan, advanceMind, cognitiveContext, cognitiveTrigger, mindDecision, publicMind, publicMemories } from '../worker/cognition.js';
+import { compileProgram, programFrame } from '../worker/creative-program.js';
 import { checkGithubWorkspace, commitArtifact, githubTarget } from '../worker/github-workspace.js';
 import { adoptDirection, projectId, repeatingFailure, stepSignature } from '../worker/lifework.js';
 import { deployNextInstallation } from '../worker/installations.js';
@@ -28,6 +30,64 @@ const repository='rocky-publisher/world-workshop';
 const api='https://api.github.com/repos/'+repository;
 const branch=workspace.ROCKY_GITHUB_BRANCH;
 const branchPath='/git/ref/heads/'+branch;
+
+test('attention, beliefs and sleep change from evidence and survive a restart',()=>{
+  let state={slot:5000,energy:85,location:'garden',life:lifeState(null,5000)};
+  const plan={location:'garden',interest:'art',activity:'Looking for cover',action:'observe'};
+  const url='https://en.wikipedia.org/wiki/Pointillism';
+  function visit(slot,details={},action='observe',survey=null) {
+    const previous=structuredClone(state);
+    state={...previous,slot,experience:{action},life:lifeState(previous,slot)};
+    if (survey) state.life.fieldwork={criterion:'cover',results:[{at:slot,found:survey.found,text:survey.text}]};
+    if (details.creation) state.life.practice=[{at:slot,style:'pointillism',source:{url},change:'Placed warm and cool marks side by side.'}];
+    advanceMind(state,previous,{...plan,action},details);
+  }
+  visit(5001,{study:{title:'Pointillism',summary:'Individual dots can blend at a distance.',url,next:'What changes under rain?'}});
+  assert.equal(publicMind(state).threads[0].status,'waiting');
+  assert.equal(publicMind(state).attention.used,0);
+  let trigger=cognitiveTrigger(state);
+  assert.equal(trigger.kind,'learning');
+  const first=publicMind(state).threads[0];
+  mindDecision(state,{want:'Examine the dots after rain',steps:[],thread:first.id,threadStatus:'active'},trigger,cognitiveContext(state,trigger),true);
+  assert.equal(publicMind(state).attention.used,1);
+  assert.equal(publicMemories(state)[0].recalls,1);
+  visit(5003,{},'observe',{found:true,text:'I found shelter near the garden.'});
+  assert.equal(publicMind(state).beliefs.length,0,'a single observation does not establish a belief');
+  visit(5004,{},'observe',{found:true,text:'I reached the same shelter in the rain.'});
+  assert.equal(publicMind(state).beliefs[0].confidence,74);
+  visit(5005,{},'observe',{found:false,text:'The shelter is gone.'});
+  assert.equal(publicMind(state).beliefs[0].confidence,62);
+  for (const slot of [5007,5151,5295]) {
+    visit(slot,{creation:{title:'Study '+slot,medium:'drawing'}},'draw');
+  }
+  visit(5296,{},'sleep');
+  assert.equal(publicMind(state).traits[0].label,'Tests what he learns');
+  assert.equal(publicMind(state).consolidation[0].reinforced.length,3);
+  assert.equal(publicMind(state).history[0].change,'emerged');
+  assert.equal(publicMind(state).skills[0].applied,3);
+  state=JSON.parse(JSON.stringify(state));
+  assert.equal(publicMind(state).threads.find(item=>item.id===first.id).status,'active');
+  state.energy=28;
+  assert.equal(admitMindPlan(state,{want:'Try a longer project',horizon:'long term',steps:[{tool:'write'}]}),false);
+  assert.ok(publicMind(state).threads.some(item=>item.title==='Try a longer project' && item.status==='waiting'));
+  assert.equal(publicMemories(state).find(item=>item.kind==='research').source,url);
+  for (const slot of [5297,5298,5299]) visit(slot);
+  assert.equal(publicMind(state).stagnation.count,3);
+});
+
+test('Workshop code compiles to interactive drawing instructions without eval or network access',()=>{
+  const code='wash #161927; line 20 80 x y 3 #55aaff; dot wave*24+110 n*2+60 9 #ffffaa; tone x+240 .5';
+  const valid=code.replace(' .5',' 0.5');
+  const draft=compileProgram(valid);
+  assert.ok(draft);
+  const frames=[{x:90,y:40,n:0,wave:-1},{x:130,y:60,n:4,wave:1}].map(inputs=>programFrame(draft.commands,inputs));
+  assert.notDeepEqual(frames[0],frames[1]);
+  assert.equal(frames[1][2][1][0],134);
+  assert.equal(compileProgram(valid.replace('#55aaff','#ffaaff')).shape,draft.shape);
+  assert.equal(compileProgram('fetch https://example.com'),null);
+  assert.equal(compileProgram('rect 0 0 10 10 red'),null);
+  assert.equal(compileProgram('wash #151917'),null);
+});
 
 test('GitHub workspace settings restrict the publisher and allow read-only access checks',async()=>{
   assert.deepEqual(githubTarget(workspace),{repository,branch});
@@ -398,4 +458,45 @@ test('scheduled visits across three days use old evidence, produce revised work,
   assert.equal(await DB.prepare('SELECT attempts FROM rocky_tick_failures WHERE slot=?').bind(failedSlot).first('attempts'),2);
   assert.equal((await residentMemory(DB)).slot,failedSlot);
   assert.equal(await DB.prepare('SELECT COUNT(*) AS count FROM activity WHERE slot=?').bind(failedSlot).first('count'),1);
+
+  const code='wash #332544; dot x y 8 #fffacc; line 2 4 wave*24+100 n+80 2 #f4aaff';
+  const saved=await residentMemory(DB);
+  saved.life.direction=readDirection({want:'Put the rhythm of the press on a canvas',why:'The return stroke is easier to see if I let it move.',
+    steps:[
+      {tool:'program',doing:'Coding a moving print plate',subject:'Press Rhythm',code,study:oldSlot},
+      {tool:'test',doing:'Comparing the canvas at different inputs',previous:'last'},
+      {tool:'release',doing:'Releasing Press Rhythm',previous:'last'}
+    ]},saved.slot);
+  await DB.prepare('UPDATE resident_memory SET state=? WHERE slot=?').bind(JSON.stringify({
+    ...saved,energy:100,hydration:100,fullness:100,ricky:{fullness:100,water:100},experience:{...saved.experience,action:'observe'}
+  }),saved.slot).run();
+  now+=9*SLOT_MS;
+  const codeSlot=now/SLOT_MS;
+  assert.ok(await runTick(offlineEnv,now));
+  const codePage=await request('/api/rocky/workshop/'+codeSlot+'/code');
+  assert.equal(await codePage.text(),code);
+  const previewProgram=await request('/media/workshop/'+codeSlot+'.html');
+  assert.match(previewProgram.headers.get('Content-Security-Policy'),/sandbox allow-scripts/);
+  assert.match(await previewProgram.text(),/requestAnimationFrame\(paint\)/);
+  now+=SLOT_MS;
+  assert.ok(await runTick(offlineEnv,now));
+  assert.match((await residentMemory(DB)).life.direction.results.at(-1).text,/horizontal pointer.*Step button.*time/);
+  now+=SLOT_MS;
+  assert.ok(await runTick(offlineEnv,now));
+  assert.equal((await residentMemory(DB)).life.direction.results.at(-1).status,'completed');
+  assert.ok(await publishNextRelease(env,now,fakeGitHub));
+  assert.ok(await publishNextRelease(env,now,fakeGitHub));
+  const brain=await (await request('/api/v1/mind')).json();
+  assert.equal(brain.version,1);
+  assert.ok(brain.mind.skills.some(item=>item.medium==='software' && item.applied>=1));
+  for (const section of ['now','feed','mind','memories','who','interests','projects','creations']) {
+    const response=await request('/api/v1/'+section);
+    assert.equal(response.status,200,section);
+    assert.match(response.headers.get('Cache-Control'),/^public, max-age=/);
+    assert.doesNotMatch(await response.text(),/test-owner|fake-token|lastVisitor|\"signature\"/);
+  }
+  const publicWorks=await (await request('/api/v1/creations')).json();
+  assert.ok(publicWorks.contributions.some(item=>item.title==='Press Rhythm' && item.commit.endsWith(commit)));
+  assert.equal((await request('/api/v1/mind',{method:'POST'})).status,405);
+  assert.equal(await (await request('/api/v1/mind',{method:'HEAD'})).text(),'');
 });

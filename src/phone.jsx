@@ -1,3 +1,4 @@
+import { BrainView } from './brain-view.jsx';
 import { cafeProfiles, cafeRelationship, cafeThreads } from './after-hours.js';
 import cafePortraits from './assets/after-hours-portraits.webp';
 import { ProjectVisit } from './project-visit.jsx';
@@ -29,7 +30,7 @@ export const apps = [
   { id:'wishlist', label:'Wishlist', icon:Heart, tint:'#f4b8a6', detail:'Things Rocky wants to add' },
   { id:'after-hours', label:'After Hours', icon:MessagesSquare, tint:'#a5edd3', detail:'His chats at Relay Net Café' }
 ];
-const titles = { 'in-progress': 'What’s Next', mood: 'Mood', thoughts: 'Thoughts', learning: 'Learning', interests: 'Interests', hobbies: 'Hobbies', ricky: pet.name, talk: 'Talk', studio: 'Studio', city: 'City', journal: 'Journal', 'after-hours': 'After Hours', wishlist: 'Wishlist', owner: 'Owner controls' };
+const titles = { 'in-progress': 'What’s Next', brain: 'Rocky’s mind', mood: 'Mood', thoughts: 'Thoughts', learning: 'Learning', interests: 'Interests', hobbies: 'Hobbies', ricky: pet.name, talk: 'Talk', studio: 'Studio', city: 'City', journal: 'Journal', 'after-hours': 'After Hours', wishlist: 'Wishlist', owner: 'Owner controls' };
 // Old page addresses still open the right page of the phone.
 export const pageFromPath = pathname => {
   const key = pathname.replace(/\/$/, '').slice(1);
@@ -455,7 +456,7 @@ function InProgressPage({ report,onVisit,state,recent,recap,returning,open }) {
         {recap.map(item=><p key={item.at+item.text}>{item.text}</p>)}
       </div>}
       <div className="phone-extra-links">
-        {[['studio','Studio'],['city','City and builds'],['ricky','Ricky’s finds and chats'],['journal','Journal'],['thoughts','Rocky’s thoughts'],['mood','Mood and needs'],['owner','Owner controls']].map(([id,label])=>
+        {[['brain','Rocky’s mind'],['studio','Studio'],['city','City and builds'],['ricky','Ricky’s finds and chats'],['journal','Journal'],['thoughts','Rocky’s thoughts'],['mood','Mood and needs'],['owner','Owner controls']].map(([id,label])=>
           <button key={id} type="button" className="phone-text-link" onClick={()=>open(id)}>{label} <ChevronRight size={13}/></button>)}
       </div>
     </details>
@@ -538,6 +539,7 @@ export function Phone({ page, setPage, onClose, snapshot, status, rockyNow, rick
         returning={previousVisit!=null} open={setPage}/>;
       case 'studio': return <StudioView projects={snapshot?.workshop} releases={snapshot?.releases} installations={snapshot?.installations} onVisit={onVisit}/>;
       case 'owner': return <OwnerView/>;
+      case 'brain': return <BrainView open={setPage}/>;
       case 'city': return <CityPlanView fieldBuilds={state?.life?.fieldBuilds} editing={state?.life?.ward?.editing} onVisit={onVisit}/>;
       case 'journal': return <JournalView snapshot={snapshot} status={status}/>;
       default: return null;

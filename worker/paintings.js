@@ -127,7 +127,7 @@ export function drawingIdea(state,free,recent) {
   const fresh=(state.life.insights ?? []).find(item=>item.url && !used.has(item.url) && (item.style || item.area==='art'));
   const attributed=(step.study!=null || matching?.title?.toLowerCase()===subject.toLowerCase() ? matching : null)
     ?? prior?.source;
-  return {subject,reason:free.thought,step,prior,attributed,insight:attributed ?? fresh ?? matching,recent};
+  return {subject,reason:free.thought,step,prior,attributed,insight:attributed ?? matching ?? fresh,recent};
 }
 
 export function developDrawing(state,free,idea,brief) {

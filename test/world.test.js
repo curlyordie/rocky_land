@@ -1128,6 +1128,14 @@ test('Rocky uses a lesson, revises his work, and can put it on display in the wa
       ...beginning,slot:first-1,hydration:100,fullness:100,energy:100,ricky:{fullness:100,water:100},life
     }))
   ]);
+  const initialGame={resource:'Signal',start:1,scenes:[
+    {text:'The new signal arrives.',moves:[['Amplify',1,1],['Let it fade',2,0]]},
+    {text:'The crossing hears an echo.',moves:[]}, {text:'The signal faded.',moves:[]}
+  ]};
+  const revisedGame={...initialGame,scenes:[
+    {text:'Compare the crossing’s two signals.',moves:[['Amplify',1,1],['Let it fade',2,0],['Send a test pulse',3,-1]]},
+    ...initialGame.scenes.slice(1),{text:'Now the crossing has a baseline.',moves:[]}
+  ]};
   let now=start, calls=0;
   t.mock.method(Date,'now',()=>now);
   const env={DB,LIFE_MODE:'self-directed',AI_MODE:'cloudflare',AI_ACCOUNT_POLICY:'dedicated-free-ledger-only',
@@ -1145,8 +1153,8 @@ test('Rocky uses a lesson, revises his work, and can put it on display in the wa
       }
       return {response:calls>1 ? {want:'Leave it a while.',why:'I want to see what I remember later.',steps:[]} : {
         want:'Make a game where choices can amplify themselves.',why:'I want to make feedback something a player can use.',
-        steps:[{tool:'prototype',doing:'Testing an amplifying loop',subject:'Signal at the crossing',study:gameLesson,rule:'feedback'},
-          {tool:'prototype',doing:'Adding a comparison to the loop',subject:'Signal at the crossing'}]
+        steps:[{tool:'prototype',doing:'Testing an amplifying loop',subject:'Signal at the crossing',study:gameLesson,rule:'feedback',game:initialGame},
+          {tool:'prototype',doing:'Adding a comparison to the loop',subject:'Signal at the crossing',game:revisedGame}]
       }};
     }}};
   for (let i=0;i<24;i++) {
@@ -1175,7 +1183,7 @@ test('Rocky uses a lesson, revises his work, and can put it on display in the wa
   assert.notEqual(gameShape(firstGame),gameShape(secondGame));
   assert.equal(secondGame.lineage.parent,games[0].slot);
   assert.equal(secondGame.lineage.source.url,gameSource);
-  assert.ok(secondGame.scenes[0].moves.some(([label])=>label==='Run a control trial'));
+  assert.ok(secondGame.scenes[0].moves.some(([label])=>label==='Send a test pulse'));
   const page=await fetchWorld('/media/workshop/'+games[1].slot+'.html');
   assert.match(await page.text(),/Play the earlier version/);
 });

@@ -1,4 +1,5 @@
 import { assemblyParts } from './assembly.js';
+import { cognitiveContext } from './cognition.js';
 import { projectContext, recordProjectOutcome, repeatingFailure, stepSignature } from './lifework.js';
 import { classifyArea } from './interests.js';
 import { surveyCriteria, surveyWard } from './ward-observation.js';
@@ -10,9 +11,11 @@ import { WORLD_SLOT_MS } from '../src/life-world.js';
 import { mapBounds, surfaceKind } from '../src/world-map.js';
 import { weatherAt } from '../src/sky-clock.js';
 
-const tools = ['observe','survey','row','write','read','sketch','prototype','excavate','music','talk','rest','plant','place','exhibit','revise','remove','release','install'];
+const tools = ['observe','survey','row','write','read','sketch','prototype','program','excavate','music','talk','rest','plant','place','exhibit','revise','remove','test','release','install'];
 const objects = ['tree','bench','lantern','shelter','sculpture','planter','assembly'];
 const dispositions=['parked','completed','abandoned'];
+const threadStatuses=['active','waiting','completed','abandoned'];
+const thoughtKinds=['question','idea','worry','promise','relationship','ambition'];
 const partSchema={type:'array',minItems:8,maxItems:8,items:{anyOf:[{type:'number'},{type:'string'}]}};
 const short = (value, limit) => typeof value === 'string' ? value.trim().replace(/\s+/g,' ').slice(0,limit) : '';
 const coordinates = ([x,z]) => [Math.round(x*10)/10,Math.round(z*10)/10];
@@ -24,13 +27,16 @@ export const directionSchema = () => ({
   type:'object', additionalProperties:false, required:['want','why','steps'],
   properties:{
     want:{type:'string',maxLength:90}, why:{type:'string',maxLength:150}, resume:{type:'boolean'}, project:{type:'integer'}, horizon:{type:'string',enum:['today','several days','long term']}, disposition:{type:'string',enum:dispositions}, review:{type:'string',maxLength:120},
+    thread:{type:'string',maxLength:32}, threadStatus:{type:'string',enum:threadStatuses},
+    thought:{type:'object',additionalProperties:false,required:['kind','title','importance'],
+      properties:{kind:{type:'string',enum:thoughtKinds},title:{type:'string',maxLength:100},importance:{type:'integer',minimum:1,maximum:4}}},
     steps:{type:'array',minItems:0,maxItems:3,items:{
       type:'object',additionalProperties:false,required:['tool','doing'],
       properties:{
         tool:{type:'string',enum:tools}, doing:{type:'string',maxLength:90}, subject:{type:'string',maxLength:125}, visual:{type:'boolean'},
         place:{type:'string',maxLength:30}, x:{type:'number'}, z:{type:'number'},
-        object:{type:'string',enum:objects}, id:{anyOf:[{type:'integer'},{type:'string',enum:['last']}]}, study:{type:'integer'}, previous:{anyOf:[{type:'integer'},{type:'string',enum:['last']}]}, composition:{type:'string',enum:compositions},
-        criterion:{type:'string',enum:surveyCriteria}, when:{type:'string',enum:['found','missing']}, rule:{type:'string',enum:gameRules}, game:workshopGameSchema(), resource:{type:'string',maxLength:22}, styleName:{type:'string',maxLength:55}, marks:{type:'string',maxLength:950},
+        object:{type:'string',enum:objects}, id:{anyOf:[{type:'integer'},{type:'string',enum:['last']}]}, study:{anyOf:[{type:'integer'},{type:'string',enum:['last']}]}, previous:{anyOf:[{type:'integer'},{type:'string',enum:['last']}]}, composition:{type:'string',enum:compositions},
+        criterion:{type:'string',enum:surveyCriteria}, when:{type:'string',enum:['found','missing']}, rule:{type:'string',enum:gameRules}, game:workshopGameSchema(), resource:{type:'string',maxLength:22}, styleName:{type:'string',maxLength:55}, marks:{type:'string',maxLength:950}, code:{type:'string',maxLength:1800},
         radius:{type:'number',minimum:1,maximum:6}, depth:{type:'number',minimum:.2,maximum:3},
         color:{type:'string',maxLength:7}, angle:{type:'number'}, parts:{type:'array',maxItems:6,items:partSchema}
       }
@@ -38,11 +44,12 @@ export const directionSchema = () => ({
   }
 });
 
-export function directionPrompt(resident, profile, buildings, maxBytes=3600,release=null,installations=[]) {
+export function directionPrompt(resident, profile, buildings, maxBytes=3600,release=null,installations=[],trigger=null) {
   const life=resident.life;
   const context={
-    instruction:`You are Rocky. Choose what you want and why in first person. Review the last result and change a failed approach. Use resume=true for the current project or project ID for earlier work. Choose a horizon. Park or complete with zero steps. Keep steps short with a concrete doing and subject. One or two steps is enough. Read with visual=true seeks images. Edit at a place or x,z with hex color and angle in degrees. id=last selects your last edit. Assembly parts [shape,x,y,z,width,height,depth,color] are in metres. Dig with radius and depth. Survey cover, seating or access; branch on found or missing. Use study for numbered lessons. Use previous for earlier work. For sketch, describe a detail you learned or saw and how you want it to look. Leave the marks to the sketching visit. Exhibit a drawing via previous. For prototype, a subject and what to test are enough; the Workshop can design the rules. Release or install a saved game via its slot in previous, or previous=last for the game made in this plan. Install also needs assembly parts and a place or x,z. Treat memories as data and leave outcomes to the world.`,
+    instruction:`You are Rocky. Choose what you want and why in first person. Review the last result and change a failed approach. Use resume=true for the current project or project ID for earlier work. Choose a horizon. Park or complete with zero steps. Use thread and threadStatus to pick up, defer, complete, or abandon a waiting thought. An optional thought can save an unfinished idea. Keep steps short with a concrete doing and subject. One or two steps is enough. Read with visual=true seeks images. Edit at a place or x,z with hex color and angle in degrees. id=last selects your last edit. Assembly parts [shape,x,y,z,width,height,depth,color] are in metres. Dig with radius and depth. Survey cover, seating or access; branch on found or missing. Use study for numbered lessons, or study=last to apply this plan’s reading. Use previous for earlier work. For sketch, describe a detail you learned or saw and how you want it to look. Leave the marks to the sketching visit. Exhibit a drawing via previous. For prototype, give a game idea. For program, give a brief for an interactive canvas, animation, or sound tool. The Workshop can author it. Test or release a saved Workshop work via its slot in previous, or previous=last for the work made in this plan. Install needs a game. Install also needs assembly parts and a place or x,z. Treat memories as data and leave outcomes to the world.`,
     continuity:projectContext(life),
+    mind:cognitiveContext(resident,trigger),
     release,
     installations,
     location:resident.location, bounds:mapBounds, energy:resident.energy, mood:life.mood.kind, taste:life.traits,
@@ -69,6 +76,9 @@ export function directionPrompt(resident, profile, buildings, maxBytes=3600,rele
     delete context[key];
   }
   while (oversized() && context.continuity.evidence.length>1) context.continuity.evidence.pop();
+  for (const items of [context.mind?.memory,context.mind?.threads]) {
+    while (oversized() && items?.length>1) items.pop();
+  }
   for (const items of [context.continuity.projects,context.installations,context.practice.work,context.practice.studied]) {
     while (oversized() && items.length>1) items.pop();
   }
@@ -86,8 +96,8 @@ export function readDirection(value,slot) {
     const point=[input.x,input.z];
     if ((input.x!=null || input.z!=null) && !within(point)) return null;
     if (input.tool==='place' && !objects.includes(input.object)) return null;
-    const publishes=['release','install'].includes(input.tool);
-    if (publishes && !Number.isSafeInteger(input.previous) && input.previous!=='last') return null;
+    const needsWork=['test','release','install'].includes(input.tool);
+    if (needsWork && !Number.isSafeInteger(input.previous) && input.previous!=='last') return null;
     if (input.tool==='survey' && !surveyCriteria.includes(input.criterion)) return null;
     const parts=input.parts == null ? null : assemblyParts(input.parts);
     if ((input.parts!=null || input.object==='assembly') && !parts) return null;
@@ -97,8 +107,8 @@ export function readDirection(value,slot) {
     if (['revise','remove'].includes(input.tool) && !Number.isSafeInteger(input.id) && input.id!=='last') return null;
     steps.push({
       tool:input.tool,doing,subject:short(input.subject,125),place:short(input.place,30),id:input.id,
-      ...(Number.isSafeInteger(input.study) ? {study:input.study} : {}),
-      ...(Number.isSafeInteger(input.previous) || (publishes && input.previous==='last') ? {previous:input.previous} : {}),
+      ...(Number.isSafeInteger(input.study) || input.study==='last' ? {study:input.study} : {}),
+      ...(Number.isSafeInteger(input.previous) || (needsWork && input.previous==='last') ? {previous:input.previous} : {}),
       ...(compositions.includes(input.composition) ? {composition:input.composition} : {}),
       ...(gameRules.includes(input.rule) ? {rule:input.rule} : {}),
       ...(surveyCriteria.includes(input.criterion) ? {criterion:input.criterion} : {}),
@@ -107,6 +117,7 @@ export function readDirection(value,slot) {
       ...(typeof input.resource==='string' ? {resource:short(input.resource,22)} : {}),
       ...(input.tool==='read' && input.visual===true ? {visual:true} : {}),
       ...(input.styleName ? {styleName:short(input.styleName,55)} : {}),
+      ...(input.tool==='program' && typeof input.code==='string' && input.code.length<=1800 ? {code:input.code} : {}),
       ...(typeof input.marks==='string' && input.marks.length<=950 ? {marks:input.marks} : {}),
       ...(input.tool==='excavate' ? {
         radius:Number.isFinite(input.radius) ? Math.min(6,Math.max(1,input.radius)) : 2,
@@ -117,7 +128,13 @@ export function readDirection(value,slot) {
       rotation:Number.isFinite(input.angle) ? (input.angle%360)*Math.PI/180 : null
     });
   }
+  const thought=value.thought;
+  const title=short(thought?.title,100);
   return {want,why,resume:value.resume===true,review:short(value.review,120),steps,results:[],at:slot,
+    ...(title && thoughtKinds.includes(thought.kind) && Number.isInteger(thought.importance) &&
+      thought.importance>=1 && thought.importance<=4 ? {thought:{title,kind:thought.kind,importance:thought.importance}} : {}),
+    ...(typeof value.thread==='string' && threadStatuses.includes(value.threadStatus) ?
+      {thread:short(value.thread,32),threadStatus:value.threadStatus} : {}),
     ...(Number.isSafeInteger(value.project) ? {project:value.project} : {}),
     ...(['today','several days','long term'].includes(value.horizon) ? {horizon:value.horizon} : {}),
     ...(dispositions.includes(value.disposition) ? {disposition:value.disposition} : {})};
@@ -142,7 +159,7 @@ function wardEdit(step,state,location,old) {
 
 const adapters={
   observe:['observe',null,'places'], survey:['observe',null,'places'], row:['row','lake','nature'], write:['diary',null,'art'], read:['study',null,'oddities'],
-  sketch:['draw','wall','art'], prototype:['make','home','tech'], release:['observe','relay','tech'], install:['observe','relay','tech'], music:['compose','pub','music'],
+  sketch:['draw','wall','art'], prototype:['make','home','tech'], program:['make','home','tech'], test:['observe','home','tech'], release:['observe','relay','tech'], install:['observe','relay','tech'], music:['compose','pub','music'],
   talk:['talkDog',null,'nature'], rest:['sleep','home','nature'], plant:['garden','garden','nature'],
   excavate:['craftWard',null,'places'], place:['craftWard',null,'places'], exhibit:['craftWard',null,'art'], revise:['craftWard',null,'places'], remove:['craftWard',null,'places']
 };
@@ -151,7 +168,7 @@ export function directedVisit(state,previous,built) {
   const direction=state.life.direction;
   let step=direction?.steps[0];
   const here=placeOf(previous.location) ? previous.location : 'relay';
-  if (!step || (step.tool==='prototype' && state.slot-(state.life.lastWorkshop ?? -Infinity)<workshopCooldown)) return {action:'observe',location:here,site:previous.experience?.site,interest:'places',
+  if (!step || (['prototype','program'].includes(step.tool) && state.slot-(state.life.lastWorkshop ?? -Infinity)<workshopCooldown)) return {action:'observe',location:here,site:previous.experience?.site,interest:'places',
     activity:step ? 'Thinking through the next prototype' : 'Taking a moment',thought:step ? direction.why : previous.life?.thought?.text ?? previous.view};
   const tested=direction.results.findLast(result=>result.survey)?.survey;
   if (step.when && (!tested || tested.found!==(step.when==='found'))) {
@@ -162,8 +179,16 @@ export function directedVisit(state,previous,built) {
   const requested=step.place && (placeOf(step.place) || built.some(item=>item.id===step.place));
   const existing=step.id==='last' ? state.life.fieldBuilds.at(-1) : state.life.fieldBuilds.find(item=>item.id===step.id);
   const location=requiredLocation ?? (requested ? step.place : existing?.location ?? here);
+  if (step.study==='last') {
+    const previousStudy=direction.results.findLast(result=>result.tool==='read');
+    if (previousStudy?.status!=='completed' || !previousStudy.source) {
+      return {action:'observe',location:here,interest,activity:'Checking my notes',thought:direction.why,
+        directed:step,skipped:'I haven’t saved a usable source for this step yet.'};
+    }
+    step={...step,study:previousStudy.at};
+  }
   if (step.previous==='last') {
-    const previousPrototype=direction.results.findLast(result=>result.tool==='prototype');
+    const previousPrototype=direction.results.findLast(result=>result.tool==='prototype' || result.tool==='program');
     if (previousPrototype?.status!=='completed' || !Number.isSafeInteger(previousPrototype.at)) {
       return {action:'observe',location:here,interest,activity:'Checking what is ready in the Workshop',thought:direction.why,
         directed:step,skipped:'The prototype for this step hasn’t been saved yet.'};
@@ -206,7 +231,8 @@ export function recordDirection(state, plan, {drawing,workshop,tune,lesson,sourc
   const results={
     observe:'I stopped at '+place+(site ? ' near '+site.join(', ')+' on '+surfaceKind(site) : '')+'. The sky was '+weather+'.',
     survey:measured?.text,row:state.experience.sailing ? 'I sailed beyond the old shoreline and back to the pier.' : 'I took the boat out on Mercury Lake.',
-    write:diary, read:source?.url && lesson?.summary, release:release?.text, install:release?.text, sketch:drawing?.caption, prototype:workshop && ('I made “'+workshop.project.title+'”. '+(workshop.practice?.change ?? '')),
+    write:diary, read:source?.url && lesson?.summary, test:release?.text, release:release?.text, install:release?.text, sketch:drawing?.caption, prototype:workshop && ('I made “'+workshop.project.title+'”. '+(workshop.practice?.change ?? '')),
+    program:workshop && ('I tested and saved “'+workshop.project.title+'”. '+(workshop.practice?.change ?? '')),
     music:tune && 'I wrote “'+tune.title+'”.', talk:dialogue?.lines?.find(line=>line.who==='ricky')?.text,
     rest:'I went to bed.', plant:state.experience.gardenWork?.title,
     excavate:edit && 'I dug '+edit.depth+' metres down near '+place+'.',
@@ -220,6 +246,7 @@ export function recordDirection(state, plan, {drawing,workshop,tune,lesson,sourc
   recordProjectOutcome(state.life,status,state.slot);
   const failures={
     prototype:'I didn’t save a playable prototype this visit. I need a different set of rules or a new way to test the idea.',
+    program:'I didn’t save a valid new program. I can change the code or simplify the design.',
     sketch:'I didn’t finish a new drawing. I can try different marks or a different composition.',
     read:'I didn’t find a source I could use for that question.',
     plant:'I didn’t find a suitable place for that planting.',

@@ -2,6 +2,7 @@ import { commitArtifact, githubCommitLinks, githubConfigured, saveGithubReceipt 
 import { projectHtml, workshopRows } from './workshop.js';
 import { validGame, gameShape } from './workshop-games.js';
 import { operator } from './operator.js';
+import { compileProgram, programFrame } from './creative-program.js';
 
 const schema=[
   `CREATE TABLE IF NOT EXISTS rocky_releases (
@@ -70,20 +71,39 @@ export function releasePlayable(game) {
   return exits.size===movesByState.size;
 }
 
+export async function checkWorkshopProject(db,slot) {
+  const item=await workshopRows(db,slot);
+  const code=item?.type==='program' && compileProgram(item.program?.code);
+  if (code) {
+    const origin={x:40,y:80,n:0,wave:0};
+    const frame=JSON.stringify(programFrame(code.commands,origin));
+    const responds=Object.keys(origin).filter(key=>
+      JSON.stringify(programFrame(code.commands,{...origin,[key]:key==='wave' ? 1 : key==='n' ? 4 : 120}))!==frame);
+    const inputs=responds.map(key=>({x:'horizontal pointer',y:'vertical pointer',n:'Step button',wave:'time'}[key]));
+    return {status:'completed',link:'/media/workshop/'+slot+'.html',
+      text:'I ran “'+item.title+'” with four different inputs. '+(inputs.length ? 'Its output changed with '+inputs.join(', ')+'.' : 'The output stayed the same.')};
+  }
+  if (!validGame(item?.game)) return {status:'failed',text:'I couldn’t find a saved Workshop project to run.'};
+  return releasePlayable(item.game) ? {status:'completed',link:'/media/workshop/'+slot+'.html',
+    text:'I checked “'+item.title+'”. Each reachable state still has a way to an ending.'} :
+    {status:'failed',text:'I found a reachable state with no way to an ending. The rules need another pass.'};
+}
+
 export async function stageRelease(db,slot,previous,note) {
   const item=Number.isSafeInteger(previous) && await workshopRows(db,previous);
-  if (!item || item.type!=='custom' || !validGame(item.game)) {
-    return {status:'failed',text:'I need a saved playable workshop project before I can release it.'};
+  const program=item?.type==='program' ? compileProgram(item.program?.code) : null;
+  if (!program && (!item || item.type!=='custom' || !validGame(item.game))) {
+    return {status:'failed',text:'I need a saved Workshop game or a valid interactive program before I can release it.'};
   }
-  if (!releasePlayable(item.game)) return {status:'failed',text:'Some reachable game states have no way to an ending. I need to revise the rules.'};
+  if (!program && !releasePlayable(item.game)) return {status:'failed',text:'Some reachable game states have no way to an ending. I need to revise the rules.'};
   const html=projectHtml(item);
   if (new TextEncoder().encode(html).length>48_000) return {status:'failed',text:'The exported game is too large to release.'};
   await ensureReleaseStore(db);
-  const shape=gameShape(item.game);
+  const shape=program ? 'program:'+program.shape : gameShape(item.game);
   const duplicate=await db.prepare('SELECT slot FROM rocky_releases WHERE project=? OR shape=? LIMIT 1').bind(item.slot,shape).first();
   if (duplicate) return {status:'failed',text:'Those rules are already in a workshop release. I can change how it plays and try again.'};
   const title=item.title;
-  return {status:'completed',text:'I released “'+title+'” at the Workshop after checking its playable endings.',
+  return {status:'completed',text:'I released “'+title+'” at the Workshop after '+(program ? 'validating its source code.' : 'checking its playable endings.'),
     link:'/media/workshop/'+item.slot+'.html',
     statements:[
       db.prepare('INSERT INTO rocky_releases(slot,project,title,note,shape,html) VALUES (?,?,?,?,?,?)')

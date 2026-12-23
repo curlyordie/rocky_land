@@ -3,6 +3,8 @@ import { artStyles, techniqueFromTitle } from '../src/art-studies.js';
 export const compositions=['close','open','off-center'];
 export const gameRules=['tradeoff','feedback','sequence'];
 export const practiceText=(value,length)=>typeof value==='string' ? value.trim().replace(/\s+/g,' ').slice(0,length) : '';
+const common=new Set(['this','that','from','want','make','with','project','learn','trying','about','looking','testing']);
+const termsOf=value=>(practiceText(value,900).toLowerCase().match(/[a-z0-9]{4,}/g) ?? []).filter(word=>!common.has(word));
 
 export function saveInsight(life,lesson) {
   if (!lesson?.url || !lesson.summary) return;
@@ -28,8 +30,12 @@ export function practiceSource(life,step,subject,kind) {
   const explicit=insights.find(item=>Number.isSafeInteger(step?.study) && item.at===step.study);
   if (explicit) return explicit;
   const title=subject?.toLowerCase();
-  return insights.find(item=>title && item.title?.toLowerCase()===title) ??
-    (kind==='art' ? insights.find(item=>item.style) : null);
+  const exact=insights.find(item=>title && item.title?.toLowerCase()===title);
+  if (exact) return exact;
+  const query=new Set(termsOf(subject));
+  const score=item=>[...new Set(termsOf(item.title))].filter(word=>query.has(word)).length;
+  return insights.filter(item=>score(item)>0 && (kind!=='art' || item.style || item.area==='art'))
+    .sort((a,b)=>score(b)-score(a) || b.at-a.at)[0] ?? null;
 }
 
 export function rememberPractice(state,record) {
@@ -50,11 +56,20 @@ export function practiceContext(life) {
 }
 
 // Select older sourced lessons from the durable notebook using the current project's vocabulary.
-export async function recallStudies(db, life) {
-  const phrase=[life.direction?.want,life.direction?.steps[0]?.subject,life.favorite?.title,life.lesson?.title]
+export async function restoreStudy(db,life,slot) {
+  if (!Number.isSafeInteger(slot) || life.insights?.some(item=>item.at===slot)) return;
+  try {
+    const lesson=await db.prepare("SELECT l.slot AS at,t.name AS title,t.area,l.summary,l.url FROM rocky_learnings l JOIN rocky_topics t ON t.slug=l.topic WHERE l.slot=? AND l.url IS NOT NULL AND l.kind<>'skim' LIMIT 1").bind(slot).first();
+    saveInsight(life,lesson);
+  } catch (error) {
+    if (!/no such table/.test(error?.message ?? '')) console.warn('Workshop lesson could not be restored',error?.name);
+  }
+}
+
+export async function recallStudies(db, life, subject=null) {
+  const phrase=[subject,life.direction?.want,life.direction?.steps[0]?.subject,life.favorite?.title,life.lesson?.title]
     .filter(Boolean).join(' ').toLowerCase();
-  const terms=[...new Set(phrase.match(/[a-z0-9]{4,}/g) ?? [])]
-    .filter(word=>!['this','that','from','want','make','with','project','learn','trying'].includes(word)).slice(0,6);
+  const terms=[...new Set(termsOf(phrase))].slice(0,6);
   if (!terms.length) return [];
   const clause="lower(t.name || ' ' || l.summary) LIKE ?";
   try {

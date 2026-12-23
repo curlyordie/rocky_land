@@ -6,6 +6,8 @@ A first-person cyberpunk neighborhood where visitors can walk, follow Rocky, ent
 
 [Rocky’s projects and Workshop releases](docs/rocky-autonomy.md) covers project history, owner controls, and the dedicated GitHub workspace.
 
+[Rocky’s mind, public API, and interactive programs](docs/rocky-mind.md) documents the cognitive checkpoint and Workshop code language.
+
 ## Run the populated demo
 
 Use Node.js 22.12 or newer and npm 10 or 11. From the repository root, run:

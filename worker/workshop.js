@@ -2,6 +2,8 @@ import { developPrototype } from './prototypes.js';
 import { workshopCooldown } from './intentions.js';
 import { builtInRules, customRules, designGame, gameButtons, validGame } from './workshop-games.js';
 import { roll } from './life.js';
+import { authorProgram, compileProgram, interactiveProgramHtml } from './creative-program.js';
+import { practiceSource } from './practice.js';
 
 const schema=`CREATE TABLE IF NOT EXISTS rocky_workshop (
   slot INTEGER PRIMARY KEY REFERENCES ticks(slot), type TEXT NOT NULL,
@@ -12,7 +14,7 @@ const designSchema=`CREATE TABLE IF NOT EXISTS rocky_workshop_designs (
 )`;
 const missing=error=>/no such table.*rocky_workshop/i.test(error?.message ?? '');
 export const formats=['custom','circuit','supply','rhythm','zine'];
-const names={trail:'Trail game',memory:'Memory game',zine:'Zine',custom:'Original game',circuit:'Circuit puzzle',supply:'Supply strategy',rhythm:'Sequence game'};
+const names={trail:'Trail game',memory:'Memory game',zine:'Zine',custom:'Original game',program:'Interactive program',circuit:'Circuit puzzle',supply:'Supply strategy',rhythm:'Sequence game'};
 const suffix={circuit:'Switchboard',supply:'Last Delivery',rhythm:'Borrowed Phrase',zine:'Field Notes',custom:'A Small Game'};
 const instructions={circuit:'Match the target lights. Each switch flips itself and its immediate neighbours.',
   supply:'Deliver enough cargo before dark. Long runs use two supplies.',
@@ -33,6 +35,7 @@ export async function workshopRows(db, slot=null) {
     for(const row of rows) if(row.game) {
       try {
         const game=JSON.parse(row.game);
+        if (row.type==='program' && compileProgram(game.code)) row.program=game;
         row.game=validGame(game) ? game : null;
       } catch {row.game=null;}
     }
@@ -54,6 +57,11 @@ export async function makeProject(env, state, profile, free, date, voice) {
   await db.prepare(schema).run();
   const recent=await workshopRows(db);
   if(recent[0] && state.slot-recent[0].slot<workshopCooldown) return null;
+  const reference=free?.directed?.previous ?? free?.intention?.previous;
+  if (Number.isSafeInteger(reference) && !recent.some(item=>item.slot===reference)) {
+    const saved=await workshopRows(db,reference);
+    if (saved) recent.push(saved);
+  }
   const hobby=free?.hobby?.evidence;
   const remembered=state.life.favorite;
   const current=profile?.deepDive?.current;
@@ -70,11 +78,31 @@ export async function makeProject(env, state, profile, free, date, voice) {
   const idea=voice?.idea ? {type:voice.idea,title:voice.title,design:voice.design} :
     oldIdea && state.slot-oldIdea.at<14 ? oldIdea : null;
   const prototype=brief;
+  if (free?.directed?.tool==='program' || free?.intention?.medium==='program') {
+    const step=free.directed ?? {};
+    const earlier=recent.find(item=>item.program && (reference!=null ? item.slot===reference : item.topic===topic));
+    const source=practiceSource(state.life,step,topic,'game') ?? earlier?.program?.lineage?.source;
+    const design={topic,reason:free.thought,task:step.doing,lesson:source?.summary};
+    const code=step.code ?? await authorProgram(env,state,design,earlier?.program?.code,date);
+    const draft=compileProgram(code);
+    if (!draft || recent.some(item=>item.program && compileProgram(item.program.code)?.shape===draft.shape)) return null;
+    const revision=earlier ? (earlier.program.lineage?.revision ?? 1)+1 : 1;
+    const title=earlier ? topic+' · Revision '+revision : topic;
+    const change=earlier ? 'I checked the updated code and changed how the program behaves.' : 'I compiled the code and checked its drawing commands.';
+    const lineage={change,revision,...(earlier && {parent:earlier.slot,parentTitle:earlier.title}),
+      ...(source && {source:{title:source.title,url:source.url}})};
+    const project={slot:state.slot,type:'program',title,topic,note:clean(free.thought,240) || change,source:wiki(source?.url),created_at:date,program:{code,lineage}};
+    await db.prepare(designSchema).run();
+    return {project,practice:{medium:'program',change,source,parent:earlier?.slot},statements:[
+      db.prepare('INSERT INTO rocky_workshop VALUES (?,?,?,?,?,?,?)').bind(project.slot,project.type,topic,title,project.note,project.source,date),
+      db.prepare('INSERT INTO rocky_workshop_designs (slot,game) VALUES (?,?)').bind(project.slot,JSON.stringify(project.program))
+    ]};
+  }
   const prototypeType=formats.includes(prototype?.format) && prototype.format!=='custom' ? prototype.format :
     ({music:'rhythm',tech:'circuit',networks:'circuit',science:'circuit',places:'supply'}[prototype?.area] ?? 'zine');
   const proposed=prototype ? prototypeType : formats.includes(idea?.type) ? idea.type : null;
   const practice=state.life.selfDirected && prototype ? await developPrototype(env,state,free,topic,recent,date) : null;
-  if (state.life.selfDirected && prototype && !practice) return null;
+  if (state.life.selfDirected && !practice) return null;
   const game=practice?.game ?? ((!proposed || proposed==='custom') ? await designGame(env,{slot:state.slot,idea,memory:activity,topic,recent,date}) : null);
   const available=formats.filter(type=>type!=='custom');
   const fresh=available.filter(type=>!recent.slice(0,2).some(item=>item.type===type));
@@ -101,8 +129,10 @@ export async function makeProject(env, state, profile, free, date, voice) {
 
 export function publicProject(row) {
   const file='/media/workshop/'+row.slot+'.html';
+  const lineage=row.game?.lineage ?? row.program?.lineage;
   return {slot:row.slot,type:row.type,format:names[row.type] ?? 'Workshop project',title:row.title,topic:row.topic,note:row.note,source:row.source,date:row.created_at,
-    ...(row.game?.lineage ? {lineage:row.game.lineage} : {}),
+    ...(lineage ? {lineage} : {}),
+    ...(row.program ? {code:'/api/rocky/workshop/'+row.slot+'/code'} : {}),
     play:file,download:file+'?download=1',path:'projects/'+row.slot+'.html'};
 }
 
@@ -183,6 +213,8 @@ export function projectHtml(item) {
   const safeType=Object.hasOwn(names,type) ? type : 'zine';
   // Authored content is data. Escaping '<' also keeps the JSON inside its inert script element.
   const custom=safeType==='custom' && validGame(item.game);
+  const canvas=safeType==='program' && compileProgram(item.program?.code);
+  const parent=item.game?.lineage?.parent ?? item.program?.lineage?.parent;
   const authored=custom ? `<script type="application/json" id="game-data">${JSON.stringify(item.game).replace(/</g,'\\u003c')}</script>
     <p id="scene-text"></p><div id="board"></div><p id="status" aria-live="polite"></p><script>${gameButtons}${customRules}</script>` : '';
   const classic=safeType==='trail' || safeType==='memory';
@@ -192,8 +224,8 @@ export function projectHtml(item) {
     <title>${escape(title)}</title><style>${css}</style>
     <main data-type="${safeType}" data-seed="${Number(slot)}"><small>ROCKY’S WORKSHOP · ${names[safeType].toUpperCase()}</small>
     <h1>${escape(title)}</h1><p>${escape(note)}</p><p>Inspired by ${escape(topic)}.${source ? ' <a href="'+escape(source)+'" target="_blank" rel="noopener noreferrer">What I read</a>' : ''}</p>
-    ${item.game?.lineage?.parent ? '<p><a href="/media/workshop/'+Number(item.game.lineage.parent)+'.html">Play the earlier version</a></p>' : ''}
-    ${safeType==='zine' ? zine : custom ? authored : playable ?
+    ${Number.isSafeInteger(parent) ? '<p><a href="/media/workshop/'+parent+'.html">Play the earlier version</a></p>' : ''}
+    ${safeType==='zine' ? zine : custom ? authored : canvas ? interactiveProgramHtml(canvas)+'<details><summary>Source code</summary><pre>'+escape(item.program.code)+'</pre></details>' : playable ?
       `<p>${description}</p><div id="board"></div><p id="status" aria-live="polite"></p><script>${classic ? program : gameButtons+builtInRules[safeType]}</script>` :
       '<p>This game’s rules could not be loaded.</p>'}
     </main></html>`;

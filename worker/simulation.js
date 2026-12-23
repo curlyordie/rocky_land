@@ -1,10 +1,11 @@
 import { adoptDirection } from './lifework.js';
+import { admitMindPlan, advanceMind, cognitiveTrigger, mindDecision } from './cognition.js';
 import { installationReport, stageInstallation } from './installations.js';
 import { githubConfigured } from './github-workspace.js';
-import { releaseReport, stageRelease, worldControls } from './releases.js';
+import { checkWorkshopProject, releaseReport, stageRelease, worldControls } from './releases.js';
 import { planWithReference, referencePixels, visionNeurons, visionReservation } from './vision-study.js';
 import { finishFieldwork } from './fieldwork.js';
-import { recallStudies, rememberPractice, restoreInsights, saveInsight } from './practice.js';
+import { recallStudies, rememberPractice, restoreInsights, restoreStudy, saveInsight } from './practice.js';
 import { directionPrompt, directionSchema, readDirection, recordDirection } from './self-direction.js';
 import { finishIntention, intentionDialogue, intentionDrawing } from './intentions.js';
 import { talkTopics } from './talk-memory.js';
@@ -166,10 +167,11 @@ async function decide(env, tick, resident, session, autonomous=false, visitor=nu
 async function chooseDirection(env,tick,resident,profile,buildings) {
   const life=resident.life;
   const now=Date.now();
+  const trigger=cognitiveTrigger(resident);
   const checkingSetbacks=life.projectMomentum?.setbacks>=2 ||
     life.direction?.results.at(-1)?.status==='failed';
-  if (life.direction?.steps.length || resident.experience.action==='sleep' ||
-      tick.slot-(life.lastDirection ?? -Infinity)<(checkingSetbacks ? 2 : 9) ||
+  if (!trigger || life.direction?.steps.length || resident.experience.action==='sleep' ||
+      tick.slot-(life.lastDirection ?? -Infinity)<(checkingSetbacks ? 2 : trigger.kind==='open-time' ? 9 : 4) ||
       tick.slot-(life.lastDirectionAttempt ?? -Infinity)<2 ||
       now<tick.slot*SLOT_MS || now-(tick.slot*SLOT_MS)>=SLOT_MS ||
       env.AI_MODE!=='cloudflare' || availability(env)!=='ready') return;
@@ -183,7 +185,7 @@ async function chooseDirection(env,tick,resident,profile,buildings) {
     lastRelease?.error ?? lastRelease?.status : 'GitHub awaits owner setup';
   const prompt=directionPrompt(resident,profile,buildings,operator.maxPromptBytes,lastRelease &&
     {project:lastRelease.project,title:lastRelease.title,publishing},installations.sort((a,b)=>b.slot-a.slot).slice(0,3)
-    .map(item=>[item.slot,item.title.slice(0,35),item.active ? 'live' : item.status,item.error?.slice(0,64)]));
+    .map(item=>[item.slot,item.title.slice(0,35),item.active ? 'live' : item.status,item.error?.slice(0,64)]),trigger);
   if (new TextEncoder().encode(prompt).length>operator.maxPromptBytes) return;
   let reserved=false;
   try {
@@ -205,7 +207,9 @@ async function chooseDirection(env,tick,resident,profile,buildings) {
     const content=image && typeof result.response==='string' ?
       {...result,response:result.response.trim().replace(/^```(?:json)?\s*|\s*```$/gi,'')} : result;
     const direction=readDirection(structuredValue(content),tick.slot);
-    if (direction && adoptDirection(life,direction,tick.slot)) {
+    const accepted=!!direction && admitMindPlan(resident,direction) && adoptDirection(life,direction,tick.slot);
+    mindDecision(resident,direction,trigger,JSON.parse(prompt).mind,accepted);
+    if (accepted) {
       life.lastDirection=tick.slot;
       resident.want=life.direction.want;
     }
@@ -360,6 +364,12 @@ async function executeTick(env,timestamp,attempt) {
     if (lesson.next) resident.want = `Find out: ${lesson.next}`;
   }
   const artVisit=autonomous && plan.action==='draw';
+  if (selfDirected && ['draw','make'].includes(plan.action)) {
+    const topic=plan.free?.directed?.subject ?? plan.free?.intention?.subject;
+    const lessons=await recallStudies(db,resident.life,topic);
+    for (const lesson of [...lessons].reverse()) saveInsight(resident.life,lesson);
+    await restoreStudy(db,resident.life,plan.free?.directed?.study);
+  }
   const drawingReady=plan.action==='draw' && await ensureDrawings(db);
   const intention=plan.free?.intention;
   let artVoice=null;
@@ -460,7 +470,7 @@ async function executeTick(env,timestamp,attempt) {
   if(workshop) {
     if (workshop.practice) {
       const {parent,change,source,rule}=workshop.practice;
-      rememberPractice(resident,{kind:'game',title:workshop.project.title,subject:workshop.project.topic,parent,change,source,rule});
+      rememberPractice(resident,{kind:workshop.practice.medium ?? 'game',title:workshop.project.title,subject:workshop.project.topic,parent,change,source,rule});
     }
     resident.life.lastWorkshop=tick.slot;
     resident.view=workshop.project.note;
@@ -473,13 +483,14 @@ async function executeTick(env,timestamp,attempt) {
   const cafeExchange=autonomous && plan.action==='cafeChat' ? await cafeConversation(env,resident,tick.slot,plan.free?.wish?.kind==='ask' ? resident.life.wishlist.active : null) : null;
   const step=plan.free?.directed;
   let release=null;
-  if (['release','install'].includes(step?.tool) && !plan.free.blocked && !plan.free.skipped) {
+  if (['test','release','install'].includes(step?.tool) && !plan.free.blocked && !plan.free.skipped) {
     try {
-      release=step.tool==='install' ? await stageInstallation(env,tick.slot,step,plan.free.thought,buildings,resident.life.fieldBuilds) :
-        await stageRelease(db,tick.slot,step.previous,plan.free.thought);
+      release=step.tool==='test' ? await checkWorkshopProject(db,step.previous) :
+        step.tool==='install' ? await stageInstallation(env,tick.slot,step,plan.free.thought,buildings,resident.life.fieldBuilds) :
+          await stageRelease(db,tick.slot,step.previous,plan.free.thought);
     } catch (error) {
       console.warn('Project release could not be saved',error?.name);
-      release={status:'failed',text:'The release could not be saved. My Workshop project is still available.'};
+      release={status:'failed',text:'The Workshop operation failed. My saved project is still available.'};
     }
   }
   const diary=autonomous ? liveVisit(plan,evidence,{voice,visitor:selfDirected ? null : visitor,dialogue,cafeExchange}) : null;
@@ -502,8 +513,8 @@ async function executeTick(env,timestamp,attempt) {
   const add = (sql,...values) => changes.push(db.prepare(sql).bind(tick.slot,...values));
   if (workshop) changes.push(...workshop.statements);
   if (release?.statements) changes.push(...release.statements);
-  const directedLesson=plan.free?.directed?.tool==='read' && !!lessonRun?.statements.length;
-  if (directedLesson) changes.push(...lessonRun.statements);
+  const atomicLesson=selfDirected && !!lessonRun?.statements.length;
+  if (atomicLesson) changes.push(...lessonRun.statements);
   if (diary) add('INSERT INTO diary VALUES (?, ?)',diary);
   if(plan.action==='diary' && diary) kind='diary';
   if (fact) add('INSERT INTO research VALUES (?, ?, ?, ?, ?)',fact.source,fact.observation,fact.url,fact.fixture);
@@ -553,6 +564,13 @@ async function executeTick(env,timestamp,attempt) {
   if (autonomous) {
     const chat=await prepareRickyChat(db,{env:selfDirected || intention ? null : env,slot:tick.slot,resident,action:plan.action,location:tick.location});
     if(chat) changes.push(chat);
+    if (selfDirected) advanceMind(resident,previous,plan,{
+      study:atomicLesson ? resident.life.lesson : null,visitor,where,
+      appearance:chat ? 'Ricky' : null,
+      creation:workshop ? {title:workshop.project.title,medium:'software',link:'/media/workshop/'+tick.slot+'.html'} :
+        drawing ? {title:drawing.topic,medium:'drawing'} :
+        tune ? {title:tune.title,medium:'music'} : null
+    });
   }
   // resident_memory.state is NOT NULL. A newer claim invalidates this visit and rolls back its whole batch.
   add('INSERT INTO resident_memory VALUES (?, CASE WHEN EXISTS (SELECT 1 FROM ticks WHERE slot>?) THEN NULL ELSE ? END)',
@@ -560,8 +578,8 @@ async function executeTick(env,timestamp,attempt) {
   add('INSERT INTO activity VALUES (?, ?, ?)',kind,sentence);
   await db.batch(changes);
   // The lesson is its own batch too: if his notebook can't be written, he still had the visit.
-  let lessonSaved = directedLesson;
-  if (!directedLesson && lessonRun?.statements.length) {
+  let lessonSaved = atomicLesson;
+  if (!atomicLesson && lessonRun?.statements.length) {
     lessonSaved = await db.batch(lessonRun.statements).then(()=>true,error=>{ console.warn('Lesson writes failed',error?.message); return false; });
   }
   // A slow or failed decision must never prevent an already-completed visit from showing up.

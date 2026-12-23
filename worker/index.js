@@ -20,6 +20,7 @@ import { visitorKey } from './chat.js';
 import { recentRickyChats } from './ricky-chat.js';
 import { MEDIA_CRON, mediaRoutes, mediaUpkeep } from './media.js';
 import { learningProfile } from './learning.js';
+import { publicState, publicStateSections } from './public-mind.js';
 
 async function recoverMissedTick(env, timestamp) {
   if (env.LIFE_MODE!=='self-directed') return;
@@ -92,8 +93,26 @@ async function cityReport(db) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url);
+    if (pathname.startsWith('/api/v1/')) {
+      const section=pathname.slice('/api/v1/'.length);
+      if (!Object.hasOwn(publicStateSections,section)) return json({error:'Not found'},404);
+      if (!['GET','HEAD'].includes(request.method)) return json({error:'Method not allowed'},405,{Allow:'GET, HEAD'});
+      try {
+        const cache=ctx && globalThis.caches?.default;
+        const key=cache && new Request(new URL(pathname,request.url));
+        const cached=cache && await cache.match(key).catch(()=>null);
+        if (cached) return request.method==='HEAD' ? new Response(null,cached) : cached;
+        const response=json({version:1,...await publicState(env.DB,section)},200,
+          {'Cache-Control':'public, max-age='+publicStateSections[section],'Access-Control-Allow-Origin':'*'});
+        if (cache) ctx.waitUntil(cache.put(key,response.clone()).catch(()=>{}));
+        return request.method==='HEAD' ? new Response(null,response) : response;
+      } catch (error) {
+        console.warn('Mind API read failed',error?.name);
+        return json({error:'Rocky’s state is temporarily unavailable'},503);
+      }
+    }
     const wardManifest=/^\/api\/rocky\/ward\/(\d{1,12})$/.exec(pathname);
     const wardPreview=/^\/media\/ward\/(\d{1,12})\.html$/.exec(pathname);
     if (pathname==='/api/rocky/ward' || wardManifest || wardPreview) {
@@ -149,15 +168,20 @@ export default {
       }
     }
     const project=/^\/media\/workshop\/(\d{1,12})\.html$/.exec(pathname);
-    if(project || pathname==='/api/rocky/workshop') {
+    const projectCode=/^\/api\/rocky\/workshop\/(\d{1,12})\/code$/.exec(pathname);
+    if(project || projectCode || pathname==='/api/rocky/workshop') {
       if(!['GET','HEAD'].includes(request.method)) return json({error:'Method not allowed'},405,{Allow:'GET, HEAD'});
       try {
-        if(!project) {
+        if(!project && !projectCode) {
           const response=json({projects:(await workshopRows(env.DB)).map(publicProject)});
           return request.method==='HEAD' ? new Response(null,response) : response;
         }
-        const item=await workshopRows(env.DB,Number(project[1]));
+        const item=await workshopRows(env.DB,Number((project ?? projectCode)[1]));
         if(!item) return json({error:'Not found'},404);
+        if (projectCode) {
+          if (!item.program) return json({error:'Not found'},404);
+          return new Response(request.method==='HEAD' ? null : item.program.code,{headers:{...safety,'Content-Type':'text/plain; charset=utf-8'}});
+        }
         const save=new URL(request.url).searchParams.has('download');
         return new Response(request.method==='HEAD' ? null : projectHtml(item),{headers:{...projectSafety,
           'Content-Disposition':save ? `attachment; filename="rocky-${item.slot}.html"` : 'inline'

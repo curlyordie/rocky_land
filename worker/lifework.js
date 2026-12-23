@@ -43,7 +43,7 @@ export function adoptDirection(life,next,slot) {
 
 export function stepSignature(step) {
   return JSON.stringify([step.tool,step.subject?.toLowerCase(),step.place,step.point,step.previous,step.id,
-    step.study,step.criterion,step.when,step.object,step.parts,step.marks,step.game,step.rule,step.resource,
+    step.study,step.criterion,step.when,step.object,step.parts,step.marks,step.game,step.code,step.rule,step.resource,
     step.color,step.rotation,step.composition,step.radius,step.depth,step.visual]);
 }
 

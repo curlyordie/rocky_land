@@ -18,7 +18,7 @@ import { gardenPlots, dogStops, WORLD_SLOT_MS } from '../src/life-world.js';
 
 export const usesAutonomy = env => env.LIFE_MODE !== 'legacy';
 export const lifeImpulses=['study','quiet','talkDog','draw','garden','walkDog','diary','row','make','practice','compose','lookout'];
-const traits = { curiosity: 61, creativity: 34, empathy: 39, outdoors: 28, independence: 46 };
+export const creatorTraits = Object.freeze({ curiosity: 61, creativity: 34, empathy: 39, outdoors: 28, independence: 46 });
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 export function roll(slot, salt) {
   let v = Math.imul(slot ^ Math.imul(salt, 0x9e3779b9), 0x85ebca6b);
@@ -78,9 +78,9 @@ export function lifeState(previous, slot) {
   return {
     fieldwork:memory?.fieldwork ?? null, fieldNotes:memory?.fieldNotes ?? [], fieldworkHistory:memory?.fieldworkHistory ?? [],
     lastShelterUse:memory?.lastShelterUse, fieldworkReuse:memory?.fieldworkReuse, lastFieldShare:memory?.lastFieldShare,
-    practice:memory?.practice ?? [], insights:memory?.insights ?? [], insightsRestored:memory?.insightsRestored,
+    practice:memory?.practice ?? [], insights:memory?.insights ?? [], insightsRestored:memory?.insightsRestored, mind:memory?.mind,
     mood: strength ? {...felt,strength} : {kind:'Settled',strength:0,reason:'Had a moment to settle.',at:slot},
-    traits:{...traits,...memory?.traits}, habits:{...memory?.habits}, journal:memory?.journal ?? [],
+    traits:{...creatorTraits,...memory?.traits}, habits:{...memory?.habits}, journal:memory?.journal ?? [],
     impulse:memory?.impulse ?? null, idea:memory?.idea ?? null, encounter:memory?.encounter ?? null,
     free:memory?.free ?? [], intentions:memory?.intentions ?? [], direction:memory?.direction ?? null, personalProjects:memory?.personalProjects ?? [], projectMomentum:memory?.projectMomentum, directionHistory:memory?.directionHistory ?? [], lastDirection:memory?.lastDirection, lastDirectionAttempt:memory?.lastDirectionAttempt,lastVisualStudy:memory?.lastVisualStudy,lastVisualReference:memory?.lastVisualReference, lastIntention:memory?.lastIntention, lastWorkshop:memory?.lastWorkshop, favorite:memory?.favorite ?? null, ward:memory?.ward ?? null, wishlist:memory?.wishlist ? {...memory.wishlist} : null, cafeChat:memory?.cafeChat ?? null, rockBookSeenAt:memory?.rockBookSeenAt, fetchObservedAt:memory?.fetchObservedAt, garden:memory?.garden ?? [],
     bond:memory?.bond ?? {talks:0}, thought:memory?.thought ?? null, exchange:memory?.exchange ?? null, dog:memory?.dog ?? null,
