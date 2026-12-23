@@ -7,7 +7,9 @@ export const operator = Object.freeze({
   // - Quality: @cf/meta/llama-3.3-70b-instruct-fp8-fast (26,668 / M input, 204,805 / M output)
   // - Fast:    @cf/meta/llama-3.1-8b-instruct-fp8-fast  ( 4,119 / M input,  34,868 / M output)
   decisionMinutes: 60,
-  dailyDecisions: 12,
+  // Call-count guard only. The old value of 12 stopped every AI call by ~04:00 UTC while most of the
+  // neuron budget was unused. scheduledNeurons and dailyNeurons below are the real ceilings.
+  dailyDecisions: 240,
   dailyNeurons: 8500,       // hard ceiling for everything, leaving 1,500 of the 10,000 free neurons spare
   scheduledNeurons: 5500,   // Rocky's own scheduled decisions stop here so visitor chat keeps 3,000 reserve
   qualityReserve: 900,      // downgrade quality -> fast when remaining scheduled budget drops below this

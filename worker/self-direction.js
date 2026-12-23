@@ -88,7 +88,19 @@ export function directionPrompt(resident, profile, buildings, maxBytes=3600,rele
     while (oversized() && items?.length>1) items.pop();
   }
   for (const items of [context.continuity.projects,context.installations,context.practice.work,context.practice.studied]) {
-    while (oversized() && items.length>1) items.pop();
+    while (oversized() && items?.length>1) items.pop();
+  }
+  // Hard guarantee: earlier passes can leave one oversized entry behind (long installation notes,
+  // evidence, or results), which made chooseDirection silently skip planning. Shed optional detail
+  // until the prompt fits the byte budget.
+  for (const key of ['installations','practice','release','places','last','continuity','mind']) {
+    if (!oversized()) break;
+    delete context[key];
+  }
+  if (oversized()) {
+    const minimal={instruction:context.instruction,location:context.location,energy:context.energy};
+    return encoder.encode(JSON.stringify(minimal)).length<=maxBytes ? JSON.stringify(minimal)
+      : JSON.stringify({instruction:context.instruction.slice(0,Math.max(0,maxBytes-20))});
   }
   return JSON.stringify(context);
 }
