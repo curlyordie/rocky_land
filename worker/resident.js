@@ -144,13 +144,21 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
     return preference>best[1] ? [key,preference] : best;
   },[selectable[0],-Infinity])[0];
   const chosen = random(slot,39);
-  let action, free;
+  let action, free, queued;
   const { pantry } = state;
   // Bedtime and exhaustion start a sleep visit. Once in bed, he stays until rested.
   if ((!selfDirected && night) || state.energy < thresholds.sleep || (asleep && state.energy < 90)) action='sleep';
   else if (state.hydration < 20) action='water';
   else if (state.ricky.fullness < 20) action=pantry.dogFood>0 ? 'feed' : 'shop';
   else if (state.fullness < 15) action=pantry.dogFood<3 ? 'shop' : 'soup';
+  // Queued self-directed steps come before mild needs (mild thirst, a hungry Ricky, mild hunger), so a plan is not
+  // stalled by small dips. If the step cannot be carried out right now, the usual mild-needs order applies.
+  else if (autonomous && selfDirected && state.life?.direction?.steps?.length>0 &&
+    (state.hydration < 33 || rickyHungry(state.ricky) || state.fullness < 38) &&
+    (queued=directedVisit(state,base,built))?.directed) {
+    free=queued;
+    action=free.action ?? 'study';
+  }
   else if (state.hydration < 33) action='water';
   // Ricky comes first: feed him from the stock at home, or do a shop run if the kibble has run out.
   else if (rickyHungry(state.ricky)) action=pantry.dogFood>0 ? 'feed' : 'shop';

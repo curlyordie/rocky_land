@@ -41,7 +41,7 @@ test('OpenRouter makes one safe completion, reports actual usage and suspends if
   const request=async (url,options)=>{
     calls++;
     assert.match(url,/^https:\/\/openrouter\.ai\/api\/v1\//);
-    assert.equal(options.redirect,'error');
+    assert.equal(options.redirect,'manual'); // Workers rejects redirect: 'error'
     assert.equal(options.headers.Authorization,'Bearer synthetic-openrouter-key');
     if (url.endsWith('/models')) return Response.json({data:[freeModel]});
     const body=JSON.parse(options.body);
@@ -148,4 +148,44 @@ test('the Worker requires the owner key for settings and checks',async()=>{
   assert.deepEqual(await check.json(),{status:'missing-secret'});
   const limit=await action({action:'provider-settings',value:{id:'openrouter',enabled:true,day:999,month:100}},'owner-only');
   assert.equal(limit.status,400);
+});
+
+test('provider and Jina requests use Workers-safe manual redirects and reject a 302 without following it',async()=>{
+  const DB=await database('RESEARCH');
+  const env={DB,AI_MODE:'cloudflare',OPENROUTER_API_KEY:'synthetic-openrouter-key',RESEARCH_MODE:'live',JINA_API_KEY:'fake'};
+  const redirects=[];
+  const redirecting=async (url,options)=>{
+    redirects.push(url);
+    assert.equal(options.redirect,'manual','Workers rejects redirect: error');
+    return new Response(null,{status:302,headers:{Location:'https://elsewhere.example/'}});
+  };
+  // A 302 during model discovery is an HTTP failure, not a thrown 'unavailable'.
+  assert.equal(await routeInference(env,job,{request:redirecting}),null);
+  const calls=(await DB.prepare("SELECT provider,task,status,http FROM rocky_provider_calls WHERE provider='openrouter' ORDER BY rowid DESC LIMIT 1").all()).results;
+  assert.equal(calls[0].task,'model-discovery');
+  assert.equal(calls[0].status,'http-error');
+  assert.equal(calls[0].http,302);
+  assert.equal(redirects.length,1,'the redirect target is never requested');
+
+  // Clear the cached empty catalog so discovery runs again, then answer discovery normally and redirect the completion.
+  await DB.prepare("DELETE FROM rocky_provider_cache WHERE provider='openrouter'").run().catch(()=>{});
+  let completions=0;
+  const completionRedirect=async (url,options)=>{
+    assert.equal(options.redirect,'manual');
+    if (url.endsWith('/models')) return Response.json({data:[freeModel]});
+    completions++;
+    return new Response('{"ok":true}',{status:302,headers:{'Content-Type':'application/json',Location:'https://elsewhere.example/'}});
+  };
+  assert.equal(await routeInference(env,{...job,before:async()=>true},{request:completionRedirect}),null);
+  assert.equal(completions,1);
+
+  await setProvider(env,{id:'jina-reader',enabled:true,confirmed:true,day:9,month:9});
+  let jinaCalls=0;
+  const jinaRedirect=async (url,options)=>{ jinaCalls++; assert.equal(options.redirect,'manual');
+    return new Response(null,{status:302,headers:{Location:'https://elsewhere.example/'}}); };
+  assert.equal(await readWebSource(env,{url:'https://example.com/redirected-guide',request:jinaRedirect}),null);
+  assert.equal(jinaCalls,1);
+  const jina=(await DB.prepare("SELECT status,http FROM rocky_provider_calls WHERE provider='jina-reader' ORDER BY rowid DESC LIMIT 1").all()).results[0];
+  assert.equal(jina.status,'http-error');
+  assert.equal(jina.http,302);
 });

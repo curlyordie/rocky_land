@@ -48,7 +48,10 @@ export function geminiModels(data) {
 }
 
 const safeJson=(response,max)=>readLimited(response.body,max).then(JSON.parse);
-const timeout=ms=>({redirect:'error',signal:AbortSignal.timeout(ms)});
+// Cloudflare Workers only accepts redirect 'follow' or 'manual'; 'error' throws before the request leaves.
+const timeout=ms=>({redirect:'manual',signal:AbortSignal.timeout(ms)});
+// With 'manual' a 3xx comes back as-is; none of these provider APIs should redirect, so treat it as a failure.
+const failed=response=>!response.ok || response.status>=300 || response.redirected;
 const auth=(env,id)=>id==='gemini' ? {'x-goog-api-key':providerKey(env,id)} : {Authorization:'Bearer '+providerKey(env,id)};
 
 async function discoverModels(env,id,request,diagnostic=false) {
@@ -62,7 +65,7 @@ async function discoverModels(env,id,request,diagnostic=false) {
     const response=await request(endpoints[id]+'/models'+(id==='gemini' ? '?pageSize=1000' : ''),
       {...timeout(4500),headers:auth(env,id)});
     http=await settleHttp(env,id,response);
-    if (!response.ok) {
+    if (failed(response)) {
       await response.body?.cancel();
       await finishProvider(env.DB,call,{status:'http-error',...http});
       return [];
@@ -135,7 +138,7 @@ async function complete(env,id,job,request) {
     const response=await request(url,{...timeout(6500),method:'POST',
       headers:{...auth(env,id),'Content-Type':'application/json'},body:JSON.stringify(body)});
     http=await settleHttp(env,id,response);
-    if (!response.ok) {
+    if (failed(response)) {
       await response.body?.cancel();
       await finishProvider(env.DB,call,{status:'http-error',...http});
       return null;

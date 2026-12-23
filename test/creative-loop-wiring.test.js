@@ -215,3 +215,19 @@ test('GET /api/v1/projects and /api/v1/mind expose wired state with zero AI infe
   }
   assert.equal(aiCalls, 0);
 });
+
+test('a newly adopted direction with a queued sketch step (step.tool) opens a creative_projects row', async () => {
+  const slot = 311;
+  const direction = { want: 'Make a garden sculpture drawing', why: 'I want to see the shapes on paper.', at: slot,
+    steps: [{ tool: 'sketch', doing: 'Sketch the garden sculpture' }], results: [] };
+  const res = await syncCreativeTick({ db, slot, resident: { life: { direction } } });
+  assert.ok(res.projectsUpdated >= 1);
+  const projects = await listCreativeProjects(db, { limit: 40 });
+  const project = projects.find(p => p.title === 'Make a garden sculpture drawing');
+  assert.ok(project, 'creative_projects row inserted for the sketch direction');
+  assert.equal(project.kind, 'art');
+
+  // A direction adopted on an earlier slot does not open a duplicate row.
+  const later = await syncCreativeTick({ db, slot: slot + 1, resident: { life: { direction } } });
+  assert.equal(later.projectsUpdated, 0);
+});

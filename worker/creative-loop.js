@@ -265,17 +265,17 @@ export async function syncCreativeTick({
   // 6. When Rocky adopts a new creative/research-application direction, track it in creative_projects
   const activeDir = resident?.life?.direction;
   if (activeDir?.want && activeDir.at === slot && !hasCreativeOutput) {
-    const creativeSteps = (activeDir.steps ?? []).filter(s => ['prototype', 'program', 'sketch', 'music', 'release'].includes(s?.do));
+    const creativeSteps = (activeDir.steps ?? []).filter(s => ['prototype', 'program', 'sketch', 'music', 'release'].includes(s?.tool));
     if (creativeSteps.length) {
       const projectId = `dir-${slugify(activeDir.want, 32)}`;
       const linkedLearnings = matchUnappliedTopics(`${activeDir.want} ${creativeSteps.map(s => s.subject ?? '').join(' ')}`, unappliedTopics);
       await upsertCreativeProject(db, {
         id: projectId,
         title: activeDir.want.slice(0, 140),
-        kind: creativeSteps[0].do === 'sketch' ? 'art' : creativeSteps[0].do === 'music' ? 'music' : 'sandbox_app',
+        kind: creativeSteps[0].tool === 'sketch' ? 'art' : creativeSteps[0].tool === 'music' ? 'music' : 'sandbox_app',
         status: 'design',
         goal: activeDir.why ?? activeDir.want,
-        techStack: [...new Set(creativeSteps.map(s => s.do))],
+        techStack: [...new Set(creativeSteps.map(s => s.tool))],
         checkpoint: { slot, steps: creativeSteps.length },
         linkedThreadId: projectId,
         linkedLearnings,
