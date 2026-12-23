@@ -37,11 +37,12 @@ async function retrieve(env,id,input,task,request) {
     if (!call) return {status:'local-limit-or-disabled'};
     const reader=id==='jina-reader';
     const target=reader ? 'https://r.jina.ai/'+input : 'https://s.jina.ai/'+encodeURIComponent(input)+'?count=3';
-    const response=await request(target,{redirect:'error',signal:AbortSignal.timeout(6500),headers:{
+    const response=await request(target,{redirect:'manual',signal:AbortSignal.timeout(6500),headers:{
       Authorization:'Bearer '+providerKey(env,id),Accept:'application/json','X-Timeout':'5',
       ...(reader ? {'X-Token-Budget':'7500','X-Max-Tokens':'6000','X-Respond-With':'markdown','X-Retain-Images':'none'} : {'X-Respond-With':'no-content'})}});
     http=await settleHttp(env,id,response);
-    if (!response.ok) {
+    // redirect: 'manual' returns a 3xx as-is; treat any redirect as a failure instead of following it.
+    if (!response.ok || response.status>=300 || response.redirected) {
       await response.body?.cancel();
       await finishProvider(env.DB,call,{status:'http-error',...http});
       return {status:'http-error',...http};

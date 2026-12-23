@@ -321,7 +321,7 @@ test('café research uses Groq first and falls back to Cloudflare on errors or t
     if (url !== 'https://api.groq.com/openai/v1/chat/completions') return wiki.request(url);
     groqCalls++;
     assert.equal(options.headers.Authorization, 'Bearer test-secret');
-    assert.equal(options.redirect, 'error');
+    assert.equal(options.redirect, 'manual'); // Workers rejects redirect: 'error'
     if (groqCalls===2) return new Response(null,{status:429});
     return Response.json({choices:[{message:{content:JSON.stringify(result('Groq compared the sources on tides.'))}}]});
   };
