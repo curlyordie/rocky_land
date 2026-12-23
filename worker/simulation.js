@@ -1,6 +1,7 @@
 import { adoptDirection } from './lifework.js';
 import { admitMindPlan, advanceMind, cognitiveTrigger, mindDecision } from './cognition.js';
 import { guardCognitiveDecision, runCognitiveCycle } from './cognition-loop.js';
+import { syncCreativeTick } from './creative-loop.js';
 import { installationReport, stageInstallation } from './installations.js';
 import { githubConfigured } from './github-workspace.js';
 import { checkWorkshopProject, releaseReport, stageRelease, worldControls } from './releases.js';
@@ -186,7 +187,7 @@ async function chooseDirection(env,tick,resident,profile,buildings,cognitiveCycl
     lastRelease?.error ?? lastRelease?.status : 'GitHub awaits owner setup';
   const prompt=directionPrompt(resident,profile,buildings,operator.maxPromptBytes,lastRelease &&
     {project:lastRelease.project,title:lastRelease.title,publishing},installations.sort((a,b)=>b.slot-a.slot).slice(0,3)
-    .map(item=>[item.slot,item.title.slice(0,35),item.active ? 'live' : item.status,item.error?.slice(0,64)]),trigger);
+    .map(item=>[item.slot,item.title.slice(0,35),item.active ? 'live' : item.status,item.error?.slice(0,64)]),trigger,cognitiveCycle?.workingContext ?? null);
   if (new TextEncoder().encode(prompt).length>operator.maxPromptBytes) return;
   let reserved=false;
   try {
@@ -594,9 +595,10 @@ async function executeTick(env,timestamp,attempt) {
     lessonSaved = await db.batch(lessonRun.statements).then(()=>true,error=>{ console.warn('Lesson writes failed',error?.message); return false; });
   }
   // A slow or failed decision must never prevent an already-completed visit from showing up.
+  let cognitiveCycle = null;
   if (selfDirected) {
     const lastAttempt=resident.life.lastDirectionAttempt;
-    const cognitiveCycle = await runCognitiveCycle({
+    cognitiveCycle = await runCognitiveCycle({
       db, env, resident, slot: tick.slot, visitor,
       creation: workshop ? { title: workshop.project.title } : drawing ? { title: drawing.topic } : tune ? { title: tune.title } : null
     }).catch(error => { console.warn('Cognitive cycle skipped', error?.message); return null; });
@@ -606,6 +608,7 @@ async function executeTick(env,timestamp,attempt) {
         .bind(JSON.stringify(resident),tick.slot,tick.slot).run();
     }
   }
+  await syncCreativeTick({ db, env, slot: tick.slot, resident, plan, workshop, drawing, tune, lessonRun, session, cognitiveCycle }).catch(error=>console.warn('Creative loop sync skipped',error?.message));
   if (lessonSaved) await afterLearning(db,lessonRun,tick.slot,timestamp).catch(error=>console.warn('Lesson follow-up skipped',error?.message));
   // Deep-dive bookkeeping is its own batch: a failure here is logged and never costs him the visit he just made.
   if (dives.statements.length) await db.batch(dives.statements).catch(error=>console.warn('Deep dive writes failed',error?.message));

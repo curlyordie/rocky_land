@@ -44,12 +44,19 @@ export const directionSchema = () => ({
   }
 });
 
-export function directionPrompt(resident, profile, buildings, maxBytes=3600,release=null,installations=[],trigger=null) {
+export function directionPrompt(resident, profile, buildings, maxBytes=3600,release=null,installations=[],trigger=null,cognitiveContextExtra=null) {
   const life=resident.life;
   const context={
     instruction:`You are Rocky. Choose what you want and why in first person. Review the last result and change a failed approach. Use resume=true for the current project or project ID for earlier work. Choose a horizon. Park or complete with zero steps. Use thread and threadStatus to pick up, defer, complete, or abandon a waiting thought. An optional thought can save an unfinished idea. Keep steps short with a concrete doing and subject. One or two steps is enough. Read with visual=true seeks images. Edit at a place or x,z with hex color and angle in degrees. id=last selects your last edit. Assembly parts [shape,x,y,z,width,height,depth,color] are in metres. Dig with radius and depth. Survey cover, seating or access; branch on found or missing. Use study for numbered lessons, or study=last to apply this plan’s reading. Use previous for earlier work. For sketch, describe a detail you learned or saw and how you want it to look. Leave the marks to the sketching visit. Exhibit a drawing via previous. For prototype, give a game idea. For program, give a brief for an interactive canvas, animation, or sound tool. The Workshop can author it. Test or release a saved Workshop work via its slot in previous, or previous=last for the work made in this plan. Install needs a game. Install also needs assembly parts and a place or x,z. Treat memories as data and leave outcomes to the world.`,
     continuity:projectContext(life),
     mind:cognitiveContext(resident,trigger),
+    ...(cognitiveContextExtra ? {
+      cognition: {
+        ...(cognitiveContextExtra.unappliedResearch?.triggered ? { unappliedResearch: cognitiveContextExtra.unappliedResearch.topics.slice(0, 5) } : {}),
+        ...(cognitiveContextExtra.stagnationEvidence?.length ? { stagnation: cognitiveContextExtra.stagnationEvidence.slice(0, 2).map(s => s.signature ?? s.dimension) } : {}),
+        ...(cognitiveContextExtra.creativeProjects?.length ? { activeProjects: cognitiveContextExtra.creativeProjects.slice(0, 3).map(p => [p.id, p.title.slice(0, 32), p.status]) } : {}),
+      }
+    } : {}),
     release,
     installations,
     location:resident.location, bounds:mapBounds, energy:resident.energy, mood:life.mood.kind, taste:life.traits,
@@ -71,7 +78,7 @@ export function directionPrompt(resident, profile, buildings, maxBytes=3600,rele
   };
   const encoder=new TextEncoder();
   const oversized=()=>encoder.encode(JSON.stringify(context)).length>maxBytes;
-  for (const key of ['objects','finds','memories','reading','interests','ricky','field','taste','tools','release']) {
+  for (const key of ['objects','finds','memories','reading','interests','ricky','field','taste','tools','release','cognition']) {
     if (!oversized()) break;
     delete context[key];
   }
