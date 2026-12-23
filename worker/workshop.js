@@ -1,6 +1,6 @@
 import { developPrototype } from './prototypes.js';
 import { workshopCooldown } from './intentions.js';
-import { builtInRules, customRules, designGame, gameButtons, validGame } from './workshop-games.js';
+import { builtInRules, customRules, designGame, gameButtons, RETIRED_GAME_TEMPLATES, validGame } from './workshop-games.js';
 import { roll } from './life.js';
 import { authorProgram, compileProgram, interactiveProgramHtml } from './creative-program.js';
 import { practiceSource } from './practice.js';
@@ -108,6 +108,7 @@ export async function makeProject(env, state, profile, free, date, voice) {
   const fresh=available.filter(type=>!recent.slice(0,2).some(item=>item.type===type));
   const options=fresh.length ? fresh : available;
   const type=game ? 'custom' : prototype ? proposed : options.includes(proposed) ? proposed : options[Math.floor(roll(state.slot,245)*options.length)];
+  if (RETIRED_GAME_TEMPLATES.has(type) && state?.life?.selfDirected) return null;
   const proposal=!prototype && (type===proposed || game) ? clean(idea?.title,85) : '';
   const sequence=recent.filter(item=>item.topic===topic && item.type===type).length;
   const title=practice?.parent ? topic+' · Revision '+practice.game.lineage.revision : proposal && !recent.some(item=>item.title===proposal) ? proposal :

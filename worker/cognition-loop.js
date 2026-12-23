@@ -6,6 +6,7 @@
 import { dailyNeuronsUsed, routeTier } from './ai.js';
 import { compactCharacterContext } from './character-sheet.js';
 import { runSleepConsolidation } from './sleep-consolidation.js';
+import { detectUnappliedResearch } from './skill-loop.js';
 import { buildDelta, snapshotWorld } from './cognition-delta.js';
 import { validateDecision } from './cognition-guard.js';
 import {
@@ -141,7 +142,7 @@ export async function runCognitiveCycle({
 
   const activeThreads = await listThreads(db, { statuses: ['active'], limit: 12 });
   const attentionUsed = activeAttentionLoad(activeThreads);
-  const [relevantMemories, characterSheet] = await Promise.all([queryRelevantMemories(db, { keywords, limit: 6 }), compactCharacterContext(db).catch(() => null)]);
+  const [relevantMemories, characterSheet, unappliedResearch] = await Promise.all([queryRelevantMemories(db, { keywords, limit: 6 }), compactCharacterContext(db).catch(() => null), detectUnappliedResearch(db).catch(() => ({ triggered: false, unappliedCount: 0, topics: [] }))]);
 
   const actualUsed = Number.isFinite(usedNeurons) ? usedNeurons : await dailyNeuronsUsed(db);
   const route = routeTier({
@@ -184,6 +185,7 @@ export async function runCognitiveCycle({
       relevantMemories,
       stagnationEvidence: delta.stagnationEvidence,
       characterSheet,
+      unappliedResearch,
     },
   };
 }

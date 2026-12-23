@@ -432,7 +432,7 @@ async function executeTick(env,timestamp,attempt) {
     const hobbyTopics = (profile?.hobbies ?? []).filter(item=>item.status==='active').flatMap(item=>
       item.drawIdeas.map(idea=>({ topic:idea, interest:item.interest, why:`Part of my ${item.label} habit.` })));
     const strong = (profile?.interests ?? []).filter(item=>item.score>0).map(item=>item.label);
-    const subject = chooseSubject({ slot:tick.slot, reading, drawn, hobbyTopics, fascination:profile?.deepDive?.current,
+    const subject = chooseSubject({ allowStock: !selfDirected, slot:tick.slot, reading, drawn, hobbyTopics, fascination:profile?.deepDive?.current,
       interests:strong.length ? strong : Object.entries(resident.interests).filter(([key])=>selectable.includes(key)).sort((a,b)=>b[1]-a[1]).map(([key])=>interestsLabel(key)) });
     const known=Object.entries(resident.art ?? {}).sort((a,b)=>a[1].practices-b[1].practices);
     const [style,study]=known[0] ?? [];
