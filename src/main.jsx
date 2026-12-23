@@ -4,6 +4,7 @@ import '@fontsource-variable/space-grotesk';
 import '@fontsource/ibm-plex-mono/latin-400.css';
 import '@fontsource/ibm-plex-mono/latin-500.css';
 import { CityView } from './city-view.jsx';
+import { BrainView } from './brain-view.jsx';
 import { pageFromPath } from './phone.jsx';
 import { masterPendingTunes } from './mastering.js';
 import { WORLD_SLOT_MS } from './life-world.js';
@@ -45,6 +46,7 @@ function useSnapshot() {
 }
 
 function App() {
+  if (window.location.pathname === '/brain') return <BrainView standalone />;
   const { snapshot, status } = useSnapshot();
   // When a tune is waiting for its MP3, the game finishes it, a little after loading.
   useEffect(() => {
