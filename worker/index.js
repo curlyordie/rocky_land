@@ -1,5 +1,6 @@
 import { checkGithubWorkspace, githubConfigured, githubTarget } from './github-workspace.js';
 import { publishNextRelease, releaseReport, setWorldControl, worldControls } from './releases.js';
+import { syncGithubCiDeployments } from './creative-loop.js';
 import { changeInstallation, deployNextInstallation, installationPreview, installationReport } from './installations.js';
 import { readTalk, talkSession } from './talk-memory.js';
 import { saveWishDecision, withSavedWishDecision } from './wishlist.js';
@@ -332,6 +333,8 @@ export default {
       const upkeep=await mediaUpkeep(env);
       try { await publishNextRelease(env,event.scheduledTime); }
       catch (error) { console.error('Workshop publishing failed',error?.name); }
+      try { await syncGithubCiDeployments(env); }
+      catch (error) { console.error('GitHub CI deployment sync failed',error?.name); }
       try { await deployNextInstallation(env,event.scheduledTime); }
       catch (error) { console.error('Ward installation publishing failed',error?.name); }
       return upkeep;

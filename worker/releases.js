@@ -1,4 +1,5 @@
 import { commitArtifact, githubCommitLinks, githubConfigured, saveGithubReceipt } from './github-workspace.js';
+import { markProjectTestingCommit } from './creative-loop.js';
 import { projectHtml, workshopRows } from './workshop.js';
 import { validGame, gameShape } from './workshop-games.js';
 import { operator } from './operator.js';
@@ -159,6 +160,7 @@ export async function publishNextRelease(env,now=Date.now(),request=fetch) {
     const receipt=await commitArtifact(env,request,{path:projectPath(row.project),title:row.title,note:row.note,project:row.project,text:row.html});
     await saveGithubReceipt(db,'workshop',row.slot,receipt);
     sha=receipt.sha;
+    await markProjectTestingCommit(db, { projectId: 'workshop-' + row.project, title: row.title, repoPath: projectPath(row.project), repoCommit: sha, bundleHtml: row.html }).catch(() => {});
   }
   catch (cause) {
     // Network/provider bodies can contain sensitive data. Only retain messages from our own checks.
