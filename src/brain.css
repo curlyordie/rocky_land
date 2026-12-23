@@ -1,0 +1,190 @@
+/* Rocky's Public Brain Dashboard (/brain standalone + inside Rocky's phone) */
+.brain-shell {
+  min-height: 100svh;
+  background: radial-gradient(ellipse at 50% -10%, #3a2a4d 0%, #1c1729 52%, #13101d 100%);
+  color: #f6edf8;
+  font-family: 'Space Grotesk Variable', 'Space Grotesk', system-ui, sans-serif;
+  padding: 24px 18px 56px;
+}
+.brain-container {
+  max-width: 1060px;
+  margin: 0 auto;
+  display: grid;
+  gap: 18px;
+}
+.brain-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #ffffff1a;
+}
+.brain-header h1 {
+  margin: 0;
+  font-size: clamp(22px, 3vw, 30px);
+  letter-spacing: -0.02em;
+  color: #fff3eb;
+}
+.brain-subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #cbbad6;
+}
+.brain-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid #6c5a80;
+  background: #241d34;
+  color: #ffd7c6;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+.brain-back:hover { border-color: #ff9a72; background: #2f2544; }
+.brain-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+}
+.brain-phone-wrap {
+  display: grid;
+  gap: 12px;
+}
+.brain-card {
+  background: #221c31e6;
+  border: 1px solid #ffffff18;
+  border-radius: 16px;
+  padding: 15px 16px;
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+.brain-card-wide {
+  grid-column: 1 / -1;
+}
+.brain-card h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 680;
+  color: #ffb595;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.brain-card h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: #f6edf8;
+}
+.brain-mono {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11.5px;
+  color: #cbbad6;
+}
+.brain-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 8px;
+}
+.brain-kpi {
+  background: #ffffff08;
+  border: 1px solid #ffffff12;
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+.brain-kpi-label {
+  display: block;
+  font-size: 11px;
+  color: #cbbad6;
+}
+.brain-kpi-val {
+  display: block;
+  margin-top: 2px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 15px;
+  font-weight: 600;
+  color: #fff3eb;
+}
+.brain-bar-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: #ffffff14;
+  overflow: hidden;
+}
+.brain-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #6fe3b4, #ff9a72);
+}
+.brain-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  border: 1px solid #ffffff22;
+  background: #ffffff0d;
+  color: #e9d9f3;
+}
+.brain-pill.creator { border-color: #9ce8ff66; color: #9ce8ff; background: #9ce8ff14; }
+.brain-pill.self { border-color: #6fe3b466; color: #6fe3b4; background: #6fe3b414; }
+.brain-pill.warn { border-color: #ff9a7288; color: #ffb595; background: #ff9a721a; }
+.brain-list {
+  display: grid;
+  gap: 8px;
+}
+.brain-item {
+  background: #ffffff08;
+  border: 1px solid #ffffff12;
+  border-radius: 10px;
+  padding: 9px 11px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.brain-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.brain-sheet-cols {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+.brain-sheet-cat {
+  background: #ffffff06;
+  border: 1px solid #ffffff14;
+  border-radius: 12px;
+  padding: 11px 12px;
+  display: grid;
+  gap: 8px;
+}
+.brain-empty {
+  margin: 0;
+  font-size: 13px;
+  color: #a998b8;
+  font-style: italic;
+}
+.brain-muted {
+  margin: 0;
+  font-size: 12.5px;
+  color: #cbbad6;
+  line-height: 1.45;
+}
+@media (max-width: 640px) {
+  .brain-shell { padding: 14px 12px 40px; }
+  .brain-grid { grid-template-columns: 1fr; }
+  .brain-sheet-cols { grid-template-columns: 1fr; }
+}
