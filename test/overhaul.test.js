@@ -9,8 +9,8 @@ import { deployNextInstallation } from '../worker/installations.js';
 import { lifeState } from '../worker/life.js';
 import { MEDIA_CRON } from '../worker/media.js';
 import { publishNextRelease, releasePlayable } from '../worker/releases.js';
-import { beginning, residentMemory } from '../worker/resident.js';
-import { readDirection } from '../worker/self-direction.js';
+import { beginning, planResident, residentMemory } from '../worker/resident.js';
+import { directedVisit, readDirection } from '../worker/self-direction.js';
 import { runTick, SLOT_MS } from '../worker/simulation.js';
 import { validGame } from '../worker/workshop-games.js';
 
@@ -121,6 +121,42 @@ test('Rocky can park and resume an earlier ambition and must change a repeatedly
   assert.equal(projectId(restored.direction),6300);
   assert.equal(restored.direction.horizon,'several days');
   assert.equal(restored.direction.results.length,2);
+  restored.direction.steps=[];
+  const alternate=plan({steps:[{...step,subject:'Type specimens in city archives'}]},6501);
+  assert.ok(adoptDirection(restored,alternate,6501));
+  assert.equal(projectId(restored.direction),6300,'a different method continues the same open project');
+});
+
+test('a Workshop cooldown leaves the prototype queued while Rocky does other work',()=>{
+  const slot=Date.parse('2026-12-14T12:00:00Z')/SLOT_MS;
+  const life=lifeState(null,slot-1);
+  life.direction=readDirection({want:'Make a print game',why:'I want to try a different set of rules.',
+    steps:[{tool:'prototype',doing:'Making a second version',subject:'Print trial'}]},slot-1);
+  life.lastWorkshop=slot-2;
+  life.fieldwork={want:'Check a seat',why:'The path needs somewhere to stop.',criterion:'seating',
+    location:'garden',anchor:[5,-19.9],phase:'verify',started:slot-3,readyAt:slot,results:[]};
+  const previous={...beginning,slot:slot-1,location:'home',energy:100,hydration:100,fullness:100,
+    ricky:{fullness:100,water:100},life};
+  const plan=planResident(previous,slot,{autonomous:true,selfDirected:true});
+  assert.equal(plan.free?.fieldwork,'verify');
+  assert.equal(plan.free?.directed,undefined);
+  assert.equal(plan.state.life.direction.steps[0].tool,'prototype');
+  assert.equal(planResident(previous,slot+6,{autonomous:true,selfDirected:true}).free?.directed?.tool,'prototype');
+});
+
+test('a linked release never falls back to an older game if the latest prototype failed',()=>{
+  const slot=6500;
+  const life=lifeState(null,slot);
+  life.direction=readDirection({want:'Share the new game',why:'I want to see other people try it.',
+    steps:[{tool:'release',doing:'Sharing the latest game',previous:'last'}]},slot);
+  life.direction.results=[
+    {tool:'prototype',status:'completed',at:slot-4},
+    {tool:'prototype',status:'failed',at:slot-1}
+  ];
+  const state={slot,life};
+  assert.match(directedVisit(state,{location:'home'},[]).skipped,/hasn’t been saved/);
+  life.direction.results.pop();
+  assert.equal(directedVisit(state,{location:'home'},[]).directed.previous,slot-4);
 });
 
 test('scheduled visits across three days use old evidence, produce revised work, and publish verified releases',async t=>{
@@ -155,13 +191,16 @@ test('scheduled visits across three days use old evidence, produce revised work,
       ...beginning,slot:start-1,energy:100,hydration:100,fullness:100,ricky:{fullness:100,water:100},life
     }))
   ]);
-  let drafted=0;
+  let drafted=0, designed=0;
   const memorySeen=[];
   const env={DB,LIFE_MODE:'self-directed',AI_MODE:'cloudflare',AI_ACCOUNT_POLICY:'dedicated-free-ledger-only',
     WISH_APPROVAL_KEY:'test-owner',...workspace,
     AI:{async run(model,request){
       const content=request.messages[0].content;
-      if (!content.startsWith('{')) return {response:game};
+      if (!content.startsWith('{')) {
+        if (content.includes('Model the one-letter proof')) designed++;
+        return {response:game};
+      }
       const context=JSON.parse(content);
       if (!context.continuity) return {response:{
         title:'Proof marks',intent:'See whether broad strokes still look like type.',critique:'The two bars needed more space.',
@@ -171,12 +210,12 @@ test('scheduled visits across three days use old evidence, produce revised work,
       const want='Make a small letterpress game',why='A proof saves ink. I want players to decide when they have enough evidence.';
       const subject='Proof before printing';
       if (drafted++===0) return {response:{want,why,horizon:'several days',steps:[
-        {tool:'prototype',doing:'Model the one-letter proof',study:oldSlot,subject,game},
+        {tool:'prototype',doing:'Model the one-letter proof',study:oldSlot,subject},
         {tool:'release',doing:'Try to release a work I cannot find',previous:1}
       ]}};
       const work=(await DB.prepare('SELECT MIN(slot) AS slot FROM rocky_workshop').first())?.slot;
       if (drafted===2) return {response:{want,why,resume:true,steps:[
-        {tool:'release',doing:'Release the saved proof game',previous:work},
+        {tool:'release',doing:'Release the saved proof game',previous:'last'},
         {tool:'prototype',doing:'Add a jam and a way to clean the plate',study:oldSlot,subject,previous:work,game:gameTwo}
       ]}};
       const latest=await DB.prepare('SELECT MAX(slot) AS slot FROM rocky_workshop').first('slot');
@@ -191,15 +230,17 @@ test('scheduled visits across three days use old evidence, produce revised work,
   assert.equal(projectId((await residentMemory(DB)).life.direction),start);
   assert.equal((await residentMemory(DB)).life.direction.steps.length,2);
   assert.equal(await runTick(env,now),false);
-  for (const [day,visits] of [[0,3],[144,7],[288,27]]) {
+  for (const [day,visits] of [[0,2],[144,20],[288,27]]) {
     for (let offset=1;offset<=visits;offset++) {
       now=(start+day+offset)*SLOT_MS;
       await runTick({...env},now);
+      if (day===144 && await DB.prepare('SELECT slot FROM rocky_releases LIMIT 1').first().catch(()=>null)) break;
     }
   }
   const snapshot=await (await request('/api/snapshot')).json();
   const journey=snapshot.resident.life.personalProjects.find(item=>item.id===start);
   assert.equal(journey.horizon,'several days');
+  assert.equal(designed,1,'the Workshop builds the game from the planner’s short brief');
   assert.ok(journey.milestones.some(item=>item.tool==='release' && item.status==='failed'));
   assert.equal(journey.milestones.filter(item=>item.tool==='release' && item.status==='completed').length,2);
   assert.equal(new Set(journey.milestones.map(item=>Math.floor(item.at/144))).size,3);

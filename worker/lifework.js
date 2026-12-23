@@ -15,8 +15,13 @@ export function adoptDirection(life,next,slot) {
   const current=life.direction;
   const projects=life.personalProjects ?? [];
   const requested=Number.isSafeInteger(next.project);
-  const prior=requested ? [current,...projects].find(item=>item && projectId(item)===next.project) : next.resume ? current : null;
+  let prior=requested ? [current,...projects].find(item=>item && projectId(item)===next.project) : next.resume ? current : null;
   if (requested && !prior) return false;
+  if (!prior && next.steps.length && current && !current.steps.length && !current.disposition &&
+      similar(current.want,next.want) && !current.results.some(result=>result.signature===stepSignature(next.steps[0]))) {
+    // An adjusted method can continue the same open project even if the model omitted resume.
+    prior=current;
+  }
   if (next.disposition && (!prior || next.steps.length || prior.disposition===next.disposition)) return false;
   if (next.disposition==='completed' && !prior.results.some(result=>result.status==='completed')) return false;
   if (!prior && next.steps.length && [current,...projects].some(item=>item &&

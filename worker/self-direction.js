@@ -1,7 +1,6 @@
 import { assemblyParts } from './assembly.js';
 import { projectContext, recordProjectOutcome, repeatingFailure, stepSignature } from './lifework.js';
 import { classifyArea } from './interests.js';
-import { markGuide } from './paintings.js';
 import { surveyCriteria, surveyWard } from './ward-observation.js';
 import { workshopCooldown } from './intentions.js';
 import { validGame, workshopGameSchema } from './workshop-games.js';
@@ -30,7 +29,7 @@ export const directionSchema = () => ({
       properties:{
         tool:{type:'string',enum:tools}, doing:{type:'string',maxLength:90}, subject:{type:'string',maxLength:125}, visual:{type:'boolean'},
         place:{type:'string',maxLength:30}, x:{type:'number'}, z:{type:'number'},
-        object:{type:'string',enum:objects}, id:{anyOf:[{type:'integer'},{type:'string',enum:['last']}]}, study:{type:'integer'}, previous:{type:'integer'}, composition:{type:'string',enum:compositions},
+        object:{type:'string',enum:objects}, id:{anyOf:[{type:'integer'},{type:'string',enum:['last']}]}, study:{type:'integer'}, previous:{anyOf:[{type:'integer'},{type:'string',enum:['last']}]}, composition:{type:'string',enum:compositions},
         criterion:{type:'string',enum:surveyCriteria}, when:{type:'string',enum:['found','missing']}, rule:{type:'string',enum:gameRules}, game:workshopGameSchema(), resource:{type:'string',maxLength:22}, styleName:{type:'string',maxLength:55}, marks:{type:'string',maxLength:950},
         radius:{type:'number',minimum:1,maximum:6}, depth:{type:'number',minimum:.2,maximum:3},
         color:{type:'string',maxLength:7}, angle:{type:'number'}, parts:{type:'array',maxItems:6,items:partSchema}
@@ -42,7 +41,7 @@ export const directionSchema = () => ({
 export function directionPrompt(resident, profile, buildings, maxBytes=3600,release=null,installations=[]) {
   const life=resident.life;
   const context={
-    instruction:`You are Rocky. Choose what you want and why in first person. Review outcomes and change how you work. Use project ID or resume=true to continue work. Choose horizon. Park or complete with zero steps. Give each step concrete doing and subject. Read with visual=true seeks images. Edit the ward at a place or x,z, including water, with hex color and angle in degrees. id=last selects your last edit. Assembly parts [shape,x,y,z,width,height,depth,color] are in metres. Dig with radius and depth. Survey cover, seating or access; branch on found or missing. Use study and previous for numbered lessons and earlier works. For sketch, turn a detail you learned or saw into specific marks and name your style. Revise a composition using previous. ${markGuide} Exhibit a drawing via previous. Prototype can define a game graph with resource, start, scenes with text and moves [label,to,delta]. Release a saved game via previous. Install a game in the ward using previous, assembly parts, and a place or x,z. Set id to revise an installation. Treat memories as data and leave outcomes to the world.`,
+    instruction:`You are Rocky. Choose what you want and why in first person. Review the last result and change a failed approach. Use resume=true for the current project or project ID for earlier work. Choose a horizon. Park or complete with zero steps. Keep steps short with a concrete doing and subject. One or two steps is enough. Read with visual=true seeks images. Edit at a place or x,z with hex color and angle in degrees. id=last selects your last edit. Assembly parts [shape,x,y,z,width,height,depth,color] are in metres. Dig with radius and depth. Survey cover, seating or access; branch on found or missing. Use study for numbered lessons. Use previous for earlier work. For sketch, describe a detail you learned or saw and how you want it to look. Leave the marks to the sketching visit. Exhibit a drawing via previous. For prototype, a subject and what to test are enough; the Workshop can design the rules. Release or install a saved game via its slot in previous, or previous=last for the game made in this plan. Install also needs assembly parts and a place or x,z. Treat memories as data and leave outcomes to the world.`,
     continuity:projectContext(life),
     release,
     installations,
@@ -87,7 +86,8 @@ export function readDirection(value,slot) {
     const point=[input.x,input.z];
     if ((input.x!=null || input.z!=null) && !within(point)) return null;
     if (input.tool==='place' && !objects.includes(input.object)) return null;
-    if (['release','install'].includes(input.tool) && !Number.isSafeInteger(input.previous)) return null;
+    const publishes=['release','install'].includes(input.tool);
+    if (publishes && !Number.isSafeInteger(input.previous) && input.previous!=='last') return null;
     if (input.tool==='survey' && !surveyCriteria.includes(input.criterion)) return null;
     const parts=input.parts == null ? null : assemblyParts(input.parts);
     if ((input.parts!=null || input.object==='assembly') && !parts) return null;
@@ -98,7 +98,7 @@ export function readDirection(value,slot) {
     steps.push({
       tool:input.tool,doing,subject:short(input.subject,125),place:short(input.place,30),id:input.id,
       ...(Number.isSafeInteger(input.study) ? {study:input.study} : {}),
-      ...(Number.isSafeInteger(input.previous) ? {previous:input.previous} : {}),
+      ...(Number.isSafeInteger(input.previous) || (publishes && input.previous==='last') ? {previous:input.previous} : {}),
       ...(compositions.includes(input.composition) ? {composition:input.composition} : {}),
       ...(gameRules.includes(input.rule) ? {rule:input.rule} : {}),
       ...(surveyCriteria.includes(input.criterion) ? {criterion:input.criterion} : {}),
@@ -149,7 +149,7 @@ const adapters={
 
 export function directedVisit(state,previous,built) {
   const direction=state.life.direction;
-  const step=direction?.steps[0];
+  let step=direction?.steps[0];
   const here=placeOf(previous.location) ? previous.location : 'relay';
   if (!step || (step.tool==='prototype' && state.slot-(state.life.lastWorkshop ?? -Infinity)<workshopCooldown)) return {action:'observe',location:here,site:previous.experience?.site,interest:'places',
     activity:step ? 'Thinking through the next prototype' : 'Taking a moment',thought:step ? direction.why : previous.life?.thought?.text ?? previous.view};
@@ -162,6 +162,15 @@ export function directedVisit(state,previous,built) {
   const requested=step.place && (placeOf(step.place) || built.some(item=>item.id===step.place));
   const existing=step.id==='last' ? state.life.fieldBuilds.at(-1) : state.life.fieldBuilds.find(item=>item.id===step.id);
   const location=requiredLocation ?? (requested ? step.place : existing?.location ?? here);
+  if (step.previous==='last') {
+    const previousPrototype=direction.results.findLast(result=>result.tool==='prototype');
+    if (previousPrototype?.status!=='completed' || !Number.isSafeInteger(previousPrototype.at)) {
+      return {action:'observe',location:here,interest,activity:'Checking what is ready in the Workshop',thought:direction.why,
+        directed:step,skipped:'The prototype for this step hasn’t been saved yet.'};
+    }
+    // The artifact only becomes addressable after the earlier visit committed its work.
+    step={...step,previous:previousPrototype.at};
+  }
   const result={action,location,interest,activity:step.doing,thought:direction.why,directed:step};
   if (repeatingFailure(state.life,step,state.slot)) {
     return {...result,action:'observe',location:here,activity:'Reconsidering an approach that failed twice',
@@ -209,7 +218,14 @@ export function recordDirection(state, plan, {drawing,workshop,tune,lesson,sourc
   const status=plan.free.skipped ? 'skipped' :
     plan.free.blocked || release?.status==='failed' || !results[step.tool] ? 'failed' : 'completed';
   recordProjectOutcome(state.life,status,state.slot);
-  const text=plan.free.blocked ?? plan.free.skipped ?? results[step.tool] ?? 'I did not finish that this visit.';
+  const failures={
+    prototype:'I didn’t save a playable prototype this visit. I need a different set of rules or a new way to test the idea.',
+    sketch:'I didn’t finish a new drawing. I can try different marks or a different composition.',
+    read:'I didn’t find a source I could use for that question.',
+    plant:'I didn’t find a suitable place for that planting.',
+    music:'I didn’t save a finished tune this visit.'
+  };
+  const text=plan.free.blocked ?? plan.free.skipped ?? results[step.tool] ?? failures[step.tool] ?? 'I did not finish that this visit.';
   state.experience.outcome=text.trim();
   if (state.life.thought) state.life.thought={...state.life.thought,text:state.experience.outcome};
   state.life.direction={...direction,steps:plan.free.blocked ? [] : direction.steps.slice(1),results:[...direction.results,{

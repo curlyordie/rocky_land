@@ -162,15 +162,15 @@ export function planResident(previous, slot, { night = false, feeds, affinity = 
     if (selfDirected) {
       const direction=state.life.direction;
       const takingABreak=direction && !direction.steps.length && !direction.results.length && slot-direction.at<2;
-      const remembered=direction?.steps.length || takingABreak ? null :
+      const authored=directedVisit(state,base,built);
+      const remembered=authored.directed || takingABreak ? null :
         intentionOptions(state,false).sort((a,b)=>b[1]-a[1])[0]?.[0];
       const life=state.life;
       life.studyGapStarted ??= slot;
       if (life.lesson?.url) life.lastSourcedStudy ??= life.lesson.at;
       const studyGap=slot-(life.lastSourcedStudy ?? life.studyGapStarted);
-      const canRead=!direction?.steps.length && !takingABreak && studyGap>=36 &&
+      const canRead=!authored.directed && !takingABreak && studyGap>=36 &&
         slot-(life.lastStudyAttempt ?? -Infinity)>=6;
-      const authored=directedVisit(state,base,built);
       const crafts=wardCraftOptions(life,slot,roll);
       const wish=authored.directed || takingABreak ? null :
         (life.wishlist ? wishOptions(life,slot,roll,crafts)

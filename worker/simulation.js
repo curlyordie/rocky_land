@@ -166,9 +166,10 @@ async function decide(env, tick, resident, session, autonomous=false, visitor=nu
 async function chooseDirection(env,tick,resident,profile,buildings) {
   const life=resident.life;
   const now=Date.now();
-  const checkingSetbacks=life.projectMomentum?.setbacks>=2;
+  const checkingSetbacks=life.projectMomentum?.setbacks>=2 ||
+    life.direction?.results.at(-1)?.status==='failed';
   if (life.direction?.steps.length || resident.experience.action==='sleep' ||
-      tick.slot-(life.lastDirection ?? -Infinity)<(checkingSetbacks ? 4 : 9) ||
+      tick.slot-(life.lastDirection ?? -Infinity)<(checkingSetbacks ? 2 : 9) ||
       tick.slot-(life.lastDirectionAttempt ?? -Infinity)<2 ||
       now<tick.slot*SLOT_MS || now-(tick.slot*SLOT_MS)>=SLOT_MS ||
       env.AI_MODE!=='cloudflare' || availability(env)!=='ready') return;
